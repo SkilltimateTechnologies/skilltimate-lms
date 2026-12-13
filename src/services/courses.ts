@@ -98,6 +98,7 @@ export async function myCourses(user: SessionUser) {
   const steps = await db
     .select({
       courseId: modules.courseId,
+      moduleId: modules.id,
       id: lessons.id,
       title: lessons.title,
       kind: lessons.kind,
@@ -128,6 +129,8 @@ export async function myCourses(user: SessionUser) {
       return {
         course,
         totalLessons: rows.length,
+        modules: new Set(rows.map((row) => row.moduleId)).size,
+        videos: rows.filter((row) => row.kind === "video").length,
         completed: rows.filter((s) => s.status === "completed").length,
         next: nextLesson(rows),
         recent: rows.reduce((at, s) => Math.max(at, s.seen), 0),

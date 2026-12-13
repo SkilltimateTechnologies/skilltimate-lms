@@ -1,4 +1,5 @@
 "use client";
+import Editor from "@/app/studio/bank/Editor";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -30,6 +31,7 @@ type Invite = {
   expiresAt: number | null;
 };
 export default function PeopleManager({
+  canCreate,
   users,
   batches,
   courses,
@@ -37,6 +39,7 @@ export default function PeopleManager({
   members,
   invites,
 }: {
+  canCreate: boolean;
   users: U[];
   batches: Batch[];
   courses: Course[];
@@ -45,10 +48,17 @@ export default function PeopleManager({
   invites: Invite[];
 }) {
   const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const [tab, select] = useState("Students");
   const [q, query] = useState("");
   const [course, filter] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [panel, open] = useState<
+    "access" | "invite" | "batch" | "enroll" | null
+  >(null);
+  function dismiss() {
+    open(null);
+    choose([]);
+  }
   const [msg, note] = useState("");
   const [error, warn] = useState("");
   const [chosen, choose] = useState<string[]>([]);
@@ -68,55 +78,45 @@ export default function PeopleManager({
     note("");
     warn("");
   }
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const data = Object.fromEntries(new FormData(form));
+  async function submit(form: FormData) {
+    const data = Object.fromEntries(form);
     warn("");
     note("");
-    setBusy(true);
-    try {
-      if (tab === "Give access") {
+    switch (panel) {
+      case "access":
         await post("/api/studio/grants", data);
         note("Course access granted.");
-      }
-      if (tab === "Invite codes") {
+        break;
+      case "invite":
         await post("/api/studio/invites", {
           ...data,
           courseIds: chosen,
           maxUses: Number(data.maxUses),
         });
         note("Invite code created. Share it only with the intended students.");
-        choose([]);
+        break;
+      case "batch": {
+        const result = await post("/api/studio/batches", data);
+        setBatch(result.id);
+        note("Batch created.");
+        break;
       }
-      if (tab === "Batches") {
-        if (data.name) {
-          const r = await post("/api/studio/batches", data);
-          setBatch(r.id);
-          note("Batch created.");
-        } else {
-          const r = await post("/api/studio/provision", {
-            ...data,
-            courseIds: chosen,
-            batchId: batch,
-          });
-          note(`${r.enrolled} new course grants.`);
-          if (r.errors.length) {
-            warn(
-              `${r.errors.length} skipped. ${r.errors.slice(0, 5).join(" ")}`,
-            );
-            router.refresh();
-            return;
-          }
-        }
+      case "enroll": {
+        const result = await post("/api/studio/provision", {
+          ...data,
+          courseIds: chosen,
+          batchId: batch,
+        });
+        note(`${result.enrolled} new course grants.`);
+        if (result.errors.length)
+          warn(
+            `${result.errors.length} skipped. ${result.errors.slice(0, 5).join(" ")}`,
+          );
+        break;
       }
-      form.reset();
-      router.refresh();
-    } catch (e) {
-      warn((e as Error).message);
-    } finally {
-      setBusy(false);
     }
+    dismiss();
+    router.refresh();
   }
   const choices = (
     <fieldset
@@ -153,12 +153,69 @@ export default function PeopleManager({
     <>
       <div className="main-head">
         <h1>People</h1>
+        {canCreate && (
+          <button className="btn" onClick={() => setAdding(true)}>
+            Add student
+          </button>
+        )}
+        {canCreate && adding && (
+          <Editor
+            title="Add student"
+            action="Create student login"
+            close={() => setAdding(false)}
+            save={async (data) => {
+              await post("/api/studio/students", Object.fromEntries(data));
+              setAdding(false);
+              change("Students");
+              query("");
+              filter("");
+              note("Student login created. Use Give access to assign courses.");
+              router.refresh();
+            }}
+          >
+            <label>
+              Full name
+              <input
+                name="name"
+                className="input"
+                required
+                maxLength={96}
+                autoComplete="off"
+              />
+            </label>
+            <label>
+              Student email
+              <input
+                name="email"
+                className="input"
+                type="email"
+                required
+                autoComplete="off"
+              />
+            </label>
+            <label>
+              Initial password
+              <input
+                name="password"
+                className="input"
+                required
+                minLength={15}
+                maxLength={128}
+                type="password"
+                autoComplete="new-password"
+              />
+              <small>
+                Use 15 or more characters. Share privately and ask the student
+                to change it in Account.
+              </small>
+            </label>
+          </Editor>
+        )}
       </div>
       <div className="row" style={{ marginBottom: 24 }}>
-        {["Students", "Give access", "Invite codes", "Batches"].map((t) => (
+        {["Students", "Invite codes", "Batches"].map((t) => (
           <button
             key={t}
-            disabled={busy}
             className="btn small ghost"
             aria-pressed={t === tab}
             onClick={() => change(t)}
@@ -166,6 +223,28 @@ export default function PeopleManager({
             {t}
           </button>
         ))}
+        {tab === "Students" && (
+          <button className="btn small" onClick={() => open("access")}>
+            Give access
+          </button>
+        )}
+        {tab === "Invite codes" && (
+          <button className="btn small" onClick={() => open("invite")}>
+            New invite
+          </button>
+        )}
+        {tab === "Batches" && (
+          <>
+            <button className="btn small" onClick={() => open("batch")}>
+              New batch
+            </button>
+            {batches.length > 0 && (
+              <button className="btn small" onClick={() => open("enroll")}>
+                Enroll students
+              </button>
+            )}
+          </>
+        )}
       </div>
       {msg && (
         <p role="status" className="tag ok">
@@ -203,7 +282,7 @@ export default function PeopleManager({
             <p className="mut">
               {students.length
                 ? "No matching students."
-                : "Share an invite code with students after they create an account."}
+                : "An administrator can add a student login here."}
             </p>
           ) : (
             <div className="lined">
@@ -261,12 +340,20 @@ export default function PeopleManager({
             ))}
         </>
       )}
-      {tab === "Give access" && (
-        <form className="panel" style={{ maxWidth: 690 }} onSubmit={submit}>
-          <h2>Give a student access</h2>
+      {panel === "access" && (
+        <Editor
+          title="Give a student access"
+          action="Grant access"
+          close={dismiss}
+          save={submit}
+          disabled={!courses.length || !students.length}
+        >
           <p>
-            Choose a registered student. For a whole class, create an invite
-            code instead.
+            {!students.length
+              ? "Add a student before assigning access."
+              : !courses.length
+                ? "Create a course first."
+                : "Choose a student and the course they should be able to open."}
           </p>
           <label className="field">
             Student
@@ -291,144 +378,139 @@ export default function PeopleManager({
               ))}
             </select>
           </label>
-          <button
-            className="btn"
-            disabled={busy || !courses.length || !students.length}
-          >
-            Give access
-          </button>
-        </form>
+        </Editor>
+      )}
+      {panel === "invite" && (
+        <Editor
+          title="New invite"
+          action="Create invite"
+          close={dismiss}
+          save={submit}
+          disabled={!chosen.length}
+        >
+          <p>
+            Students enter the code on their Courses page to join the selected
+            courses.
+          </p>
+          <label className="field">
+            Access code
+            <input
+              name="code"
+              className="input"
+              required
+              minLength={4}
+              maxLength={64}
+              placeholder="e.g. AI-FOUNDATIONS-26"
+            />
+          </label>
+          {choices}
+          <label className="field">
+            Number of places
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={100000}
+              defaultValue={50}
+              name="maxUses"
+              required
+            />
+          </label>
+        </Editor>
       )}
       {tab === "Invite codes" && (
-        <div className="split">
-          <form className="panel" onSubmit={submit}>
-            <h2>Create an invite</h2>
-            <p>
-              Students enter this code under My learning to join the courses you
-              select.
-            </p>
-            <label className="field">
-              Access code
-              <input
-                name="code"
-                className="input"
-                required
-                minLength={4}
-                maxLength={64}
-                placeholder="e.g. AI-FOUNDATIONS-26"
-              />
-            </label>
-            {choices}
-            <label className="field">
-              Number of places
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={100000}
-                defaultValue={50}
-                name="maxUses"
-                required
-              />
-            </label>
-            <button className="btn" disabled={!chosen.length || busy}>
-              Create invite
-            </button>
-          </form>
-          <div>
-            <h2>Issued codes</h2>
-            {!invites.length && <p>No codes yet.</p>}
-            {invites.map((i) => (
-              <div className="itemline" key={i.id}>
-                <span>
-                  <strong>{i.code}</strong>
-                  <small>{i.courseIds.map(label).join(", ")}</small>
-                </span>
-                <span className="tag">
-                  {i.usedCount}/{i.maxUses} used
-                </span>
-              </div>
-            ))}
-          </div>
+        <div>
+          <h2>Issued codes</h2>
+          {!invites.length && <p>No codes yet.</p>}
+          {invites.map((i) => (
+            <div className="itemline" key={i.id}>
+              <span>
+                <strong>{i.code}</strong>
+                <small>{i.courseIds.map(label).join(", ")}</small>
+              </span>
+              <span className="tag">
+                {i.usedCount}/{i.maxUses} used
+              </span>
+            </div>
+          ))}
         </div>
       )}
+      {panel === "batch" && (
+        <Editor
+          title="New batch"
+          action="Create batch"
+          close={dismiss}
+          save={submit}
+        >
+          <label>
+            Batch name
+            <input name="name" className="input" required />
+          </label>
+          <label>
+            College (optional)
+            <input name="orgName" className="input" />
+          </label>
+        </Editor>
+      )}
       {tab === "Batches" && (
-        <div className="split">
-          <div>
-            <h2>Batches</h2>
-            <p>Group students by college or training cohort.</p>
-            <form className="row" onSubmit={submit}>
-              <input
-                name="name"
-                placeholder="Batch name"
-                aria-label="Batch name"
-                required
-                className="input"
-              />
-              <input
-                name="orgName"
-                aria-label="College"
-                placeholder="College (optional)"
-                className="input"
-              />
-              <button disabled={busy} className="btn">
-                Create batch
-              </button>
-            </form>
-            {batches.map((b) => (
-              <Link
-                className="itemline"
-                key={b.id}
-                href={"/studio/people/" + b.id}
-              >
-                <span>
-                  <strong>{b.name}</strong>
-                  <small>
-                    {b.orgName} ·{" "}
-                    {members.filter((m) => m.batchId === b.id).length} members
-                  </small>
-                </span>
-                Gradebook
-              </Link>
-            ))}
-          </div>
-          {batches.length > 0 && (
-            <form className="panel" onSubmit={submit}>
-              <h2>Enroll registered students</h2>
-              <p>
-                Paste names and emails from a spreadsheet. New students should
-                create their own account first.
-              </p>
-              <label className="field">
-                Batch
-                <select
-                  className="input"
-                  value={batch}
-                  onChange={(e) => setBatch(e.target.value)}
-                >
-                  {batches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {choices}
-              <label className="field">
-                One student per row
-                <textarea
-                  name="csv"
-                  placeholder="Name,email"
-                  className="input"
-                  required
-                />
-              </label>
-              <button className="btn" disabled={!chosen.length || busy}>
-                Enroll students
-              </button>
-            </form>
-          )}
+        <div>
+          <h2>Batches</h2>
+          <p>Group students by college or training cohort.</p>
+          {batches.map((b) => (
+            <Link
+              className="itemline"
+              key={b.id}
+              href={"/studio/people/" + b.id}
+            >
+              <span>
+                <strong>{b.name}</strong>
+                <small>
+                  {b.orgName} ·{" "}
+                  {members.filter((m) => m.batchId === b.id).length} members
+                </small>
+              </span>
+              Gradebook
+            </Link>
+          ))}
         </div>
+      )}
+      {panel === "enroll" && (
+        <Editor
+          title="Enroll students"
+          action="Enroll students"
+          close={dismiss}
+          save={submit}
+          disabled={!chosen.length || !batch}
+        >
+          <p>
+            Paste names and emails from a spreadsheet. Ask an administrator to
+            add any missing logins first.
+          </p>
+          <label className="field">
+            Batch
+            <select
+              className="input"
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+            >
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {choices}
+          <label className="field">
+            One student per row
+            <textarea
+              name="csv"
+              placeholder="Name,email"
+              className="input"
+              required
+            />
+          </label>
+        </Editor>
       )}
     </>
   );

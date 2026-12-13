@@ -1,62 +1,43 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import Brand from "./Brand";
 import AuthForm from "./AuthForm";
-import { BookOpen, NotebookPen, ListChecks, Play } from "lucide-react";
-export default function SignIn({ register = false }: { register?: boolean }) {
+import { LockKeyhole, Sparkle, Orbit, Plus } from "lucide-react";
+export default function SignIn() {
   return (
-    <div className="entry">
-      <header>
-        <Brand />
-        <Link className="switcher" href="/courses">
-          <BookOpen size={18} />
-          Course catalog
-        </Link>
-      </header>
-      <main className="entrybody">
-        <section className="entryart aurora">
-          <h1>
-            Learn at
+    <main className="welcome">
+      <div className="welcome-book">
+        <div className="welcome-cover">
+          <Brand />
+          <div className="friends" aria-hidden="true">
+            <Orbit />
+            <Sparkle fill="currentColor" />
+            <Plus />
+            <Sparkle fill="currentColor" />
+            <img src="/friends/pixel.webp" alt="" />
+            <img src="/friends/ace.webp" alt="" />
+            <img src="/friends/folio.webp" alt="" />
+          </div>
+          <div className="cover-type">
+            Learn a little.
             <br />
-            your pace.
-          </h1>
-          <p>
-            Watch a lesson, take notes and test what you know. Pick up where you
-            left off.
-          </p>
-          <div className="lessonart" aria-hidden="true">
-            <div>
-              <ListChecks />
-            </div>
-            <div>
-              <NotebookPen />
-            </div>
-            <div>
-              <Play fill="white" />
-              <i />
-            </div>
+            Try it yourself.
           </div>
-        </section>
-        <section className="auth-wrap">
-          <div className="auth-card">
-            <h2>{register ? "Create your account" : "Welcome back"}</h2>
-            <p className="mut">
-              {register
-                ? "Use your own email. You can enter a course code after signing up."
-                : "Sign in to Skilltimate Learn."}
-            </p>
+        </div>
+        <section className="sign-in">
+          <div>
+            <Brand />
+            <h1>Welcome back!</h1>
+            <p>Sign in to Skilltimate Learn</p>
             <Suspense>
-              <AuthForm mode={register ? "sign-up" : "sign-in"} />
+              <AuthForm mode="sign-in" />
             </Suspense>
-            <p className="mut">
-              {register ? "Already registered?" : "New to Skilltimate?"}{" "}
-              <Link href={register ? "/" : "/auth/sign-up"}>
-                {register ? "Sign in" : "Create an account"}
-              </Link>
-            </p>
+            <div className="private-help">
+              <LockKeyhole size={17} />
+              Need help signing in? Contact your course administrator.
+            </div>
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

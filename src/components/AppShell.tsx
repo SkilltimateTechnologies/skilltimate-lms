@@ -1,36 +1,38 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  House,
   BookOpen,
-  LayoutDashboard,
-  Users,
-  LibraryBig,
   NotebookPen,
-  LogOut,
-  ArrowLeftRight,
+  ChartNoAxesColumn,
+  LibraryBig,
+  Users,
+  ClipboardCheck,
   Menu,
+  ArrowLeftRight,
+  Settings2,
+  LogOut,
   X,
-  FileCheck2,
-  Compass,
-  ChevronDown,
-  LockKeyhole,
+  PanelLeft,
+  ArrowLeft,
 } from "lucide-react";
-import Brand from "./Brand";
 import { authClient } from "@/lib/auth-client";
-const studioLinks = [
-  ["/studio", "Overview", LayoutDashboard],
+import Brand from "./Brand";
+const learner = [
+  ["/learn", "Home", House],
+  ["/learn/courses", "Courses", BookOpen],
+  ["/learn/exams", "Exams", ClipboardCheck],
+  ["/learn/progress", "Progress", ChartNoAxesColumn],
+  ["/learn/notes", "My notes", NotebookPen],
+] as const;
+const teacher = [
+  ["/studio", "Overview", House],
   ["/studio/courses", "Courses", BookOpen],
   ["/studio/bank", "Question bank", LibraryBig],
-  ["/studio/exams", "Exams", FileCheck2],
+  ["/studio/exams", "Exams", ClipboardCheck],
   ["/studio/people", "People", Users],
-] as const;
-const learningLinks = [
-  ["/learn", "My learning", BookOpen],
-  ["/learn/exams", "Exams", FileCheck2],
-  ["/learn/notes", "My notes", NotebookPen],
-  ["/courses", "Catalog", Compass],
 ] as const;
 export default function AppShell({
   who,
@@ -40,130 +42,170 @@ export default function AppShell({
 }: {
   who: string;
   role: string;
-  area: "studio" | "learn";
+  area: "learn" | "studio";
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const studio = area === "studio";
   const staff = ["admin", "instructor"].includes(role);
-  const pathname = usePathname();
-  const [open, setOpen] = useState("");
-  const header = useRef<HTMLElement>(null);
-  const [error, setError] = useState(false);
-  const links = studio ? studioLinks : learningLinks;
-  const [name, detail] = who.split(" · ");
-  const initials = name
-    .split(" ")
-    .slice(0, 2)
-    .map((x) => x[0])
-    .join("")
-    .toUpperCase();
-  const active = links
-    .slice()
-    .reverse()
-    .find(([url]) => pathname === url || pathname.startsWith(url + "/"))?.[0];
+  const links = studio ? teacher : learner;
+  const selected = links
+    .slice(1)
+    .find(([url]) => pathname === url || pathname.startsWith(url + "/"));
+  const lesson =
+    !studio &&
+    pathname.startsWith("/learn/") &&
+    !selected &&
+    !pathname.startsWith("/learn/results/");
+  const active =
+    pathname === "/account"
+      ? "Account"
+      : lesson
+        ? "Courses"
+        : pathname.startsWith("/learn/results/")
+          ? "Exams"
+          : (selected?.[1] ?? links[0][1]);
+  const [wide, setWide] = useState(false),
+    [error, setError] = useState(false);
+  const mobile = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    setOpen("");
+    mobile.current?.close();
   }, [pathname]);
-  useEffect(() => {
-    function blur(e: Event) {
-      if (!header.current?.contains(e.target as Node)) setOpen("");
-    }
-    document.addEventListener("pointerdown", blur);
-    document.addEventListener("focusin", blur);
-    return () => {
-      document.removeEventListener("pointerdown", blur);
-      document.removeEventListener("focusin", blur);
-    };
-  }, []);
-  return (
-    <>
-      <a className="skip" href="#content">
-        Skip to content
-      </a>
-      <header
-        className="mast"
-        ref={header}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen("");
+  const name = who.split(" · ")[0];
+  const home = studio ? "/studio" : "/learn";
+  const change = staff ? (
+    <Link className="viewSwap" href={studio ? "/learn" : "/studio"}>
+      <ArrowLeftRight size={17} />
+      {studio ? "Student view" : "Studio"}
+    </Link>
+  ) : null;
+  const nav = (
+    <nav
+      aria-label={studio ? "Studio" : "Learning"}
+      className="rail-list"
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("a")) mobile.current?.close();
+      }}
+    >
+      {links.map(([url, label, Icon]) => (
+        <Link
+          href={url}
+          key={url}
+          aria-current={active === label ? "page" : undefined}
+        >
+          <Icon size={22} />
+          {label}
+        </Link>
+      ))}
+      <div className="rail-foot" />
+      <Link
+        href="/account"
+        aria-current={active === "Account" ? "page" : undefined}
+      >
+        <Settings2 size={21} />
+        Account
+      </Link>
+      <button
+        onClick={async () => {
+          try {
+            const result = await authClient.signOut();
+            if (result.error) throw Error();
+            window.location.replace("/");
+          } catch {
+            setError(true);
+          }
         }}
       >
-        <div className="mastin">
-          <Brand href={studio ? "/studio" : "/learn"} />
-          <nav
-            className={open === "nav" ? "primary expanded" : "primary"}
-            aria-label={studio ? "Studio" : "Learning"}
-          >
-            {links.map(([url, label, Icon]) => (
-              <Link
-                key={url}
-                href={url}
-                aria-current={active === url ? "page" : undefined}
-                onClick={() => setOpen("")}
-              >
-                <Icon size={17} />
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <div className="mastactions">
-            {staff && (
-              <Link
-                className="switcher"
-                href={studio ? "/learn" : "/studio"}
-                title={studio ? "Student view" : "Studio"}
-              >
-                <ArrowLeftRight size={17} />
-                <span>{studio ? "Student view" : "Studio"}</span>
-              </Link>
-            )}
+        <LogOut size={20} />
+        Sign out
+      </button>
+      {error && <p role="alert">Try signing out again.</p>}
+    </nav>
+  );
+  return (
+    <div
+      className={
+        "desk " +
+        (wide ? "rail-wide " : "") +
+        (studio ? "studio-desk" : "learner-desk")
+      }
+    >
+      <a href="#content" className="skip">
+        Skip to content
+      </a>
+      <aside className="rail">
+        <button
+          className="rail-trigger"
+          aria-expanded={wide}
+          aria-label={wide ? "Collapse sidebar" : "Expand sidebar"}
+          onClick={() => setWide(!wide)}
+        >
+          <PanelLeft size={22} />
+        </button>
+        {nav}
+      </aside>
+      <dialog
+        className="phone-nav"
+        ref={mobile}
+        aria-label="Main menu"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) mobile.current?.close();
+        }}
+      >
+        <div>
+          <div className="nav-title">
+            <Brand href={home} />
             <button
-              className="account"
-              aria-label="Account"
-              aria-expanded={open === "account"}
-              onClick={() => setOpen(open === "account" ? "" : "account")}
+              className="icon-action"
+              aria-label="Close menu"
+              onClick={() => mobile.current?.close()}
             >
-              <b>{initials}</b>
-              <ChevronDown size={15} />
+              <X />
             </button>
-            <button
-              className="iconbtn navtoggle"
-              aria-label="Menu"
-              aria-expanded={open === "nav"}
-              onClick={() => setOpen(open === "nav" ? "" : "nav")}
-            >
-              {open === "nav" ? <X /> : <Menu />}
-            </button>
-            {open === "account" && (
-              <div className="popover">
-                <strong>{name}</strong>
-                <small>{detail}</small>
-                <Link href="/account">
-                  <LockKeyhole size={17} />
-                  Change password
-                </Link>
-                <button
-                  onClick={async () => {
-                    try {
-                      const r = await authClient.signOut();
-                      if (r.error) throw Error();
-                      location.assign("/");
-                    } catch {
-                      setError(true);
-                    }
-                  }}
-                >
-                  <LogOut size={17} />
-                  Sign out
-                </button>
-                {error && <p role="alert">Couldn’t sign out. Try again.</p>}
-              </div>
-            )}
           </div>
+          {change}
+          {nav}
+        </div>
+      </dialog>
+      <header className="desk-top">
+        <button
+          className="icon-action phone-trigger"
+          aria-label="Menu"
+          onClick={() => mobile.current?.showModal()}
+        >
+          <Menu />
+        </button>
+        {lesson ? (
+          <Link className="goBack" href="/learn/courses">
+            <ArrowLeft size={20} />
+            Back to courses
+          </Link>
+        ) : (
+          <>
+            <Brand href={home} />
+            <span className="crumb">{studio ? "Studio" : "Learn"}</span>
+          </>
+        )}
+        <div className="desk-right">
+          {change}
+          <Link
+            className="identity"
+            href="/account"
+            aria-label="Account settings"
+          >
+            <span>{name}</span>
+            <img
+              src={studio ? "/friends/pixel.webp" : "/friends/ace.webp"}
+              width={42}
+              height={42}
+              alt=""
+            />
+          </Link>
         </div>
       </header>
       <main className="main" id="content">
         {children}
       </main>
-    </>
+    </div>
   );
 }

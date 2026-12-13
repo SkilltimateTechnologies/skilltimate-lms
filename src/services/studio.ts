@@ -405,7 +405,7 @@ export async function provisionBatch(
       where: eq(schema.user.email, email.toLowerCase()),
     });
     if (!target || target.role !== "student") {
-      errors.push(`Line ${i + 1}: student must create an account first.`);
+      errors.push(`Line ${i + 1}: ask an administrator to add this student first.`);
       continue;
     }
     const existingMember = await db.query.batchMembers.findFirst({

@@ -3,7 +3,6 @@ import { db, schema as s } from "@/db";
 import { count, desc, eq, sql } from "drizzle-orm";
 import { requireRole } from "@/lib/session";
 import {
-  ArrowUpRight,
   BookOpen,
   ChevronRight,
   FileCheck2,
@@ -50,37 +49,39 @@ export default async function Studio() {
   ]);
   return (
     <>
-      <section className="feature aurora">
-        <div>
-          <h1>Course studio</h1>
-          <p>
-            Build a course from your video library. Add practice exams and
-            invite students when it’s ready.
-          </p>
-          <div className="row">
-            <Link href="/studio/courses?new=1" className="btn">
-              <Plus size={18} />
-              New course
+      <div className="shelf-title home-title">
+        <h1>Course studio</h1>
+      </div>
+      <div className="studio-actions">
+        {[
+          {
+            title: "Courses",
+            text: "Organise lessons, import videos and publish your course.",
+            pic: "pixel",
+            link: "/studio/courses?new=1",
+            label: "New course",
+            tone: 0,
+          },
+          {
+            title: "Exams",
+            text: "Build a practice set or a timed mock from your question bank.",
+            pic: "tempo",
+            link: "/studio/exams?new=1",
+            label: "New exam",
+            tone: 2,
+          },
+        ].map(({ title, text, pic, link, label, tone }) => (
+          <article className={"studio-task tone-" + tone} key={title}>
+            <h2>{title}</h2>
+            <p>{text}</p>
+            <Link className="btn" href={link}>
+              <Plus size={17} />
+              {label}
             </Link>
-            <Link href="/learn" className="featurelink">
-              Student view
-              <ArrowUpRight size={17} />
-            </Link>
-          </div>
-        </div>
-        <div className="lessonart" aria-hidden="true">
-          <div>
-            <FileCheck2 />
-          </div>
-          <div>
-            <LibraryBig />
-          </div>
-          <div>
-            <BookOpen />
-            <i />
-          </div>
-        </div>
-      </section>
+            <img className="pal" alt="" src={"/friends/" + pic + ".webp"} />
+          </article>
+        ))}
+      </div>
       <div className="worksplit">
         <div>
           <div className="main-head">

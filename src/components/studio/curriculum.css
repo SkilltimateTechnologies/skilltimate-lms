@@ -56,16 +56,6 @@
 .cr-root .cr-remove:enabled:hover { background:#ffebee; color:var(--danger); }
 .cr-notice { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:110; padding:6px 8px 6px 16px; border-radius:8px; background:#0b1c3c; color:white; width:max-content; max-width:calc(100% - 24px); }
 .cr-notice .cr-icon { color:inherit; }
-.cr-dialog { width:min(600px,calc(100% - 24px)); max-width:none; max-height:94dvh; margin:auto; border:1px solid var(--line); padding:0; border-radius:8px; overflow:hidden; background:var(--panel,#fff); }
-.cr-dialog::backdrop { background:rgb(11 28 60 / .46); }
-.cr-dialog.cr-wide { width:min(790px,calc(100% - 24px)); }
-.cr-dialog form { display:flex; flex-direction:column; max-height:calc(94dvh - 2px); }
-.cr-dialog :is(header,footer) { padding:14px 22px; flex-shrink:0; }
-.cr-dialog header { border-bottom:1px solid var(--line); }
-.cr-dialog footer { border-top:1px solid var(--line); }
-.cr-dialog footer .cr-actions { justify-content:flex-end; }
-.cr-dialog footer p { margin-bottom:12px; }
-.cr-scroll { overflow:auto; overscroll-behavior:contain; padding:20px 22px; }
 .cr-stack, .cr-dialog label { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
 .cr-dialog label { gap:6px; font-size:.9rem; font-weight:650; color:var(--ink); }
 .cr-dialog [hidden] { display:none; }
@@ -107,7 +97,7 @@
   .cr-tools { gap:0; }
   .cr-dialog :is(header,footer) { padding:10px 14px; }
   .cr-dialog .input { font-size:1rem; }
-  .cr-scroll { padding:16px 14px; }
+
   .cr-pair { grid-template-columns:minmax(0,1fr); }
   .cr-resource { grid-template-columns:minmax(0,1fr) auto; gap:8px; }
   .cr-resource label { grid-column:1; }

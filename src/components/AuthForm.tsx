@@ -3,17 +3,12 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-export default function AuthForm({
-  mode,
-}: {
-  mode: "sign-up" | "sign-in" | "change";
-}) {
+export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   const search = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
-  const register = mode === "sign-up",
-    change = mode === "change";
+  const change = mode === "change";
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -29,13 +24,7 @@ export default function AuthForm({
             newPassword: password,
             revokeOtherSessions: true,
           })
-        : register
-          ? await authClient.signUp.email({
-              name: read("name").trim(),
-              email,
-              password,
-            })
-          : await authClient.signIn.email({ email, password });
+        : await authClient.signIn.email({ email, password });
       if (r.error) {
         setError(r.error.message || "Check the details and try again.");
         setBusy(false);
@@ -45,7 +34,9 @@ export default function AuthForm({
       window.location.assign(
         change
           ? "/account?saved=1"
-          : /^\/(learn|exam|studio|courses)(\/[a-z0-9_-]+)*$/i.test(next)
+          : /^\/(learn|exam|studio|courses|account)(\/[a-z0-9_-]+)*$/i.test(
+                next,
+              )
             ? next
             : "/",
       );
@@ -56,19 +47,6 @@ export default function AuthForm({
   }
   return (
     <form onSubmit={submit}>
-      {register && (
-        <label className="field">
-          Full name
-          <input
-            name="name"
-            className="input"
-            required
-            autoComplete="name"
-            maxLength={96}
-            pattern=".*\S.*"
-          />
-        </label>
-      )}
       {change ? (
         <label className="field">
           Current password
@@ -102,9 +80,7 @@ export default function AuthForm({
             id="password"
             name="password"
             className="input"
-            autoComplete={
-              register || change ? "new-password" : "current-password"
-            }
+            autoComplete={change ? "new-password" : "current-password"}
             required
             minLength={8}
             maxLength={128}
@@ -117,7 +93,7 @@ export default function AuthForm({
             {show ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </span>
-        {(change || register) && <small>At least 8 characters</small>}
+        {change && <small>At least 8 characters</small>}
       </label>
       {error && (
         <p className="btn-err" role="alert">
@@ -125,13 +101,7 @@ export default function AuthForm({
         </p>
       )}
       <button className="btn" disabled={busy}>
-        {busy
-          ? "Please wait…"
-          : register
-            ? "Create account"
-            : change
-              ? "Change password"
-              : "Sign in"}
+        {busy ? "Please wait…" : change ? "Change password" : "Sign in"}
         <ArrowRight size={19} />
       </button>
     </form>

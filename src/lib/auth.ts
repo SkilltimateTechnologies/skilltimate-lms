@@ -5,14 +5,14 @@ import { db, schema } from "@/db";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
-  emailAndPassword: { enabled: true, autoSignIn: true },
+  emailAndPassword: { enabled: true, disableSignUp: true },
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "student", input: false },
     },
   },
   plugins: [admin({ defaultRole: "student", adminRoles: ["admin"] })],
-  session: { cookieCache: { enabled: true, maxAge: 300 } },
+  session: { cookieCache: { enabled: false } },
   trustedOrigins: [process.env.BETTER_AUTH_URL || "http://localhost:3000"],
 });
 

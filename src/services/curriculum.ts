@@ -41,8 +41,8 @@ export async function upsertCourse(user: Staff, input: Partial<typeof courses.$i
     const title = text(input.title ?? prior?.title, "a course title");
     const certCode = text(input.certCode ?? prior?.certCode, "a course code", 40).toUpperCase();
     const slug = text(input.slug ?? prior?.slug ?? `course-${id.slice(0, 8)}`, "a course URL", 100).toLowerCase();
-    check(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && !["exams", "results"].includes(slug),
-      "Use letters, numbers and single hyphens for the URL. Exams and results are reserved.");
+    check(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && !["exams", "results", "notes", "courses", "progress"].includes(slug),
+      "Use letters, numbers and single hyphens for the URL. Exams, results, courses, notes and progress are reserved.");
     if (prior?.slug !== slug && await tx.query.courses.findFirst({ where: eq(courses.slug, slug) })) {
       throw new AuthError("That course URL is taken. Choose a different one.", 409);
     }
@@ -166,4 +166,3 @@ export async function deleteModule(user: Staff, id: string) {
     return { ok: true };
   });
 }
-

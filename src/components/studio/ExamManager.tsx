@@ -8,17 +8,35 @@ import type { schema } from "@/db";
 
 type Exam = typeof schema.exams.$inferSelect;
 type Props = {
+  initiallyOpen: boolean;
   exams: Exam[];
   pools: (typeof schema.questionPools.$inferSelect & { live: number })[];
   courses: { id: string; title: string; certCode: string; status: string }[];
 };
 
-export default function ExamManager({ pools, exams, courses }: Props) {
+export default function ExamManager({
+  pools,
+  exams,
+  courses,
+  initiallyOpen,
+}: Props) {
   const router = useRouter();
-  const [editor, setEditor] = useState<Exam | "new" | null>(null);
+  const [editor, setEditor] = useState<Exam | "new" | null>(
+    initiallyOpen &&
+      courses.some((c) =>
+        pools.some((p) => p.certCode === c.certCode && p.live),
+      )
+      ? "new"
+      : null,
+  );
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState("practice");
-  const [courseId, setCourse] = useState("");
+  const [courseId, setCourse] = useState(
+    () =>
+      courses.find((c) =>
+        pools.some((p) => p.certCode === c.certCode && p.live),
+      )?.id ?? "",
+  );
   const [status, setStatus] = useState("draft");
   const [counts, setCounts] = useState<Record<string, string>>({});
   const current = editor === "new" ? null : editor;
@@ -33,11 +51,23 @@ export default function ExamManager({ pools, exams, courses }: Props) {
     setMessage("");
     setCourse(
       exam?.courseId ??
-        (exam ? "" : (courses.find((c) => pools.some((p) => p.certCode === c.certCode && p.live))?.id ?? "")),
+        (exam
+          ? ""
+          : (courses.find((c) =>
+              pools.some((p) => p.certCode === c.certCode && p.live),
+            )?.id ?? "")),
     );
     setStatus(exam?.status ?? "draft");
-    setCounts(Object.fromEntries(exam?.blueprint.map((b) => [b.poolId, String(b.count)]) ?? []));
+    setCounts(
+      Object.fromEntries(
+        exam?.blueprint.map((b) => [b.poolId, String(b.count)]) ?? [],
+      ),
+    );
     setEditor(exam ?? "new");
+  }
+  function dismiss() {
+    setEditor(null);
+    if (initiallyOpen) window.history.replaceState(null, "", "/studio/exams");
   }
   async function save(data: FormData) {
     if (total > 500) throw new Error("Choose up to 500 questions per exam.");
@@ -55,11 +85,13 @@ export default function ExamManager({ pools, exams, courses }: Props) {
       durationMinutes: mode === "simulation" ? Number(data.get("minutes")) : 45,
       passScaled: Number(data.get("pass")),
     });
-    setEditor(null);
+    dismiss();
     setMessage(`${title} saved (${status}).`);
     router.refresh();
   }
-  const ready = courses.some((c) => pools.some((p) => p.certCode === c.certCode && p.live));
+  const ready = courses.some((c) =>
+    pools.some((p) => p.certCode === c.certCode && p.live),
+  );
   return (
     <div className="author-page">
       <div className="main-head">
@@ -77,11 +109,15 @@ export default function ExamManager({ pools, exams, courses }: Props) {
       {message && <p role="status">{message}</p>}
       {!ready && (
         <p className="panel">
-          Add live questions in the <Link href="/studio/bank">question bank</Link> before creating an exam.
+          Add live questions in the{" "}
+          <Link href="/studio/bank">question bank</Link> before creating an
+          exam.
         </p>
       )}
       {ready && !exams.length && (
-        <p className="panel">Create a practice set or a timed mock from your live questions.</p>
+        <p className="panel">
+          Create a practice set or a timed mock from your live questions.
+        </p>
       )}
       {exams.length > 0 && (
         <div className="tbl-wrap">
@@ -107,18 +143,29 @@ export default function ExamManager({ pools, exams, courses }: Props) {
                   </td>
                   <td>
                     {e.courseId
-                      ? (courses.find((c) => c.id === e.courseId)?.title ?? "Missing course")
+                      ? (courses.find((c) => c.id === e.courseId)?.title ??
+                        "Missing course")
                       : "Choose a course"}
                   </td>
-                  <td>{e.mode === "practice" ? "Practice" : `Timed mock · ${e.durationMinutes} min`}</td>
                   <td>
-                    {e.blueprint.reduce((n, b) => n + b.count, 0)} questions
-                    {e.blueprint.some((b) => b.count > (pools.find((p) => p.id === b.poolId)?.live ?? 0)) && (
-                      <small>Not enough live questions</small>
-                    )}
+                    {e.mode === "practice"
+                      ? "Practice"
+                      : `Timed mock · ${e.durationMinutes} min`}
                   </td>
                   <td>
-                    <span className={`tag ${e.status === "published" ? "ok" : "warn"}`}>{e.status}</span>
+                    {e.blueprint.reduce((n, b) => n + b.count, 0)} questions
+                    {e.blueprint.some(
+                      (b) =>
+                        b.count >
+                        (pools.find((p) => p.id === b.poolId)?.live ?? 0),
+                    ) && <small>Not enough live questions</small>}
+                  </td>
+                  <td>
+                    <span
+                      className={`tag ${e.status === "published" ? "ok" : "warn"}`}
+                    >
+                      {e.status}
+                    </span>
                   </td>
                   <td>
                     <button
@@ -139,12 +186,18 @@ export default function ExamManager({ pools, exams, courses }: Props) {
         <Editor
           title={current ? "Edit exam" : "New exam"}
           action="Save exam"
-          close={() => setEditor(null)}
+          close={dismiss}
           save={save}
         >
           <label>
             Exam title
-            <input name="title" required maxLength={200} className="input" defaultValue={current?.title} />
+            <input
+              name="title"
+              required
+              maxLength={200}
+              className="input"
+              defaultValue={current?.title}
+            />
           </label>
           <label>
             Course
@@ -164,25 +217,30 @@ export default function ExamManager({ pools, exams, courses }: Props) {
               )}
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title} ({c.certCode}){c.status !== "published" ? ` (${c.status})` : ""}
+                  {c.title} ({c.certCode})
+                  {c.status !== "published" ? ` (${c.status})` : ""}
                 </option>
               ))}
             </select>
-            <small>Students need access to the published course to take this exam.</small>
+            <small>
+              Students need access to the published course to take this exam.
+            </small>
           </label>
-          <div>
-            <label>
-              Mode
-              <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="practice">Practice</option>
-                <option value="simulation">Timed mock</option>
-              </select>
-            </label>
-          </div>
+          <label className="mock-choice">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={mode === "simulation"}
+              onChange={(e) =>
+                setMode(e.target.checked ? "simulation" : "practice")
+              }
+            />
+            <span>Mark as mock exam</span>
+          </label>
           <p className="mut">
             {mode === "practice"
-              ? "Students can check answers as they go. Practice closes after 24 hours."
-              : "Answers submit when time runs out. Feedback appears only after submission."}
+              ? "Practice exam: students can check each answer. Practice closes after 24 hours."
+              : "Timed mock: answers submit when time runs out. Feedback appears only after submission."}
           </p>
           <div className="author-fields">
             {mode === "simulation" && (
@@ -215,7 +273,8 @@ export default function ExamManager({ pools, exams, courses }: Props) {
           <fieldset>
             <legend>Questions to draw ({total} of 500)</legend>
             <p className="mut">
-              Enter how many live questions to use from each pool. Leave unused pools blank.
+              Enter how many live questions to use from each pool. Leave unused
+              pools blank.
             </p>
             {course && !usable.length && (
               <p>
@@ -238,7 +297,9 @@ export default function ExamManager({ pools, exams, courses }: Props) {
                   max={status === "published" ? p.live : undefined}
                   placeholder="0"
                   value={counts[p.id] ?? ""}
-                  onChange={(e) => setCounts({ ...counts, [p.id]: e.target.value })}
+                  onChange={(e) =>
+                    setCounts({ ...counts, [p.id]: e.target.value })
+                  }
                 />
               </label>
             ))}

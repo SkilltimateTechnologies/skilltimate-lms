@@ -6,11 +6,18 @@ import ExamManager from "@/components/studio/ExamManager";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Exams · Studio" };
 
-export default async function ExamsAdminPage() {
+export default async function ExamsAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
   await requireRole("admin", "instructor");
   const [pools, exams, courses, counts] = await Promise.all([
     db.query.questionPools.findMany({
-      orderBy: [asc(schema.questionPools.certCode), asc(schema.questionPools.domainCode)],
+      orderBy: [
+        asc(schema.questionPools.certCode),
+        asc(schema.questionPools.domainCode),
+      ],
     }),
     db.query.exams.findMany({ orderBy: [desc(schema.exams.createdAt)] }),
     db.query.courses.findMany({
@@ -26,6 +33,7 @@ export default async function ExamsAdminPage() {
   const live = new Map(counts.map((c) => [c.poolId, c.n]));
   return (
     <ExamManager
+      initiallyOpen={(await searchParams).new === "1"}
       pools={pools.map((p) => ({ ...p, live: live.get(p.id) ?? 0 }))}
       exams={exams}
       courses={courses}

@@ -1,7 +1,14 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, CircleCheck, CirclePlay, FileText, ListVideo, Search } from "lucide-react";
+import {
+  ChevronDown,
+  CircleCheck,
+  CirclePlay,
+  FileText,
+  ListVideo,
+  Search,
+} from "lucide-react";
 import type { Classroom } from "@/services/learning";
 import { matchingModules } from "./lesson";
 
@@ -12,49 +19,112 @@ export default function Outline({ outline, active, base }: Props) {
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const groups = matchingModules(outline, query);
-  const done = outline.filter(l => l.status === "completed").length;
-  const pct = Math.floor(done * 100 / outline.length);
+  const moduleIds = Array.from(new Set(outline.map((row) => row.moduleId)));
+  const done = outline.filter((l) => l.status === "completed").length;
+  const pct = Math.floor((done * 100) / outline.length);
 
   useEffect(() => {
     const area = scroll.current;
     const current = area?.querySelector('[aria-current="step"]');
     if (!area || !current || query) return;
-    const y = current.getBoundingClientRect().top - area.getBoundingClientRect().top;
-    if (y < 0 || y > area.clientHeight - 56) area.scrollTop += y - area.clientHeight / 2;
+    const y =
+      current.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    if (y < 0 || y > area.clientHeight - 56)
+      area.scrollTop += y - area.clientHeight / 2;
   }, [active, query, expanded]);
 
-  return <aside className="lc-outline" aria-label="Course outline">
-    <button className="lc-toggle" aria-controls="lc-list" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      <ListVideo size={19} /> Course outline <span>{done}/{outline.length} complete</span><ChevronDown size={18} />
-    </button>
-    <div id="lc-list" className={expanded ? "lc-expanded" : ""}>
-      <div className="lc-find">
-        <h2>Course outline</h2>
-        <div className="lc-count"><span>{done} of {outline.length} complete</span><b>{pct}%</b></div>
-        <progress aria-label="Course progress" value={done} max={outline.length} />
-        <label><Search size={17} /><input className="input" type="search" aria-label="Search lessons" placeholder="Search lessons"
-          value={query} onChange={e => setQuery(e.target.value)} /></label>
+  return (
+    <aside className="lc-outline" aria-label="Course outline">
+      <button
+        className="lc-toggle"
+        aria-controls="lc-list"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ListVideo size={19} /> Course outline{" "}
+        <span>
+          {done}/{outline.length} complete
+        </span>
+        <ChevronDown size={18} />
+      </button>
+      <div id="lc-list" className={expanded ? "lc-expanded" : ""}>
+        <div className="lc-find">
+          <h2>Course outline</h2>
+          <div className="lc-count">
+            <span>
+              {done} of {outline.length} complete
+            </span>
+            <b>{pct}%</b>
+          </div>
+          <progress
+            aria-label="Course progress"
+            value={done}
+            max={outline.length}
+          />
+          <label>
+            <Search size={17} />
+            <input
+              className="input"
+              type="search"
+              aria-label="Search lessons"
+              placeholder="Search lessons"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        </div>
+        <div ref={scroll} className="lc-modules">
+          {!groups.length && (
+            <p role="status">No lessons found. Try a different title.</p>
+          )}
+          {groups.map((group) => {
+            const module = group[0];
+            const count = group.filter((l) => l.status === "completed").length;
+            return (
+              <details
+                key={module.moduleId + (query ? "-results" : "")}
+                open={!!query || group.some((l) => l.id === active)}
+              >
+                <summary>
+                  <b>{1 + moduleIds.indexOf(module.moduleId)}</b>
+                  <span>{module.moduleTitle}</span>
+                  <small>
+                    {count}/{group.length}
+                  </small>
+                  <ChevronDown size={16} />
+                </summary>
+                {group.map((l) => {
+                  const complete = l.status === "completed";
+                  const Icon = complete
+                    ? CircleCheck
+                    : l.kind === "video"
+                      ? CirclePlay
+                      : FileText;
+                  return (
+                    <Link
+                      key={l.id}
+                      href={base + encodeURIComponent(l.id)}
+                      prefetch={false}
+                      aria-current={l.id === active ? "step" : undefined}
+                      onClick={() => setExpanded(false)}
+                    >
+                      <Icon
+                        size={17}
+                        className={complete ? "lc-ok" : ""}
+                        aria-label={complete ? "Completed" : l.kind}
+                      />
+                      <span>{l.title}</span>
+                      {l.duration && l.duration > 0 ? (
+                        <small>{Math.ceil(l.duration / 60)} min</small>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </details>
+            );
+          })}
+        </div>
       </div>
-      <div ref={scroll} className="lc-modules">
-        {!groups.length && <p role="status">No lessons found. Try a different title.</p>}
-        {groups.map(group => {
-          const module = group[0];
-          const count = group.filter(l => l.status === "completed").length;
-          return <details key={module.moduleId + (query ? "-results" : "")} open={!!query || group.some(l => l.id === active)}>
-            <summary><ChevronDown size={16} /><span>{module.moduleTitle}</span><small>{count}/{group.length}</small></summary>
-            {group.map(l => {
-              const complete = l.status === "completed";
-              const Icon = complete ? CircleCheck : l.kind === "video" ? CirclePlay : FileText;
-              return <Link key={l.id} href={base + encodeURIComponent(l.id)} prefetch={false}
-                aria-current={l.id === active ? "step" : undefined} onClick={() => setExpanded(false)}>
-                <Icon size={17} className={complete ? "lc-ok" : ""} aria-label={complete ? "Completed" : l.kind} />
-                <span>{l.title}</span>
-                {l.duration && l.duration > 0 ? <small>{Math.ceil(l.duration / 60)} min</small> : null}
-              </Link>;
-            })}
-          </details>;
-        })}
-      </div>
-    </div>
-  </aside>;
+    </aside>
+  );
 }

@@ -27,6 +27,7 @@ export default async function PeoplePage() {
     ]);
   return (
     <PeopleManager
+      canCreate={user.role === "admin"}
       users={users.map(({ id, name, email, role }) => ({
         id,
         name,
