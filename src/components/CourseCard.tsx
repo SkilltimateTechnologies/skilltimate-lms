@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import ShelfEdit from "./studio/ShelfEdit";
 import { CirclePlay, RotateCcw, LockKeyholeOpen } from "lucide-react";
@@ -13,10 +14,12 @@ type Card = {
   title: string;
   href: string;
   description: string;
-  detail: string;
+  detail: ReactNode;
   action?: string;
   linkLabel?: string;
-  studio?: { kind: "course" | "bank"; id: string };
+  studio?:
+    | { kind: "course" | "bank"; id: string }
+    | { kind: "exam"; controls: ReactNode };
 };
 export function CourseCard({
   index,
@@ -53,7 +56,9 @@ export function CourseCard({
         {description}
         <span>{detail}</span>
       </p>
-      {studio ? (
+      {studio?.kind === "exam" ? (
+        studio.controls
+      ) : studio ? (
         <ShelfEdit {...studio} title={title} />
       ) : (
         <Link

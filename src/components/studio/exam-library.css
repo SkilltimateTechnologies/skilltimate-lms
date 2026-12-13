@@ -1,0 +1,40 @@
+.exam-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  font-size: 0.84rem;
+  color: #46404c;
+}
+.exam-card-actions .live-symbol {
+  position: relative;
+}
+.exam-shortage {
+  display: block;
+  color: #802a18;
+}
+.exam-empty {
+  isolation: isolate;
+  position: relative;
+  border-radius: 19px;
+  padding: clamp(22px, 3vw, 36px) 31% clamp(22px, 3vw, 36px)
+    clamp(20px, 3vw, 36px);
+}
+.exam-empty h2 {
+  margin: 10px 0 6px;
+}
+.exam-empty p {
+  margin: 0;
+  color: #46404c;
+}
+.exam-empty a {
+  font-weight: 750;
+  color: #493094;
+}
+.exam-empty .pal {
+  top: 50%;
+  max-height: 83%;
+  right: 4%;
+  width: 24%;
+}
