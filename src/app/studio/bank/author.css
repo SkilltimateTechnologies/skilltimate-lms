@@ -164,3 +164,30 @@
     flex-direction: column;
   }
 }
+.bank-page .cr-link {
+  min-height: 44px;
+}
+.bank-page .author-tools {
+  align-items: start;
+}
+.bank-page .author-tools label {
+  min-width: 0;
+}
+.bank-page .author-tools label:last-child {
+  flex: 1 1 155px;
+  max-width: 260px;
+}
+.bank-page .tbl td:first-child {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .bank-page .author-tools label:last-child {
+    max-width: none;
+  }
+  .bank-page .cr-heading .edit-symbol {
+    flex: 0 0 44px;
+  }
+  .bank-page .cr-bar {
+    gap: 4px;
+  }
+}

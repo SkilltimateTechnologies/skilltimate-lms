@@ -100,6 +100,22 @@ body :is(input.input, textarea.input, select.input):focus {
 .panel {
   border-color: transparent;
 }
+/* The fixed rail and portaled editor share the centered workspace edges. */
+@media screen {
+  body:has(> .desk) {
+    --workspace-width: 1440px;
+    --workspace-edge: max(0px, (100% - var(--workspace-width)) / 2);
+    background: #edeef3;
+  }
+  body > .desk {
+    max-width: var(--workspace-width);
+    margin-inline: auto;
+    background: var(--bg);
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0 36px #17143408;
+  }
+}
 /* Persistent navigation */
 .desk {
   --rail: 106px;
@@ -117,7 +133,7 @@ body :is(input.input, textarea.input, select.input):focus {
 }
 .rail {
   position: fixed;
-  left: 0;
+  left: var(--workspace-edge, 0px);
   top: 0;
   width: var(--rail);
   height: 100dvh;
@@ -350,7 +366,7 @@ body:has(> .side-editor.cr-wide) {
 body > .side-editor {
   position: fixed;
   z-index: 60;
-  inset: 0 0 0 auto;
+  inset: 0 var(--workspace-edge, 0px) 0 auto;
   width: var(--edit-width);
   height: 100dvh;
   background: #fff;
@@ -983,11 +999,19 @@ body dialog.paper-dialog[open] {
   margin: 12px 0 25px;
   color: var(--mut);
 }
+.library-wrap {
+  --search-width: 535px;
+}
+/* Size the grid, not the card: mascot padding is relative to the grid track. */
+.library-wrap .shelf:not(.filtering):has(.course-list-card:only-child) {
+  max-width: var(--search-width);
+  margin-inline: auto;
+}
 .findrow {
   justify-content: center;
   gap: 10px;
   margin: auto;
-  max-width: 535px;
+  max-width: var(--search-width, 535px);
 }
 .findrow label {
   flex: 1;

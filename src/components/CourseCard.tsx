@@ -14,6 +14,7 @@ type Card = {
   description: string;
   detail: string;
   action: string;
+  linkLabel?: string;
   studio?: boolean;
 };
 export function CourseCard({
@@ -23,6 +24,7 @@ export function CourseCard({
   description,
   detail,
   action,
+  linkLabel,
   studio,
 }: Card) {
   const [friend, tone] = styles[index % styles.length];
@@ -38,7 +40,13 @@ export function CourseCard({
         {description}
         <span>{detail}</span>
       </p>
-      <Link className="btn" href={href} prefetch={false} title={title}>
+      <Link
+        className="btn"
+        href={href}
+        prefetch={false}
+        title={title}
+        aria-label={linkLabel}
+      >
         <Icon size={17} aria-hidden="true" />
         {action}
       </Link>

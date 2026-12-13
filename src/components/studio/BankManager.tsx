@@ -2,15 +2,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {questionLabels as types} from "@/lib/question-labels";
+import { questionLabels as types } from "@/lib/question-labels";
 import LiveStatus from "./LiveStatus";
-import { Pencil, Plus, Upload, X } from "lucide-react";
+import { BankDetails } from "./BankDetails";
+import { ArrowLeft, Pencil, Plus, Upload, X, LibraryBig } from "lucide-react";
 import Editor, { post } from "@/app/studio/bank/Editor";
 import type { schema } from "@/db";
 
 type Pool = typeof schema.questionPools.$inferSelect;
 type Question = typeof schema.questions.$inferSelect;
-type Course = { id: string; title: string; certCode: string };
 type Item = { id: string; text: string };
 const template = `type,question,options,answer,explanation
 single_choice,Which is even?,Three;Four;Five,b,Four is divisible by two.
@@ -369,7 +369,7 @@ function QuestionEditor({
         </select>
         <small>
           {q?.status === "live"
-            ? "Saving a live question creates a new version. Retiring it keeps the original for reports and discards edits."
+            ? "Saving creates a new version. Retiring keeps the original for reports and discards edits. Update any exams that use this exact question."
             : "Only live questions appear in new exams."}
         </small>
       </label>
@@ -378,27 +378,23 @@ function QuestionEditor({
 }
 
 export default function BankManager({
-  pools,
+  pool,
   questions,
-  courses,
 }: {
-  pools: Pool[];
+  pool: Pool;
   questions: Question[];
-  courses: Course[];
 }) {
   const router = useRouter();
-  const [poolId, setPool] = useState(pools[0]?.id ?? "");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [panel, setPanel] = useState<
-    "pool" | "question" | "csv" | Question | null
+    "details" | "question" | "csv" | Question | null
   >(null);
   const [message, setMessage] = useState("");
   const [csv, setCsv] = useState("");
   const [fileError, setFileError] = useState("");
-  const pool = pools.find((p) => p.id === poolId);
-  const group = questions.filter((q) => q.poolId === poolId);
-  const visible = group.filter(
+  const live = questions.filter((q) => q.status === "live").length;
+  const visible = questions.filter(
     (q) =>
       (!status || q.status === status) &&
       q.stemMd.toLowerCase().includes(search.toLowerCase().trim()),
@@ -414,23 +410,9 @@ export default function BankManager({
     setStatus("");
     router.refresh();
   }
-  async function create(form: FormData) {
-    const course = courses.find((c) => c.id === form.get("course"));
-    if (!course) throw new Error("Choose a course.");
-    const title = String(form.get("title")).trim(),
-      domainCode = String(form.get("code")).trim();
-    if (!title || !domainCode) throw new Error("Enter a name and topic code.");
-    const data = await post("pools", {
-      title,
-      domainCode,
-      certCode: course.certCode,
-    });
-    setPool(data.id);
-    done(`Created ${title}. Add questions or import a CSV.`);
-  }
   async function upload() {
     if (!csv.trim()) throw new Error("Choose a CSV file or paste rows.");
-    const result = await post("questions/import", { poolId, csv });
+    const result = await post("questions/import", { poolId: pool.id, csv });
     if (result.errors?.length) {
       router.refresh();
       if (result.imported) setCsv("");
@@ -445,64 +427,56 @@ export default function BankManager({
     setStatus("draft");
   }
   return (
-    <div className="author-page">
-      <div className="main-head">
-        <h1>Question bank</h1>
-        <div className="author-select">
+    <div className="cr-root author-page bank-page">
+      <Link className="cr-link" href="/studio/bank" prefetch={false}>
+        <ArrowLeft size={16} />
+        All question banks
+      </Link>
+      <div className="cr-split cr-heading">
+        <div>
+          <h1>{pool.title}</h1>
+          <div className="cr-actions">
+            <span className="cr-status cr-live">{live} live</span>
+            <small>
+              {pool.certCode} · {pool.domainCode}
+            </small>
+          </div>
+        </div>
+        <div className="cr-actions">
           <button
-            className="btn ghost"
-            disabled={!courses.length}
-            onClick={() => setPanel("pool")}
+            className="edit-symbol"
+            title="Edit bank details"
+            aria-label="Edit bank details"
+            onClick={() => setPanel("details")}
           >
-            New pool
+            <Pencil size={18} />
           </button>
-          {pool && (
-            <>
-              <button className="btn ghost" onClick={() => setPanel("csv")}>
-                <Upload size={16} />
-                Import CSV
-              </button>
-              <button className="btn" onClick={() => setPanel("question")}>
-                <Plus size={18} />
-                New question
-              </button>
-            </>
-          )}
+          <button className="btn ghost" onClick={() => setPanel("csv")}>
+            <Upload size={16} />
+            Import CSV
+          </button>
+          <button className="btn" onClick={() => setPanel("question")}>
+            <Plus size={18} />
+            New question
+          </button>
         </div>
       </div>
       {message && <p role="status">{message}</p>}
-      {!courses.length ? (
-        <p className="panel">
-          <Link href="/studio/courses">Create a course</Link> before adding a
-          question pool.
-        </p>
-      ) : !pools.length ? (
-        <p className="panel">
-          Create a pool to group questions by topic. Use the same pool for
-          practice and timed mocks.
-        </p>
-      ) : null}
-      {pools.length > 0 && (
+      {panel === "details" && <BankDetails bank={pool} close={close} />}
+      <div className="cr-split cr-bar">
+        <h2>Questions ({questions.length})</h2>
+        {!!live && (
+          <Link
+            className="cr-link"
+            href={`/studio/exams/new?bank=${encodeURIComponent(pool.id)}`}
+            prefetch={false}
+          >
+            Build an exam
+          </Link>
+        )}
+      </div>
+      {questions.length > 0 && (
         <div className="author-tools">
-          <label>
-            Question pool
-            <select
-              className="input"
-              value={poolId}
-              onChange={(e) => {
-                setPool(e.target.value);
-                setMessage("");
-                setSearch("");
-                setStatus("");
-              }}
-            >
-              {pools.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.certCode} · {p.domainCode} · {p.title}
-                </option>
-              ))}
-            </select>
-          </label>
           <label>
             Find a question
             <input
@@ -529,116 +503,74 @@ export default function BankManager({
           </label>
         </div>
       )}
-      {pool && (
-        <>
-          <div className="author-end">
-            <p className="mut">
-              {group.filter((q) => q.status === "live").length} live out of{" "}
-              {group.length} in this pool
-            </p>
-            <Link href={`/studio/exams/new?bank=${encodeURIComponent(pool.id)}`} prefetch={false}>Build an exam</Link>
-          </div>
-          {visible.length ? (
-            <div className="tbl-wrap">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>Question</th>
-                    <th>Type</th>
-                    <th>Status</th>
-                    <th>Results</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((q) => (
-                    <tr key={q.id}>
-                      <td>
-                        <b>
-                          {q.stemMd.slice(0, 140)}
-                          {q.stemMd.length > 140 && "…"}
-                        </b>
-                      </td>
-                      <td>{types[q.type]}</td>
-                      <td>
-                        {q.status === "live" ? (
-                          <LiveStatus />
-                        ) : (
-                          <span className="tag warn">{q.status}</span>
-                        )}
-                      </td>
-                      <td>
-                        {q.stats?.attempts
-                          ? `${q.stats.correct}/${q.stats.attempts} correct`
-                          : "Not attempted"}
-                      </td>
-                      <td>
-                        {q.status !== "retired" && (
-                          <button
-                            className="edit-symbol"
-                            title="Edit"
-                            aria-label={`Edit ${q.stemMd.slice(0, 60)}`}
-                            onClick={() => setPanel(q)}
-                          >
-                            <Pencil aria-hidden="true" size={18} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="panel">
-              {group.length
-                ? "No matches. Try a different search or status."
-                : "Add your first question or import a CSV into this pool."}
-            </p>
-          )}
-        </>
-      )}
-      {panel === "pool" && (
-        <Editor
-          title="New question pool"
-          action="Create pool"
-          close={close}
-          save={create}
-        >
-          <label>
-            Course
-            <select
-              name="course"
-              className="input"
-              required
-              defaultValue={
-                courses.find((c) => c.certCode === pool?.certCode)?.id
-              }
-            >
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title} ({c.certCode})
-                </option>
+      {visible.length ? (
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Results</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((q) => (
+                <tr key={q.id}>
+                  <td>
+                    <b>
+                      {q.stemMd.slice(0, 140)}
+                      {q.stemMd.length > 140 && "…"}
+                    </b>
+                  </td>
+                  <td>{types[q.type]}</td>
+                  <td>
+                    {q.status === "live" ? (
+                      <LiveStatus />
+                    ) : (
+                      <span className="tag warn">{q.status}</span>
+                    )}
+                  </td>
+                  <td>
+                    {q.stats?.attempts
+                      ? `${q.stats.correct}/${q.stats.attempts} correct`
+                      : "Not attempted"}
+                  </td>
+                  <td>
+                    {q.status !== "retired" && (
+                      <button
+                        className="edit-symbol"
+                        title="Edit"
+                        aria-label={`Edit ${q.stemMd.slice(0, 60)}`}
+                        onClick={() => setPanel(q)}
+                      >
+                        <Pencil aria-hidden="true" size={18} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
               ))}
-            </select>
-            <small>Courses with the same code can share questions.</small>
-          </label>
-          <label>
-            Pool name
-            <input
-              className="input"
-              name="title"
-              placeholder="Cloud concepts"
-              required
-            />
-          </label>
-          <label>
-            Topic code
-            <input className="input" name="code" placeholder="D1" required />
-          </label>
-        </Editor>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="cr-empty">
+          {questions.length ? (
+            <p>No matches. Try a different search or status.</p>
+          ) : (
+            <>
+              <LibraryBig />
+              <h3>Add your first question</h3>
+              <p>
+                Choose New question or import a CSV to add questions to this
+                bank.
+              </p>
+            </>
+          )}
+        </div>
       )}
-      {panel === "csv" && pool && (
+      {panel === "csv" && (
         <Editor
           title="Import questions"
           action="Import as drafts"
@@ -696,7 +628,7 @@ export default function BankManager({
           </label>
         </Editor>
       )}
-      {pool && panel && (panel === "question" || typeof panel === "object") && (
+      {panel && (panel === "question" || typeof panel === "object") && (
         <QuestionEditor
           pool={pool}
           q={panel === "question" ? undefined : panel}

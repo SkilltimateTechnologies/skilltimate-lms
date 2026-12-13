@@ -11,7 +11,7 @@ export const POST = route(
       typeof body?.poolId !== "string" ||
       !(await db.query.questionPools.findFirst({ where: eq(schema.questionPools.id, body.poolId) }))
     ) {
-      throw new AuthError("Choose an existing question pool.", 422);
+      throw new AuthError("Choose an existing question bank.", 422);
     }
     return importQuestionsCsv(user, body.poolId, questionRows(body.csv));
   },

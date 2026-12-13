@@ -94,7 +94,7 @@
 .pick-settings #exam-time-hint strong {
   color: var(--violet);
 }
-.pick-settings.author-body label:last-child {
+.pick-settings.author-body > label:last-child {
   margin-bottom: 0;
 }
 .pick-settings :disabled {

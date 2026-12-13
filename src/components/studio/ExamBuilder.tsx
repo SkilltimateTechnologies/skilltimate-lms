@@ -44,20 +44,37 @@ export default function ExamBuilder({
   initialBank,
 }: Props) {
   const requested = pools.find((p) => p.id === initialBank);
-  const firstCode =
-    requested?.certCode ??
-    pools.find((p) =>
-      questions.some((q) => q.poolId === p.id && q.status === "live"),
-    )?.certCode;
-  const [courseId, setCourse] = useState(
-    current?.courseId ??
-      courses.find((c) => c.certCode === firstCode)?.id ??
-      courses[0]?.id ??
-      "",
+  const liveBanks = useMemo(
+    () =>
+      new Set(
+        questions.filter((q) => q.status === "live").map((q) => q.poolId),
+      ),
+    [questions],
   );
+  const [courseId, setCourse] = useState(() => {
+    if (current?.courseId) return current.courseId;
+    const codes = new Set(
+      pools.filter((p) => liveBanks.has(p.id)).map((p) => p.certCode),
+    );
+    return (
+      courses.find((c) => c.certCode === requested?.certCode)?.id ??
+      courses.find((c) => codes.has(c.certCode))?.id ??
+      courses[0]?.id ??
+      ""
+    );
+  });
   const course = courses.find((c) => c.id === courseId);
   const banks = pools.filter((p) => p.certCode === course?.certCode);
-  const [bankId, setBank] = useState(requested?.id ?? banks[0]?.id ?? "");
+  const [bankId, setBank] = useState(
+    () =>
+      banks.find((p) => p.id === requested?.id)?.id ??
+      banks.find((p) => liveBanks.has(p.id))?.id ??
+      banks[0]?.id ??
+      "",
+  );
+  const bankHref = bankId
+    ? `/studio/bank/${encodeURIComponent(bankId)}`
+    : "/studio/bank";
   const [mode, setMode] = useState(current?.mode ?? "practice");
   const [status, setStatus] = useState(current?.status ?? "draft");
   const [minutes, setMinutes] = useState(
@@ -501,15 +518,15 @@ export default function ExamBuilder({
               ) : (
                 <>
                   No questions here yet.{" "}
-                  <Link href="/studio/bank">Open question bank</Link>
+                  <Link href={bankHref}>Open question bank</Link>
                 </>
               )}
             </div>
           )}
           {shown.length > 0 && !review && !selectable.length && !needle && (
             <div className="pick-empty">
-              <Link href="/studio/bank">Make questions live</Link> before
-              selecting them.
+              <Link href={bankHref}>Make questions live</Link> before selecting
+              them.
             </div>
           )}
         </fieldset>

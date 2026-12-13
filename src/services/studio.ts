@@ -1,6 +1,6 @@
 import { MAX_EXAM_MINUTES, validDuration } from "@/lib/exam-time";
 import { db, schema } from "@/db";
-import { and, asc, desc, eq, inArray, count } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, count, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
 
 import { randomUUID } from "crypto";
@@ -39,18 +39,35 @@ export {
 } from "./curriculum";
 
 /* ─── Question bank ─── */
-export async function listBank(user: SessionUser) {
+export async function listBanks(user: SessionUser) {
   assertStaff(user);
-  const pools = await db.query.questionPools.findMany({
-    orderBy: [
-      asc(schema.questionPools.certCode),
-      asc(schema.questionPools.domainCode),
-    ],
+  const { questionPools: p, questions: q } = schema;
+  return db
+    .select({
+      id: p.id,
+      title: p.title,
+      certCode: p.certCode,
+      domainCode: p.domainCode,
+      total: count(q.id),
+      live: count(sql`case when ${q.status} = 'live' then 1 end`),
+    })
+    .from(p)
+    .leftJoin(q, eq(q.poolId, p.id))
+    .groupBy(p.id)
+    .orderBy(asc(p.title), asc(p.id));
+}
+
+export async function readBank(user: SessionUser, id: string) {
+  assertStaff(user);
+  const pool = await db.query.questionPools.findFirst({
+    where: eq(schema.questionPools.id, id),
   });
-  const qs = await db.query.questions.findMany({
-    orderBy: [desc(schema.questions.createdAt)],
+  if (!pool) return null;
+  const questions = await db.query.questions.findMany({
+    where: eq(schema.questions.poolId, pool.id),
+    orderBy: [desc(schema.questions.createdAt), asc(schema.questions.id)],
   });
-  return { pools, questions: qs };
+  return { pool, questions };
 }
 
 export async function upsertPool(

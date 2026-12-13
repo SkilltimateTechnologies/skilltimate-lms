@@ -12,7 +12,7 @@ export const POST = route(
       typeof poolId !== "string" ||
       !(await db.query.questionPools.findFirst({ where: eq(schema.questionPools.id, poolId) }))
     )
-      throw new AuthError("Choose a question pool.", 422);
+      throw new AuthError("Choose a question bank.", 422);
     if (
       typeof stemMd !== "string" ||
       !stemMd.trim() ||
@@ -25,7 +25,7 @@ export const POST = route(
         typeof id === "string" &&
         (await db.query.questions.findFirst({ where: eq(schema.questions.id, id) }));
       if (!existing || existing.poolId !== poolId || existing.type !== type)
-        throw new AuthError("Question not found in this pool.", 404);
+        throw new AuthError("Question not found in this bank.", 404);
       if (existing.status === "retired")
         throw new AuthError(
           "Retired questions are kept for past reports. Create a new question instead.",
