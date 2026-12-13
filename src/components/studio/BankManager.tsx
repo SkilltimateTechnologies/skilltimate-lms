@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import {questionLabels as types} from "@/lib/question-labels";
 import LiveStatus from "./LiveStatus";
 import { Pencil, Plus, Upload, X } from "lucide-react";
 import Editor, { post } from "@/app/studio/bank/Editor";
@@ -11,14 +12,6 @@ type Pool = typeof schema.questionPools.$inferSelect;
 type Question = typeof schema.questions.$inferSelect;
 type Course = { id: string; title: string; certCode: string };
 type Item = { id: string; text: string };
-const types: Record<string, string> = {
-  single_choice: "One correct choice",
-  multi_choice: "Multiple correct choices",
-  true_false: "True or false",
-  fill_blank: "Fill in the blank",
-  drag_order: "Put in order",
-  drag_match: "Match pairs",
-};
 const template = `type,question,options,answer,explanation
 single_choice,Which is even?,Three;Four;Five,b,Four is divisible by two.
 multi_choice,Select the vowels.,A;B;E,"a,c",A and E are vowels.
@@ -543,7 +536,7 @@ export default function BankManager({
               {group.filter((q) => q.status === "live").length} live out of{" "}
               {group.length} in this pool
             </p>
-            <Link href="/studio/exams">Build an exam</Link>
+            <Link href={`/studio/exams/new?bank=${encodeURIComponent(pool.id)}`} prefetch={false}>Build an exam</Link>
           </div>
           {visible.length ? (
             <div className="tbl-wrap">

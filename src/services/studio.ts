@@ -267,18 +267,34 @@ export async function upsertExam(
   );
   const fixed = input.blueprint.some((b) => b.questionIds !== undefined);
   if (fixed) {
-    need(input.blueprint.every(b => Array.isArray(b.questionIds) &&
-        b.questionIds.length === b.count && b.questionIds.every(id => typeof id === "string" && id.length > 0)),
-      "Check the selected questions and their counts.");
-    const selected = input.blueprint.flatMap(b => b.questionIds ?? []);
-    need(new Set(selected).size === selected.length, "Select each question only once.");
+    need(
+      input.blueprint.every(
+        (b) =>
+          Array.isArray(b.questionIds) &&
+          b.questionIds.length === b.count &&
+          b.questionIds.every((id) => typeof id === "string" && id.length > 0),
+      ),
+      "Check the selected questions and their counts.",
+    );
+    const selected = input.blueprint.flatMap((b) => b.questionIds ?? []);
+    need(
+      new Set(selected).size === selected.length,
+      "Select each question only once.",
+    );
     const live = await db.query.questions.findMany({
-      columns: {id:true,poolId:true},
-      where: and(inArray(schema.questions.id, selected),eq(schema.questions.status,"live")),
+      columns: { id: true, poolId: true },
+      where: and(
+        inArray(schema.questions.id, selected),
+        eq(schema.questions.status, "live"),
+      ),
     });
-    const membership = new Map(live.map(q=>[q.id,q.poolId]));
-    need(input.blueprint.every(b=>b.questionIds?.every(id=>membership.get(id)===b.poolId)),
-      "A selected question is unavailable or belongs to another bank. Refresh and check the selection.");
+    const membership = new Map(live.map((q) => [q.id, q.poolId]));
+    need(
+      input.blueprint.every((b) =>
+        b.questionIds?.every((id) => membership.get(id) === b.poolId),
+      ),
+      "A selected question is unavailable or belongs to another bank. Refresh and check the selection.",
+    );
   }
   const { questionPools: p, questions: q } = schema;
   const pools = await db

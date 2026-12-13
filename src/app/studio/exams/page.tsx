@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/session";
 import { db, schema } from "@/db";
 import { asc, count, desc, eq } from "drizzle-orm";
@@ -9,9 +10,11 @@ export const metadata = { title: "Exams · Studio" };
 export default async function ExamsAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; saved?: string }>;
 }) {
   await requireRole("admin", "instructor");
+  const query = await searchParams;
+  if (query.new === "1") redirect("/studio/exams/new");
   const [pools, exams, courses, counts] = await Promise.all([
     db.query.questionPools.findMany({
       orderBy: [
@@ -33,7 +36,7 @@ export default async function ExamsAdminPage({
   const live = new Map(counts.map((c) => [c.poolId, c.n]));
   return (
     <ExamManager
-      initiallyOpen={(await searchParams).new === "1"}
+      savedId={query.saved}
       pools={pools.map((p) => ({ ...p, live: live.get(p.id) ?? 0 }))}
       exams={exams}
       courses={courses}
