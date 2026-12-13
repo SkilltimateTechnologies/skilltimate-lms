@@ -56,20 +56,26 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-// Exam access follows course visibility, including when using an old attempt URL.
+// Recheck the same audience on list, start, resume, answers, submission and report URLs.
+// An exam assignment never creates a course grant. Legacy exams remain course-gated.
 function visibleExam(user: SessionUser) {
   const staff = user.role === "admin" || user.role === "instructor";
+  const e = schema.exams;
   return and(
-    eq(schema.exams.status, "published"),
-    sql`(
-    EXISTS (
-      SELECT 1 FROM courses c WHERE c.id = ${schema.exams.courseId} AND c.status = 'published'
-      AND (c.access_mode = 'open' OR ${staff ? 1 : 0} OR EXISTS (
-        SELECT 1 FROM access_grants g WHERE g.course_id = c.id AND g.user_id = ${user.id}
-        AND (g.expires_at IS NULL OR g.expires_at > ${Date.now()})
-      ))
-    )
-  )`,
+    eq(e.status, "published"),
+    sql`EXISTS (
+      SELECT 1 FROM courses c WHERE c.id = ${e.courseId} AND c.status = 'published'
+      AND (
+        ${staff ? 1 : 0} OR ${e.audience} = 'everyone'
+        OR (${e.audience} = 'batch' AND EXISTS (
+          SELECT 1 FROM batch_members bm WHERE bm.batch_id = ${e.batchId} AND bm.user_id = ${user.id}
+        ))
+        OR (${e.audience} = 'course' AND (c.access_mode = 'open' OR EXISTS (
+          SELECT 1 FROM access_grants g WHERE g.course_id = c.id AND g.user_id = ${user.id}
+          AND (g.expires_at IS NULL OR g.expires_at > ${Date.now()})
+        )))
+      )
+    )`,
   );
 }
 

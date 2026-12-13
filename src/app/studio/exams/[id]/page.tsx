@@ -27,7 +27,7 @@ export default async function ExamPage({
       ? null
       : await db.query.exams.findFirst({ where: eq(schema.exams.id, id) });
   if (current === undefined) notFound();
-  const [pools, courses, questions, attempt] = await Promise.all([
+  const [pools, courses, questions, attempt, batches] = await Promise.all([
     db.query.questionPools.findMany({
       columns: { id: true, title: true, domainCode: true, certCode: true },
       orderBy: [asc(schema.questionPools.title)],
@@ -53,6 +53,10 @@ export default async function ExamPage({
           where: eq(schema.examAttempts.examId, id),
         })
       : null,
+    db.query.batches.findMany({
+      columns: { id: true, name: true, orgName: true },
+      orderBy: [asc(schema.batches.name), asc(schema.batches.id)],
+    }),
   ]);
   const initialBank = current
     ? current.blueprint[0]?.poolId
@@ -63,6 +67,7 @@ export default async function ExamPage({
       current={current}
       locked={!!attempt}
       courses={courses}
+      batches={batches}
       pools={pools}
       questions={questions}
       initialBank={initialBank}

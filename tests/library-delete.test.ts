@@ -16,6 +16,9 @@ test("Staff may delete only empty, unreferenced courses and question banks", asy
   await db.$client.executeMultiple(
     readFileSync("drizzle/0000_peaceful_scarecrow.sql", "utf8"),
   );
+  await db.$client.executeMultiple(
+    readFileSync("drizzle/0002_exam_audience.sql", "utf8"),
+  );
   const { deleteEmpty, libraryDetails } = await import("@/services/library");
   const staff = { id: "admin", role: "admin" },
     student = { id: "other", role: "student" };
@@ -26,67 +29,57 @@ test("Staff may delete only empty, unreferenced courses and question banks", asy
     });
     await assert.rejects(deleteEmpty(staff, kind, "missing"), { status: 404 });
   }
-  await db
-    .insert(s.questionPools)
-    .values(
-      ["empty", "draft", "retired", "live", "review", "used"].map((id) => ({
-        id,
-        certCode: "banks",
-        domainCode: id,
-        title: id,
-      })),
-    );
-  await db
-    .insert(s.courses)
-    .values(
-      ["empty", "module", "enrolled", "exam", "invite", "banks"].map((id) => ({
-        id,
-        title: id,
-        slug: id,
-        certCode: id,
-      })),
-    );
+  await db.insert(s.questionPools).values(
+    ["empty", "draft", "retired", "live", "review", "used"].map((id) => ({
+      id,
+      certCode: "banks",
+      domainCode: id,
+      title: id,
+    })),
+  );
+  await db.insert(s.courses).values(
+    ["empty", "module", "enrolled", "exam", "invite", "banks"].map((id) => ({
+      id,
+      title: id,
+      slug: id,
+      certCode: id,
+    })),
+  );
   assert.equal((await libraryDetails(staff, "course", "module")).blocked, null);
   await db
     .insert(s.modules)
     .values({ id: "m", courseId: "module", title: "Empty module" });
-  await db
-    .insert(s.user)
-    .values({
-      id: "u",
-      name: "Learner",
-      email: "u@example.test",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+  await db.insert(s.user).values({
+    id: "u",
+    name: "Learner",
+    email: "u@example.test",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
   await db
     .insert(s.accessGrants)
     .values({ id: "a", courseId: "enrolled", userId: "u", source: "admin" });
   await db
     .insert(s.inviteCodes)
     .values({ id: "i", courseIds: ["invite"], code: "I" });
-  await db
-    .insert(s.exams)
-    .values({
-      id: "e",
-      courseId: "exam",
-      title: "test",
-      mode: "practice",
-      certCode: "exam",
-      blueprint: [{ poolId: "used", count: 1 }],
-    });
+  await db.insert(s.exams).values({
+    id: "e",
+    courseId: "exam",
+    title: "test",
+    mode: "practice",
+    certCode: "exam",
+    blueprint: [{ poolId: "used", count: 1 }],
+  });
   for (const status of ["draft", "retired", "live", "review"])
-    await db
-      .insert(s.questions)
-      .values({
-        id: status,
-        poolId: status,
-        stemMd: "test",
-        type: "true_false",
-        answer: { value: true },
-        options: {},
-        status,
-      });
+    await db.insert(s.questions).values({
+      id: status,
+      poolId: status,
+      stemMd: "test",
+      type: "true_false",
+      answer: { value: true },
+      options: {},
+      status,
+    });
   for (const id of ["draft", "retired", "live", "review", "used"])
     await assert.rejects(deleteEmpty(staff, "bank", id), { status: 409 });
   for (const id of ["module", "enrolled", "exam", "invite", "banks"])

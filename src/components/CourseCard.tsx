@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ShelfEdit from "./studio/ShelfEdit";
-import { CirclePlay, RotateCcw } from "lucide-react";
+import { CirclePlay, RotateCcw, LockKeyholeOpen } from "lucide-react";
 
 const styles = [
   ["pixel", 0],
@@ -31,7 +31,15 @@ export function CourseCard({
   const [friend, tone] = styles[index % styles.length];
   const Icon = action === "Review course" ? RotateCcw : CirclePlay;
   return (
-    <article className={`studio-task course-list-card tone-${tone}`}>
+    <article
+      className={`studio-task course-list-card tone-${studio ? tone : 3}`}
+    >
+      {!studio && (
+        <span className="course-access">
+          <LockKeyholeOpen size={15} aria-hidden="true" />
+          Unlocked
+        </span>
+      )}
       <h2>
         {studio ? (
           <Link href={href} prefetch={false} className="shelf-item-link">

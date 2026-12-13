@@ -9,6 +9,7 @@ import {
 } from "@/lib/exam-time";
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, Search, Check } from "lucide-react";
 import { post } from "@/app/studio/bank/Editor";
 import { questionLabels } from "@/lib/question-labels";
@@ -24,6 +25,10 @@ type Question = Pick<
   "id" | "poolId" | "stemMd" | "type" | "status"
 >;
 type Props = {
+  batches: Pick<
+    typeof schema.batches.$inferSelect,
+    "id" | "name" | "orgName"
+  >[];
   current: Exam | null;
   locked: boolean;
   courses: Pick<
@@ -37,12 +42,14 @@ type Props = {
 
 export default function ExamBuilder({
   current,
+  batches,
   locked,
   courses,
   pools,
   questions,
   initialBank,
 }: Props) {
+  const router = useRouter();
   const requested = pools.find((p) => p.id === initialBank);
   const liveBanks = useMemo(
     () =>
@@ -75,6 +82,8 @@ export default function ExamBuilder({
   const bankHref = bankId
     ? `/studio/bank/${encodeURIComponent(bankId)}`
     : "/studio/bank";
+  const [audience, setAudience] = useState(current?.audience ?? "everyone");
+  const [batchId, setBatchId] = useState(current?.batchId ?? "");
   const [mode, setMode] = useState(current?.mode ?? "practice");
   const [status, setStatus] = useState(current?.status ?? "draft");
   const [minutes, setMinutes] = useState(
@@ -151,6 +160,8 @@ export default function ExamBuilder({
     e.preventDefault();
     if (busy) return;
     if (!course) return setError("Choose a course.");
+    if (audience === "batch" && !batches.some((b) => b.id === batchId))
+      return setError("Select a batch before saving.");
     if (!total)
       return setError("Select at least one live question before saving.");
     if (unavailable.length)
@@ -179,6 +190,8 @@ export default function ExamBuilder({
         id: current?.id,
         title,
         courseId,
+        audience,
+        batchId: audience === "batch" ? batchId : null,
         certCode: course.certCode,
         mode,
         status,
@@ -215,7 +228,11 @@ export default function ExamBuilder({
           <span aria-live="polite">
             {total} {total === 1 ? "question" : "questions"}
           </span>
-          <button type="submit" className="btn" disabled={busy || !course}>
+          <button
+            type="submit"
+            className="btn"
+            disabled={busy || !course || (audience === "batch" && !batchId)}
+          >
             {busy ? "Saving…" : "Save exam"}
           </button>
         </div>
@@ -261,12 +278,78 @@ export default function ExamBuilder({
             </select>
             <small>
               {locked
-                ? "Students have started this exam. The course, mode and pass mark are locked. Changes apply to future attempts."
+                ? "Students have started this exam. Course, mode and pass mark are locked."
                 : picked.size
                   ? "Clear your selections to change course."
-                  : "Only students with access to this course can take the exam."}
+                  : "The course and exam must both be published."}
             </small>
           </label>
+          <label>
+            Assign to
+            <select
+              className="input"
+              name="audience"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+              aria-describedby="audience-hint"
+            >
+              <option value="everyone">Everyone</option>
+              <option value="batch">Specific batch</option>
+              <option value="course">Students with course access</option>
+            </select>
+          </label>
+          {audience === "batch" &&
+            (batches.length ? (
+              <label>
+                Batch
+                <select
+                  className="input"
+                  name="batchId"
+                  value={batchId}
+                  required
+                  onChange={(e) => setBatchId(e.target.value)}
+                >
+                  <option value="">Choose a batch</option>
+                  {batches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                      {b.orgName ? ` · ${b.orgName}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="mut">
+                No batches yet.{" "}
+                <Link
+                  href="/studio/people?tab=batches"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Create a batch in People
+                </Link>
+                , then{" "}
+                <button
+                  className="refresh-batches"
+                  type="button"
+                  onClick={() => router.refresh()}
+                >
+                  refresh batches
+                </button>
+                .
+              </p>
+            ))}
+          <p className="mut" id="audience-hint">
+            {audience === "course"
+              ? "Only students who can open this course can take the exam."
+              : audience === "everyone"
+                ? "All signed-in students can take this exam. The course stays locked for unenrolled students."
+                : "Only current members of this batch can take the exam. Course access is unchanged."}
+            {(locked && audience !== current?.audience) ||
+            (locked && audience === "batch" && batchId !== current?.batchId)
+              ? " Students removed from the audience lose access to attempts and reports."
+              : ""}
+          </p>
           <label className="mock-choice">
             <input
               type="checkbox"

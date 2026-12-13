@@ -199,6 +199,8 @@ export const exams = sqliteTable("exams", {
   title: text("title").notNull(),
   certCode: text("cert_code").notNull(),
   mode: text("mode").notNull(), // practice | simulation
+  audience: text("audience").notNull().default("course"), // course | everyone | batch
+  batchId: text("batch_id").references(() => batches.id, { onDelete: "restrict" }),
   // Older exams draw a count from the pool. New exams pin the exact question IDs.
   blueprint: text("blueprint", { mode: "json" }).notNull().$type<{
     poolId: string;

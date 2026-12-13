@@ -198,6 +198,7 @@ export default function AppShell({
             className="identity"
             href="/account"
             aria-label="Account settings"
+            aria-current={active === "Account" ? "page" : undefined}
           >
             <span>{name}</span>
             <img
@@ -209,6 +210,36 @@ export default function AppShell({
           </Link>
         </div>
       </header>
+      {!studio && (
+        <nav className="learn-tabs" aria-label="Student navigation">
+          {learner.map(([url, label, Icon]) => (
+            <Link
+              href={url}
+              key={url}
+              aria-current={active === label ? "page" : undefined}
+              onClick={(e) => {
+                if (
+                  pathname === url &&
+                  !location.search &&
+                  !location.hash &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  !e.shiftKey &&
+                  !e.altKey
+                ) {
+                  e.preventDefault();
+                  window.scrollTo(0, 0);
+                }
+              }}
+            >
+              <span>
+                <Icon size={22} aria-hidden="true" />
+              </span>
+              {label === "My notes" ? "Notes" : label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <main className="main" id="content">
         {children}
       </main>

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { LockedTile, type LockedCourse } from "./CourseDiscovery";
 import { CourseCard } from "./CourseCard";
 import Link from "next/link";
 import {
@@ -13,7 +14,14 @@ import {
 } from "lucide-react";
 import type { myCourses } from "@/services/courses";
 type Item = Awaited<ReturnType<typeof myCourses>>[number];
-const filters = ["All courses", "Not started", "In progress", "Completed"];
+const filters = [
+  "All courses",
+  "Not started",
+  "In progress",
+  "Completed",
+  "Locked",
+  "Unlocked",
+] as const;
 function status(row: Item) {
   return row.totalLessons && row.completed === row.totalLessons
     ? 3
@@ -58,7 +66,7 @@ export function CourseTile({
     );
   return (
     <article className="course-tile featured">
-      <div className={"course-face tone-" + (index % 4)}>
+      <div className="course-face tone-3">
         <div className="tile-main">
           <span className="kind">{c.level || c.certCode}</span>
           <h2>
@@ -121,22 +129,37 @@ export function CourseTile({
     </article>
   );
 }
-export default function CourseShelf({ courses }: { courses: Item[] }) {
+export default function CourseShelf({
+  courses,
+  locked,
+}: {
+  courses: Item[];
+  locked: LockedCourse[];
+}) {
   const [search, find] = useState(""),
     [filter, set] = useState(0),
     [show, toggle] = useState(false),
     [level, choose] = useState(""),
     [language, speak] = useState("");
+  const catalog = [...courses.map((item) => item.course), ...locked];
+  const query = search.trim().toLowerCase();
+  const matches = (
+    c: Pick<
+      LockedCourse,
+      "title" | "certCode" | "subtitle" | "level" | "language"
+    >,
+  ) =>
+    (!level || c.level === level) &&
+    (!language || c.language === language) &&
+    [c.title, c.certCode, c.subtitle].join(" ").toLowerCase().includes(query);
   const rows = courses.filter(
     (row) =>
-      (!filter || filter === status(row)) &&
-      (!level || row.course.level === level) &&
-      (!language || row.course.language === language) &&
-      [row.course.title, row.course.certCode, row.course.subtitle]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+      (!filter || filters[filter] === "Unlocked" || filter === status(row)) &&
+      matches(row.course),
   );
+  const restricted =
+    !filter || filters[filter] === "Locked" ? locked.filter(matches) : [];
+  const total = rows.length + restricted.length;
   const clear = () => {
     set(0);
     choose("");
@@ -146,14 +169,16 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
   return (
     <>
       <div className="shelf-top">
-        <h1>My courses</h1>
-        <p>Find a course or pick up where you left off.</p>
+        <h1>Courses</h1>
+        <p>
+          {courses.length} unlocked · {locked.length} locked
+        </p>
         <div className="findrow">
           <label>
             <Search size={20} />
             <input
               aria-label="Search courses"
-              placeholder="Search by title or course code"
+              placeholder="Search courses"
               type="search"
               value={search}
               onChange={(e) => find(e.target.value)}
@@ -165,7 +190,10 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
             onClick={() => toggle(!show)}
           >
             <SlidersHorizontal size={17} />
-            Filters{[level, language, filter].filter(Boolean).length || ""}
+            Filters
+            {level || language || filter !== 0
+              ? ` (${[level, language, filter].filter(Boolean).length})`
+              : ""}
           </button>
         </div>
       </div>
@@ -177,7 +205,7 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
               <button onClick={clear}>Clear all</button>
             </div>
             <fieldset>
-              <legend>Progress</legend>
+              <legend>Course status</legend>
               {filters.map((f, i) => (
                 <label key={f}>
                   <input
@@ -198,7 +226,7 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
                 onChange={(e) => choose(e.target.value)}
               >
                 <option value="">All levels</option>
-                {Array.from(new Set(courses.map((i) => i.course.level)))
+                {Array.from(new Set(catalog.map((i) => i.level)))
                   .filter(Boolean)
                   .map((l) => (
                     <option key={l}>{l}</option>
@@ -213,7 +241,7 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
                 onChange={(e) => speak(e.target.value)}
               >
                 <option value="">All languages</option>
-                {Array.from(new Set(courses.map((i) => i.course.language)))
+                {Array.from(new Set(catalog.map((i) => i.language)))
                   .filter(Boolean)
                   .map((l) => (
                     <option key={l}>{l}</option>
@@ -222,32 +250,29 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
             </label>
             <button className="btn" onClick={() => toggle(false)}>
               <Check size={17} />
-              Show results ({rows.length})
+              Show results ({total})
             </button>
           </aside>
         )}
         <div className="course-list-grid">
-          {rows.map((item) => (
-            <CourseTile
-              key={item.course.id}
-              item={item}
-              index={courses.indexOf(item)}
-            />
+          {rows.map((item, index) => (
+            <CourseTile key={item.course.id} item={item} index={index} />
           ))}
-          {!rows.length && (
+          {restricted.map((item, i) => (
+            <LockedTile key={item.id} course={item} index={i} />
+          ))}
+          {!total && (
             <div className="empty-shelf" role="status">
               <BookOpen />
               <h2>
-                {courses.length ? "No matching courses" : "No courses yet"}
+                {catalog.length ? "No matching courses" : "No courses yet"}
               </h2>
-              {courses.length ? (
+              {catalog.length ? (
                 <button className="btn" onClick={clear}>
                   Clear search and filters
                 </button>
               ) : (
-                <p>
-                  Ask your instructor to enroll you in a course.
-                </p>
+                <p>Ask your instructor to enroll you in a course.</p>
               )}
             </div>
           )}

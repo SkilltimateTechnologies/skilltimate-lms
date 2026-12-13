@@ -1,5 +1,4 @@
-.learning-counts,
-.discovery-grid {
+.learning-counts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
@@ -11,9 +10,7 @@
   position: relative;
 }
 .learning-counts dt,
-.learning-counts a,
-.lock-label,
-.info-sent {
+.learning-counts a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -31,9 +28,6 @@
   inset: 0;
   border-radius: 18px;
 }
-.learning-counts a:hover {
-  text-decoration: underline;
-}
 .learning-counts dd {
   margin: 6px 0 0;
   font:
@@ -43,14 +37,10 @@
 #discover {
   scroll-margin-top: calc(var(--top) + 20px);
 }
-.discovery-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-.discover-card,
 .discover-next {
   position: relative;
-  background: white;
+  --card-base: white;
+  --card-accent: #8870e7;
   border-radius: 19px;
   display: flex;
   gap: 16px;
@@ -58,44 +48,17 @@
   align-items: center;
   justify-content: space-between;
 }
-.discover-card {
-  isolation: isolate;
-  flex-direction: column;
-  align-items: start;
-  padding-right: 30%;
-  background: #ede9ff;
-}
-.discover-card:nth-child(4n + 2),
-.discover-card:nth-child(4n + 3) {
-  background: var(--sky);
-}
-.discover-card .pal {
-  width: 25%;
-  max-height: 68%;
-  top: 50%;
-  pointer-events: none;
-}
-.discover-card h3,
 .info-confirm h3 {
   font-size: 1.22rem;
   line-height: 1.28;
   margin: 10px 0 6px;
 }
-.discover-card p,
 .discover-next p,
 .info-confirm p {
   font-size: 0.95rem;
   line-height: 1.45;
   color: #4a465b;
   margin: 5px 0 0;
-}
-.lock-label {
-  font-size: 0.84rem;
-  gap: 5px;
-}
-.info-sent {
-  color: #07563f;
-  min-height: 44px;
 }
 .discover-next {
   margin-top: 18px;
@@ -128,18 +91,11 @@
   }
 }
 @media (max-width: 730px) {
-  .discovery-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
   .learning-counts > div {
     padding: 13px;
   }
   .discover-next {
     padding: 18px;
-  }
-  .discover-card {
-    padding: 18px 30% 18px 18px;
   }
 }
 @media (max-width: 420px) {
@@ -152,9 +108,6 @@
   }
   .learning-counts svg {
     width: 15px;
-  }
-  .discover-card .btn {
-    padding-inline: 14px;
   }
 }
 @media (max-width: 365px) {

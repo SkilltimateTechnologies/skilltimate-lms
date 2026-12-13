@@ -187,10 +187,10 @@
 .pick-tools .pick-all {
   margin-left: auto;
 }
-.pick-tools button:hover,
+.pick-tools button:not([aria-pressed="true"]):hover,
 .pick-empty button:hover,
 .pick-legacy button:hover {
-  text-decoration: underline;
+  background-color: color-mix(in srgb, var(--violet) 10%, transparent);
 }
 .pick-legacy {
   margin: 2px var(--pad) 14px;
@@ -322,4 +322,16 @@
   .pick-settings .author-fields {
     grid-template-columns: 1fr;
   }
+}
+.pick-settings .refresh-batches,
+.pick-settings p.mut a {
+  color: var(--violet);
+  font-weight: 700;
+}
+.pick-settings .refresh-batches {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: inherit;
 }

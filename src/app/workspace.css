@@ -703,16 +703,39 @@ body dialog.paper-dialog[open] {
   flex-direction: column;
 }
 .tone-0 {
-  background: var(--pink);
+  --card-base: var(--pink);
+  --card-accent: #ed388b;
 }
 .tone-1 {
-  background: var(--sky);
+  --card-base: var(--sky);
+  --card-accent: #279bdb;
 }
 .tone-2 {
-  background: var(--butter);
+  --card-base: var(--butter);
+  --card-accent: #ffad00;
 }
 .tone-3 {
-  background: var(--mint);
+  --card-base: var(--mint);
+  --card-accent: #00ae6b;
+}
+:is(.tone-0, .tone-1, .tone-2, .tone-3, .discover-next) {
+  background-color: var(--card-base);
+}
+@media (hover: hover) {
+  :is(.studio-task, .learning-counts > div, .discover-next):hover,
+  .course-tile:hover .course-face,
+  .try-card:hover .try-face {
+    background-color: color-mix(
+      in srgb,
+      var(--card-base),
+      var(--card-accent) 10%
+    );
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.tone-0, .tone-1, .tone-2, .tone-3, .discover-next) {
+    transition: background-color 150ms ease-out;
+  }
 }
 .course-face,
 .try-face,
@@ -1673,8 +1696,7 @@ body dialog.paper-dialog[open] {
   min-height: 44px;
   align-items: center;
   font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: #513c9c;
   font-size: 0.9rem;
 }
 .try-card[data-finished="true"] .btn {
@@ -1720,7 +1742,8 @@ body dialog.paper-dialog[open] {
 .inquiry-row.itemline .btn {
   flex: none;
 }
-.shelf-item-link {
+.shelf-item-link,
+.shelf-item-link:hover {
   color: inherit;
   text-decoration: none;
 }
@@ -1729,10 +1752,6 @@ body dialog.paper-dialog[open] {
   position: absolute;
   inset: 0;
   border-radius: 19px;
-}
-.shelf-item-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .course-list-card .shelf-edit {
   position: relative;
@@ -1764,4 +1783,30 @@ body dialog.paper-dialog[open] {
   color: #595363;
   font-size: 0.9rem;
   line-height: 1.5;
+}
+.course-access,
+.info-sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 680;
+}
+.course-access {
+  font-size: 0.81rem;
+  color: #165b40;
+}
+.discover-card .course-access {
+  color: #833456;
+}
+.info-sent {
+  color: #165b40;
+  min-height: 44px;
+  margin-top: auto;
+  font-size: 0.92rem;
+}
+.learner-desk .course-list-card {
+  gap: 9px;
+}
+.learner-desk .course-list-card p {
+  margin-bottom: 7px;
 }

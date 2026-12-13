@@ -224,6 +224,8 @@ export async function upsertExam(
     certCode: string;
     mode: string;
     courseId?: string | null;
+    audience?: string;
+    batchId?: string | null;
     blueprint: typeof schema.exams.$inferSelect.blueprint;
     durationMinutes: number;
     passScaled?: number;
@@ -260,6 +262,25 @@ export async function upsertExam(
     validDuration(input.durationMinutes),
     `Enter an exam duration of 1 to ${MAX_EXAM_MINUTES} whole minutes.`,
   );
+  // An older editor omitting both fields must not widen a saved audience.
+  const { audience, batchId } = input;
+  need(
+    audience === undefined ||
+      ["course", "everyone", "batch"].includes(audience),
+    "Choose who can take the exam.",
+  );
+  if (audience === "batch") {
+    need(typeof batchId === "string" && batchId.trim(), "Select a batch.");
+    need(
+      await db.query.batches.findFirst({
+        columns: { id: true },
+        where: eq(schema.batches.id, batchId),
+      }),
+      "Batch not found. Choose a current batch.",
+    );
+  } else {
+    need(batchId == null, "Select a batch audience before assigning a batch.");
+  }
   const pass = input.passScaled ?? 700;
   need(
     Number.isInteger(pass) && pass >= 1 && pass <= 1000,
@@ -330,6 +351,7 @@ export async function upsertExam(
     );
   const id = input.id || randomUUID();
   const fields = {
+    ...(audience === undefined ? {} : { audience, batchId: batchId ?? null }),
     courseId: input.courseId,
     certCode: input.certCode,
     title: input.title.trim(),

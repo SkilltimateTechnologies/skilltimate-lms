@@ -15,7 +15,7 @@ export default async function ExamsAdminPage({
   await requireRole("admin", "instructor");
   const query = await searchParams;
   if (query.new === "1") redirect("/studio/exams/new");
-  const [pools, exams, courses, counts] = await Promise.all([
+  const [pools, exams, courses, counts, batches] = await Promise.all([
     db.query.questionPools.findMany({
       orderBy: [
         asc(schema.questionPools.certCode),
@@ -32,6 +32,10 @@ export default async function ExamsAdminPage({
       .from(schema.questions)
       .where(eq(schema.questions.status, "live"))
       .groupBy(schema.questions.poolId),
+    db.query.batches.findMany({
+      columns: { id: true, name: true, orgName: true },
+      orderBy: [asc(schema.batches.name), asc(schema.batches.id)],
+    }),
   ]);
   const live = new Map(counts.map((c) => [c.poolId, c.n]));
   return (
@@ -40,6 +44,7 @@ export default async function ExamsAdminPage({
       pools={pools.map((p) => ({ ...p, live: live.get(p.id) ?? 0 }))}
       exams={exams}
       courses={courses}
+      batches={batches}
     />
   );
 }

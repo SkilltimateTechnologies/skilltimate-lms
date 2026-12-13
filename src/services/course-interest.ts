@@ -24,6 +24,7 @@ export async function discovery(user: Staff) {
       .select({
         id: c.id,
         title: c.title,
+        certCode: c.certCode,
         level: c.level,
         language: c.language,
         subtitle: c.subtitle,
@@ -70,15 +71,13 @@ export async function requestInfo(user: Staff, courseId: unknown) {
       ),
     });
     if (!existing)
-      await tx
-        .insert(log)
-        .values({
-          id: randomUUID(),
-          userId: user.id,
-          entity: "course_interest",
-          entityId: courseId,
-          action: "request_info",
-        });
+      await tx.insert(log).values({
+        id: randomUUID(),
+        userId: user.id,
+        entity: "course_interest",
+        entityId: courseId,
+        action: "request_info",
+      });
     return { ok: true };
   });
 }
@@ -115,15 +114,13 @@ export async function markContacted(user: Staff, id: unknown) {
         "This request has already been handled or is unavailable.",
         404,
       );
-    await tx
-      .insert(log)
-      .values({
-        id: randomUUID(),
-        userId: user.id,
-        entity: "course_interest",
-        entityId: id,
-        action: "contacted",
-      });
+    await tx.insert(log).values({
+      id: randomUUID(),
+      userId: user.id,
+      entity: "course_interest",
+      entityId: id,
+      action: "contacted",
+    });
     return { ok: true };
   });
 }

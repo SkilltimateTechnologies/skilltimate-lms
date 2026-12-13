@@ -16,6 +16,7 @@ const learner = { id: "student" },
 before(async () => {
   ({ db, schema: s } = await import("@/db"));
   await db.$client.executeMultiple(readFileSync("drizzle/0000_peaceful_scarecrow.sql", "utf8"));
+  await db.$client.executeMultiple(readFileSync("drizzle/0002_exam_audience.sql", "utf8"));
   api = await import("@/services/exams");
   await db.insert(s.user).values(
     [learner, other].map(({ id }) => ({
@@ -383,4 +384,31 @@ test("hand-picked exams persist exact IDs across banks, edits and fresh attempts
   assert.deepEqual(await ids(second.attemptId),["A1","A3"]);
   await allowSubmission(second.attemptId);await api.submitAttempt(learner,second.attemptId);
   await assert.rejects(api.startAttempt(learner,id),{status:422});
+});
+test('Exam audience controls listings, direct links, reassignment and attempts without granting lessons',async()=>{
+ const {upsertExam}=await import('@/services/studio');
+ const {hasAccess}=await import('@/services/courses');
+ const staff={id:'staff',role:'instructor'};
+ const input={title:'Batch assignment',courseId:'c',certCode:'C',status:'published',mode:'practice',durationMinutes:35,blueprint:[{poolId:'pool',count:1}]};
+ await db.insert(s.batches).values([{id:'east',name:'East'},{id:'west',name:'West'}]);
+ await db.insert(s.batchMembers).values([{id:'east-member',batchId:'east',userId:other.id},{id:'west-member',batchId:'west',userId:learner.id}]);
+ const {id}=await upsertExam(staff,{...input,audience:'batch',batchId:'east'});
+ const sees=async(user:typeof learner)=>(await api.listExamsForUser(user)).exams.some(e=>e.id===id);
+ assert.equal(await sees(learner),false,'Course access must not override a batch restriction');
+ assert.equal(await sees(other),true);assert.equal(await hasAccess(other.id,'c'),false);
+ await assert.rejects(api.startAttempt(learner,id),{status:404});
+ const {attemptId}=await api.startAttempt(other,id);
+ await upsertExam(staff,{...input,id});assert.equal(await sees(learner),false);
+ for(const bad of [{audience:'batch'},{audience:'batch',batchId:'bad'},{audience:'everyone',batchId:'east'},{audience:'oops'},{batchId:'east'}])await assert.rejects(upsertExam(staff,{...input,id,...bad}),{status:422});
+ await upsertExam(staff,{...input,id,audience:'batch',batchId:'west'});
+ assert.equal(await sees(learner),true);assert.equal(await sees(other),false);
+ await assert.rejects(api.getRunnerState(other,attemptId),{status:404});
+ await assert.rejects(api.saveResponse(other,attemptId,'q',{value:false}),{status:404});
+ await assert.rejects(api.submitAttempt(other,attemptId),{status:404});
+ await upsertExam(staff,{...input,id,audience:'everyone'});
+ assert.equal(await sees(other),true);assert.equal(await sees(learner),true);
+ assert.equal((await api.startAttempt(other,id)).attemptId,attemptId);
+ assert.equal(await hasAccess(other.id,'c'),false);
+ await upsertExam(staff,{...input,id,audience:'everyone',status:'draft'});assert.equal(await sees(other),false);
+ await upsertExam(staff,{...input,id,audience:'course'});assert.equal(await sees(other),false);
 });

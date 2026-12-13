@@ -6,13 +6,26 @@ import type { schema } from "@/db";
 import "@/app/studio/bank/author.css";
 type Exam = typeof schema.exams.$inferSelect;
 type Props = {
+  batches: Pick<
+    typeof schema.batches.$inferSelect,
+    "id" | "name" | "orgName"
+  >[];
   savedId?: string;
   exams: Exam[];
   pools: (typeof schema.questionPools.$inferSelect & { live: number })[];
   courses: { id: string; title: string; certCode: string; status: string }[];
 };
 
-export default function ExamManager({ pools, exams, courses, savedId }: Props) {
+export default function ExamManager({
+  pools,
+  exams,
+  courses,
+  batches,
+  savedId,
+}: Props) {
+  const names = new Map(
+    batches.map((b) => [b.id, b.orgName ? `${b.name} · ${b.orgName}` : b.name]),
+  );
   const ready = courses.some((c) =>
     pools.some((p) => p.certCode === c.certCode && p.live),
   );
@@ -68,10 +81,19 @@ export default function ExamManager({ pools, exams, courses, savedId }: Props) {
                     </small>
                   </td>
                   <td>
-                    {e.courseId
-                      ? (courses.find((c) => c.id === e.courseId)?.title ??
-                        "Missing course")
-                      : "Choose a course"}
+                    <strong>
+                      {e.audience === "everyone"
+                        ? "Everyone"
+                        : e.audience === "batch"
+                          ? (names.get(e.batchId ?? "") ?? "Missing batch")
+                          : "Course students"}
+                    </strong>
+                    <small>
+                      {e.courseId
+                        ? (courses.find((c) => c.id === e.courseId)?.title ??
+                          "Missing course")
+                        : "Choose a course"}
+                    </small>
                   </td>
                   <td>
                     {e.mode === "practice" ? "Practice" : "Timed mock"} ·{" "}

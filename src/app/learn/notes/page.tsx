@@ -38,7 +38,7 @@ export default async function Notes({
       .includes(String(q).trim().toLowerCase()),
   );
   return (
-    <section className="reading">
+    <section className="reading learner-notes">
       <h1>My notes</h1>
       <p className="mut">
         Only you can see these notes. Open a lesson to add or remove a note.
@@ -49,7 +49,7 @@ export default async function Notes({
           className="input"
           name="q"
           aria-label="Search notes"
-          placeholder="Search by course, lesson or text"
+          placeholder="Search notes"
           defaultValue={q}
         />
         <button className="btn">

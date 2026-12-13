@@ -23,42 +23,32 @@ async function post(url: string, body: unknown) {
   return data;
 }
 
-type Invite = {
-  id: string;
-  code: string;
-  courseIds: string[];
-  usedCount: number;
-  maxUses: number;
-  expiresAt: number | null;
-};
 export default function PeopleManager({
+  startOnBatches,
   canCreate,
   users,
   batches,
   courses,
   grants,
   members,
-  invites,
   requests,
 }: {
+  startOnBatches: boolean;
   canCreate: boolean;
   users: U[];
   batches: Batch[];
   courses: Course[];
   grants: Enrollment[];
   members: Member[];
-  invites: Invite[];
   requests: InfoRequest[];
 }) {
   const router = useRouter();
   const [handling, setHandling] = useState("");
   const [adding, setAdding] = useState(false);
-  const [tab, select] = useState("Students");
+  const [tab, select] = useState(startOnBatches ? "Batches" : "Students");
   const [q, query] = useState("");
   const [course, filter] = useState("");
-  const [panel, open] = useState<
-    "access" | "invite" | "batch" | "enroll" | null
-  >(null);
+  const [panel, open] = useState<"access" | "batch" | "enroll" | null>(null);
   function dismiss() {
     open(null);
     choose([]);
@@ -90,14 +80,6 @@ export default function PeopleManager({
       case "access":
         await post("/api/studio/grants", data);
         note("Course access granted.");
-        break;
-      case "invite":
-        await post("/api/studio/invites", {
-          ...data,
-          courseIds: chosen,
-          maxUses: Number(data.maxUses),
-        });
-        note("Invite code created. Share it only with the intended students.");
         break;
       case "batch": {
         const result = await post("/api/studio/batches", data);
@@ -217,7 +199,7 @@ export default function PeopleManager({
         )}
       </div>
       <div className="row" style={{ marginBottom: 24 }}>
-        {["Students", "Info requests", "Invite codes", "Batches"].map((t) => (
+        {["Students", "Info requests", "Batches"].map((t) => (
           <button
             key={t}
             className="btn small ghost"
@@ -231,11 +213,6 @@ export default function PeopleManager({
         {tab === "Students" && (
           <button className="btn small" onClick={() => open("access")}>
             Give access
-          </button>
-        )}
-        {tab === "Invite codes" && (
-          <button className="btn small" onClick={() => open("invite")}>
-            New invite
           </button>
         )}
         {tab === "Batches" && (
@@ -449,61 +426,6 @@ export default function PeopleManager({
             </select>
           </label>
         </Editor>
-      )}
-      {panel === "invite" && (
-        <Editor
-          title="New invite"
-          action="Create invite"
-          close={dismiss}
-          save={submit}
-          disabled={!chosen.length}
-        >
-          <p>
-            Students enter the code on their Courses page to join the selected
-            courses.
-          </p>
-          <label className="field">
-            Access code
-            <input
-              name="code"
-              className="input"
-              required
-              minLength={4}
-              maxLength={64}
-              placeholder="e.g. AI-FOUNDATIONS-26"
-            />
-          </label>
-          {choices}
-          <label className="field">
-            Number of places
-            <input
-              className="input"
-              type="number"
-              min={1}
-              max={100000}
-              defaultValue={50}
-              name="maxUses"
-              required
-            />
-          </label>
-        </Editor>
-      )}
-      {tab === "Invite codes" && (
-        <div>
-          <h2>Issued codes</h2>
-          {!invites.length && <p>No codes yet.</p>}
-          {invites.map((i) => (
-            <div className="itemline" key={i.id}>
-              <span>
-                <strong>{i.code}</strong>
-                <small>{i.courseIds.map(label).join(", ")}</small>
-              </span>
-              <span className="tag">
-                {i.usedCount}/{i.maxUses} used
-              </span>
-            </div>
-          ))}
-        </div>
       )}
       {panel === "batch" && (
         <Editor

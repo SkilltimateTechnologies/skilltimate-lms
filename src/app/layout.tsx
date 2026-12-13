@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./workspace.css";
+import "./learner-mobile.css";
 export const metadata: Metadata = {
   title: { default: "Skilltimate Learn", template: "%s | Skilltimate Learn" },
   description:
