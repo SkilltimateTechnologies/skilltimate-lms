@@ -23,6 +23,7 @@ async function inspect(q: Tx | typeof db, kind: string, id: string) {
   if (!item) throw new AuthError("Course not found.", 404);
   const { blocked } = await q.get<{ blocked: string | null }>(sql`select case
    when exists(select 1 from modules where course_id=${id}) then 'Remove all lessons and modules before deleting this course.'
+   when exists(select 1 from course_projects where course_id=${id}) then 'Remove all projects before deleting this course.'
    when exists(select 1 from exams where course_id=${id}) then 'This course has linked exams.'
    when exists(select 1 from access_grants where course_id=${id}) then 'This course has student enrollments.'
    when exists(select 1 from invite_codes i, json_each(i.course_ids) ref where ref.value=${id}) then 'This course is linked to an invitation.'

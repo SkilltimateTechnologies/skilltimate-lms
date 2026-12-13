@@ -29,6 +29,8 @@ import {
 } from "./CurriculumForm";
 import { CourseDetails } from "./NewCourse";
 import ImportLessons from "./ImportLessons";
+import CourseProjects from "./CourseProjects";
+import type { Project } from "@/services/projects";
 import CurriculumLesson from "./CurriculumLesson";
 
 type Panel =
@@ -114,11 +116,13 @@ function Tools({
 export default function CurriculumEditor({
   course,
   modules,
+  projects,
   editDetails,
 }: {
   editDetails?: boolean;
   course: Course;
   modules: Section[];
+  projects: Project[];
 }) {
   const router = useRouter();
   const [panel, open] = useState<Panel | null>(
@@ -232,6 +236,11 @@ export default function CurriculumEditor({
             </Link>
           </div>
         )}
+        <CourseProjects
+          courseId={course.id}
+          projects={projects}
+          saved={saved}
+        />
         <div className="cr-split cr-bar">
           <div>
             <h2>Curriculum</h2>

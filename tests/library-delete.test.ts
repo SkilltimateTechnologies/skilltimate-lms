@@ -19,6 +19,7 @@ test("Staff may delete only empty, unreferenced courses and question banks", asy
   await db.$client.executeMultiple(
     readFileSync("drizzle/0002_exam_audience.sql", "utf8"),
   );
+  await db.$client.executeMultiple(readFileSync("drizzle/0003_course_projects.sql", "utf8"));
   const { deleteEmpty, libraryDetails } = await import("@/services/library");
   const staff = { id: "admin", role: "admin" },
     student = { id: "other", role: "student" };

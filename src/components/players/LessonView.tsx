@@ -1,6 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { ClipboardCheck, ExternalLink, Pencil } from "lucide-react";
+import ProjectList from "../ProjectList";
+import type { Project } from "@/services/projects";
+import { FolderDown, ClipboardCheck, ExternalLink, Pencil } from "lucide-react";
 import { parseVideo } from "@/lib/video";
 import { md } from "@/lib/md";
 import type { Classroom } from "@/services/learning";
@@ -32,9 +34,11 @@ function Resources({ items }: { items: unknown }) {
 
 export default function LessonView({
   data,
+  projects = [],
   origin,
 }: {
   data: Classroom;
+  projects?: Project[];
   origin?: string;
 }) {
   const { course, lesson, outline, notes } = data;
@@ -81,6 +85,12 @@ export default function LessonView({
             <Pencil size={18} />
             Draft preview
           </Link>
+        )}
+        {projects.length > 0 && (
+          <a href="#projects">
+            <FolderDown size={17} aria-hidden="true" />
+            Projects ({projects.length})
+          </a>
         )}
         <Link href="/learn/exams">
           <ClipboardCheck size={17} />
@@ -169,6 +179,20 @@ export default function LessonView({
             />
           )}
         </CourseBar>
+      )}
+      {projects.length > 0 && (
+        <section
+          className="lc-projects"
+          id="projects"
+          aria-label="Course projects"
+        >
+          <h2>Course projects</h2>
+          <p>
+            Download the ZIP, extract it on your computer, then follow the run
+            instructions.
+          </p>
+          <ProjectList projects={projects} />
+        </section>
       )}
     </div>
   );
