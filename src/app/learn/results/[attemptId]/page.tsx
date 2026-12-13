@@ -38,7 +38,7 @@ export default async function ResultPage({ params, searchParams }: { params: Pro
   if (!data) return <div className="panel"><h1>Report unavailable</h1><p>Check that you’re signed in with the account you used for this exam.</p><Link className="btn" href="/learn/exams">Back to exams</Link></div>;
   const { attempt, exam, review, trend } = data;
   const correct = attempt.rawScore ?? 0;
-  const skipped = review.filter(q => describe(q,q.response) === "Not answered").length;
+  const skipped = review.filter(q => !q.response).length;
   const topics = [...(attempt.domainScores ?? [])].sort((a,b) => a.correct/a.total - b.correct/b.total);
   const timed = exam.mode === "simulation";
   const filter = show === "missed" || show === "flagged" ? show : "all";
@@ -54,7 +54,7 @@ export default async function ResultPage({ params, searchParams }: { params: Pro
       </div>
       <StartExam examId={exam.id} resume={false} timed={timed} label={timed ? "Retake timed mock" : "Practice again"} />
     </section>
-    {attempt.passed && <PassBurst />}
+    {attempt.passed && !show && <PassBurst />}
     {topics.length > 0 && <section className="exam-group panel"><h2>Results by topic</h2>
       {topics[0].correct < topics[0].total && <p className="mut">Start your review with <b>{topics[0].title}</b>. You missed {topics[0].total-topics[0].correct} of {topics[0].total} questions there.</p>}
       {topics.map((d,i) => <div className="exam-topic" key={i}><span>{d.title}</span><progress max={d.total} value={d.correct} aria-label={d.title} /><b>{d.correct}/{d.total}</b></div>)}

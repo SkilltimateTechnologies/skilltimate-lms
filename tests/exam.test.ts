@@ -126,3 +126,54 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
   await api.saveResponse(learner,attemptId,state.questions[0].questionId,{ choice:"a" });
   assert.equal((await api.submitAttempt(learner,attemptId)).scaled,1000);
 });
+
+test("every question type renders, saves and resumes on the same mock; final score uses only persisted work", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { default: ExamRunner } = await import("@/components/ExamRunner");
+  const { md } = await import("@/lib/md");
+  const poolId = "mixed";
+  await db.insert(s.questionPools).values({ id: poolId, certCode:"C",domainCode:"M",title:"Mixed" });
+  const choices = [{ id:"a",text:"First" },{ id:"b",text:"Second" },{ id:"c",text:"Third" }];
+  const formats: [string, Record<string,unknown>, Record<string,unknown>, RegExp][] = [
+    ["single_choice", { choices }, { choice:"a" }, /type="radio"/],
+    ["true_false", {}, { value:false }, /False/],
+    ["multi_choice", { choices,select:2 }, { choices:["a","c"] }, /type="checkbox"/],
+    ["drag_order", { items:choices }, { order:["c","b","a"] }, /Keep this order/],
+    ["drag_match", { left:choices,right:choices }, { pairs:{ a:"c",b:"a",c:"b" } }, /Choose a match/],
+    ["fill_blank", {}, { accept:["secret answer"] }, /Your answer/],
+  ];
+  await db.insert(s.questions).values(formats.map(([type, options, answer]) => ({ id:type, type, poolId, options, answer, stemMd:`Test **${type}**`, explanationMd:"secret explanation" })));
+  await db.insert(s.exams).values({ id:"mix", title:"Mixed",certCode:"C",courseId:"c",mode:"simulation",blueprint:[{poolId,count:6}],passScaled:850 });
+  const { attemptId:id } = await api.startAttempt(learner,"mix");
+  const initial = await api.getRunnerState(learner,id);
+  await assert.rejects(api.saveResponse(learner,id,"q",{value:false}),{status:404});
+  await assert.rejects(api.saveResponse(other,id,"true_false",{value:false}),{status:404});
+  await assert.rejects(api.saveResponse(learner,id,"drag_order",{order:["a","a","b"]}),{status:422});
+  for (const item of initial.questions) {
+    const state = await api.getRunnerState(learner,id);
+    const questions = state.questions.map(q => ({ ...q, stemHtml:md(q.stemMd) }));
+    const html = renderToStaticMarkup(createElement(ExamRunner,{ ...state,questions }));
+    const [, , answer, expected] = formats.find(([type]) => type === item.type)!;
+    assert.match(html,expected);
+    assert.doesNotMatch(html,/secret answer|secret explanation|Check answer/);
+    assert.deepEqual(questions.map(q => q.options),initial.questions.map(q => q.options));
+    await api.saveResponse(learner,id,item.questionId,item.type === "fill_blank" ? {text:"not correct"} : answer);
+  }
+  const result = await api.submitAttempt(learner,id);
+  assert.equal(result.scaled,833);
+  assert.equal(result.passed,false);
+  const report = await api.getResult(learner,id);
+  assert.equal(report.review.filter(q => q.isCorrect).length,5);
+  assert.equal(report.trend[0].scaled,833);
+});
+
+test("question editor rejects invalid keys and broken pairs before publication", async () => {
+  const { validateQuestion } = await import("@/app/api/studio/questions/validate");
+  const options = { choices: [{id:"a",text:"A"},{id:"b",text:"B"}] };
+  assert.throws(() => validateQuestion("single_choice",options,{choice:"c"}), {status:422});
+  assert.throws(() => validateQuestion("true_false",{},{value:"false"}), {status:422});
+  assert.throws(() => validateQuestion("drag_order",{items:options.choices},{order:["a","a"]}), {status:422});
+  assert.throws(() => validateQuestion("drag_match",{left:options.choices,right:options.choices},{pairs:{a:"a"}}), {status:422});
+  assert.doesNotThrow(() => validateQuestion("drag_match",{left:options.choices,right:options.choices},{pairs:{a:"b",b:"a"}}));
+});

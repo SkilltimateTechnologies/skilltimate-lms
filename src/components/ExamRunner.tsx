@@ -107,7 +107,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true,
       signal: AbortSignal.timeout(15000),
     });
-    if (res.status === 409) { window.location.replace(result); throw new Error("Attempt closed. Opening your report…"); }
+    if (res.status === 409) { pending.current.clear(); window.location.replace(result); throw new Error("Attempt closed. Opening your report…"); }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Request failed. Try again.");
     return data;
@@ -156,14 +156,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         setChecks(prev => ({ ...prev, [id]: data.correct }));
       } else if (action === "leave") window.location.assign("/learn/exams");
       else { await post("submit", {}); window.location.replace(result); }
-    } catch { setError("Could not finish that action. Check your connection and try again."); }
+    } catch (e) { setError(e instanceof TypeError ? "Check your connection and try again." : (e as Error).message); }
     finally { setBusy(null); }
   }
   useEffect(() => {
     const end = Date.now() + attempt.deadlineAt - attempt.serverNow;
     const tick = () => {
       const ms = end - Date.now(); setRemaining(ms);
-      if (ms <= 0) { pending.current.clear(); window.location.replace(result); }
+      if (ms <= 0) { clearInterval(timer); pending.current.clear(); window.location.replace(result); }
     };
     const timer = setInterval(tick, 1000);
     function warn(e: BeforeUnloadEvent) { if (pending.current.size) { e.preventDefault(); e.returnValue = true; } }
@@ -187,9 +187,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       <button className="btn ghost small" disabled={locked} onClick={() => finish("leave")}><ChevronLeft />Save & exit</button>
       <strong className="paper-title">{exam.title}</strong>
       <span className="paper-save" role="status">{saving ? "Saving…" : error ? "" : <><CloudCheck />Saved</>}</span>
-      {practice && remaining > 3600000 ? <b>Practice</b> : <b className="paper-clock" role="timer" aria-label="Time left" data-low={remaining <= 300000}><Clock3 />{clock(remaining)}</b>}
+      {practice && remaining > 3600000 ? <b>Practice</b> : <b className="paper-clock" role="timer" aria-label={`${clock(remaining)} left`} data-low={remaining <= 300000}><Clock3 />{clock(remaining)}</b>}
     </div>
-    <progress value={answered} max={paper.length} aria-label={summary} />{!review.current?.open && message}</header>
+    <progress value={answered} max={paper.length} aria-label={summary} />{message}</header>
     <main className="paper-wrap paper-stage">
       <div className="paper-line">
         <h1 tabIndex={-1} ref={heading}>Question {index + 1} of {paper.length}</h1>

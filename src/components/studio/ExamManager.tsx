@@ -25,12 +25,13 @@ export default function ExamManager({ pools, exams, courses }: Props) {
   const total = blueprint.reduce((n,b) => n+b.count,0);
   function open(exam?: Exam) {
     setMode(exam?.mode ?? "practice"); setMessage("");
-    setCourse(exam?.courseId ?? (exam ? "" : courses[0]?.id ?? ""));
+    setCourse(exam?.courseId ?? (exam ? "" : courses.find(c => pools.some(p => p.certCode === c.certCode && p.live))?.id ?? ""));
     setStatus(exam?.status ?? "draft");
     setCounts(Object.fromEntries(exam?.blueprint.map(b => [b.poolId, String(b.count)]) ?? []));
     setEditor(exam ?? "new");
   }
   async function save(data: FormData) {
+    if (total > 500) throw new Error("Choose up to 500 questions per exam.");
     if (!total) throw new Error("Choose at least one question from a pool.");
     if (!course) throw new Error("Choose a course for this exam.");
     const title = String(data.get("title")).trim();
@@ -65,9 +66,9 @@ export default function ExamManager({ pools, exams, courses }: Props) {
         <label>Mode<select className="input" value={mode} onChange={e => setMode(e.target.value)}><option value="practice">Practice</option><option value="simulation">Timed mock</option></select></label>
       </div>
       <p className="mut">{mode === "practice" ? "Students can check answers as they go. Practice closes after 24 hours." : "Answers submit when time runs out. Feedback appears only after submission."}</p>
-      <div className="author-fields">{mode === "simulation" && <label>Time limit (minutes)<input className="input" type="number" name="minutes" min={1} max={240} defaultValue={current?.durationMinutes ?? 45} required /></label>}
-        <label>Pass mark out of 1000<input type="number" className="input" name="pass" min={0} max={1000} defaultValue={current?.passScaled ?? 700} required /></label></div>
-      <fieldset><legend>Questions to draw ({total} total)</legend><p className="mut">Enter how many live questions to use from each pool. Leave unused pools blank.</p>
+      <div className="author-fields">{mode === "simulation" && <label>Time limit (minutes)<input className="input" type="number" name="minutes" min={1} max={1440} defaultValue={current?.durationMinutes ?? 45} required /></label>}
+        <label>Pass mark out of 1000<input type="number" className="input" name="pass" min={1} max={1000} defaultValue={current?.passScaled ?? 700} required /></label></div>
+      <fieldset><legend>Questions to draw ({total} of 500)</legend><p className="mut">Enter how many live questions to use from each pool. Leave unused pools blank.</p>
         {course && !usable.length && <p>No pools for {course.certCode}. Create one in the <Link href="/studio/bank">question bank</Link>.</p>}
         {usable.map(p => <label className="author-pool" key={p.id}><span>{p.title}<small>{p.certCode} · {p.domainCode} · {p.live} live</small></span>
           <input className="input" type="number" min={0} max={status === "published" ? p.live : undefined} placeholder="0" value={counts[p.id] ?? ""} onChange={e => setCounts({ ...counts, [p.id]:e.target.value })} /></label>)}

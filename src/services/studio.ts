@@ -11,29 +11,61 @@ function need(cond: unknown, msg: string): asserts cond {
 }
 
 function assertStaff(user: SessionUser) {
-  if (user.role !== "admin" && user.role !== "instructor") throw new AuthError("Forbidden", 403);
+  if (user.role !== "admin" && user.role !== "instructor")
+    throw new AuthError("Forbidden", 403);
 }
 
-async function log(userId: string, action: string, entity: string, entityId?: string, detail?: string) {
-  await db.insert(schema.activityLog).values({ id: randomUUID(), userId, action, entity, entityId, detail });
+async function log(
+  userId: string,
+  action: string,
+  entity: string,
+  entityId?: string,
+  detail?: string,
+) {
+  await db
+    .insert(schema.activityLog)
+    .values({ id: randomUUID(), userId, action, entity, entityId, detail });
 }
 
 /* ─── Courses ─── */
-export { upsertCourse, upsertModule, upsertLesson, deleteLesson, deleteModule, moveItem } from "./curriculum";
+export {
+  upsertCourse,
+  upsertModule,
+  upsertLesson,
+  deleteLesson,
+  deleteModule,
+  moveItem,
+} from "./curriculum";
 
 /* ─── Question bank ─── */
 export async function listBank(user: SessionUser) {
   assertStaff(user);
-  const pools = await db.query.questionPools.findMany({ orderBy: [asc(schema.questionPools.certCode), asc(schema.questionPools.domainCode)] });
-  const qs = await db.query.questions.findMany({ orderBy: [desc(schema.questions.createdAt)] });
+  const pools = await db.query.questionPools.findMany({
+    orderBy: [
+      asc(schema.questionPools.certCode),
+      asc(schema.questionPools.domainCode),
+    ],
+  });
+  const qs = await db.query.questions.findMany({
+    orderBy: [desc(schema.questions.createdAt)],
+  });
   return { pools, questions: qs };
 }
 
-export async function upsertPool(user: SessionUser, input: { id?: string; certCode: string; domainCode: string; title: string }) {
+export async function upsertPool(
+  user: SessionUser,
+  input: { id?: string; certCode: string; domainCode: string; title: string },
+) {
   assertStaff(user);
-  need(input.certCode && input.domainCode && input.title, "certCode, domainCode and title are required");
+  need(
+    input.certCode && input.domainCode && input.title,
+    "certCode, domainCode and title are required",
+  );
   if (input.id) {
-    await db.update(schema.questionPools).set(input).where(eq(schema.questionPools.id, input.id));
+    await db
+      .update(schema.questionPools)
+      .set(input)
+      .where(eq(schema.questionPools.id, input.id));
     return { id: input.id };
   }
   const id = randomUUID();
@@ -53,34 +85,64 @@ export async function upsertQuestion(
     explanationMd?: string;
     difficulty?: string;
     status?: string;
-  }
+  },
 ) {
   assertStaff(user);
-  need(input.poolId && input.type && input.stemMd, "poolId, type and stemMd are required");
+  need(
+    input.poolId && input.type && input.stemMd,
+    "poolId, type and stemMd are required",
+  );
   if (input.id) {
-    const existing = await db.query.questions.findFirst({ where: eq(schema.questions.id, input.id) });
+    const existing = await db.query.questions.findFirst({
+      where: eq(schema.questions.id, input.id),
+    });
     if (existing?.status === "live" && (input.status ?? "live") === "live") {
       // live questions are immutable: retire the old, version in the new
-      await db.update(schema.questions).set({ status: "retired" }).where(eq(schema.questions.id, input.id));
+      await db
+        .update(schema.questions)
+        .set({ status: "retired" })
+        .where(eq(schema.questions.id, input.id));
       const id = randomUUID();
-      await db.insert(schema.questions).values({ ...input, id, status: "live" } as typeof schema.questions.$inferInsert);
+      await db
+        .insert(schema.questions)
+        .values({
+          ...input,
+          id,
+          status: "live",
+        } as typeof schema.questions.$inferInsert);
       await log(user.id, "version", "question", id);
       return { id, versioned: true };
     }
     const { id, ...rest } = input;
-    await db.update(schema.questions).set(rest as never).where(eq(schema.questions.id, id));
+    await db
+      .update(schema.questions)
+      .set(rest as never)
+      .where(eq(schema.questions.id, id));
     return { id };
   }
   const id = randomUUID();
-  await db.insert(schema.questions).values({ id, explanationMd: "", ...input } as typeof schema.questions.$inferInsert);
+  await db
+    .insert(schema.questions)
+    .values({
+      id,
+      explanationMd: "",
+      ...input,
+    } as typeof schema.questions.$inferInsert);
   await log(user.id, "create", "question", id);
   return { id };
 }
 
-export async function importQuestionsCsv(user: SessionUser, poolId: string, csv: string) {
+export async function importQuestionsCsv(
+  user: SessionUser,
+  poolId: string,
+  csv: string,
+) {
   assertStaff(user);
   // Format: type|stem|choiceA;choiceB;...|answerIds(comma)|explanation
-  const lines = csv.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = csv
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   let imported = 0;
   const errors: string[] = [];
   for (const [i, line] of lines.entries()) {
@@ -94,8 +156,18 @@ export async function importQuestionsCsv(user: SessionUser, poolId: string, csv:
       let options: Record<string, unknown> = {};
       let answer: Record<string, unknown> = {};
       if (type === "single_choice" || type === "multi_choice") {
-        const choices = choicesRaw.split(";").map((c, idx) => ({ id: String.fromCharCode(97 + idx), text: c.trim() }));
-        options = { choices, ...(type === "multi_choice" ? { select: answerRaw.split(",").length } : {}) };
+        const choices = choicesRaw
+          .split(";")
+          .map((c, idx) => ({
+            id: String.fromCharCode(97 + idx),
+            text: c.trim(),
+          }));
+        options = {
+          choices,
+          ...(type === "multi_choice"
+            ? { select: answerRaw.split(",").length }
+            : {}),
+        };
         answer =
           type === "single_choice"
             ? { choice: answerRaw.trim() }
@@ -107,7 +179,9 @@ export async function importQuestionsCsv(user: SessionUser, poolId: string, csv:
         options = { placeholder: choicesRaw.trim() };
         answer = { accept: answerRaw.split(",").map((s) => s.trim()) };
       } else {
-        errors.push(`Line ${i + 1}: CSV import supports single_choice, multi_choice, true_false, fill_blank`);
+        errors.push(
+          `Line ${i + 1}: CSV import supports single_choice, multi_choice, true_false, fill_blank`,
+        );
         continue;
       }
       await db.insert(schema.questions).values({
@@ -142,54 +216,141 @@ export async function upsertExam(
     durationMinutes: number;
     passScaled?: number;
     status?: string;
-  }
+  },
 ) {
   assertStaff(user);
-  need(typeof input.title==='string'&&input.title.trim()&&input.title.length<=200,'Enter the exam title.');
-  need(input.courseId && typeof input.courseId==='string','Select the course.');
-  const course=await db.query.courses.findFirst({where:eq(schema.courses.id,input.courseId!)});
-  need(course && course.certCode===input.certCode,'Select a course with this course code.');
-  need(['practice','simulation'].includes(input.mode),'Select the exam mode.');
-  need(['draft','published','archived'].includes(input.status??'draft'),'Choose a valid status.');
-  need(Number.isInteger(input.durationMinutes)&&input.durationMinutes>=(input.mode==='practice'?0:1)&&input.durationMinutes<=1440,'Check the time limit.');
-  const pass=input.passScaled??700;need(Number.isInteger(pass)&&pass>=1&&pass<=1000,'Pass score must be 1–1000.');
-  need(Array.isArray(input.blueprint)&&input.blueprint.length&&input.blueprint.every(b=>typeof b?.poolId==='string'&&Number.isInteger(b.count)&&b.count>0),'Select at least one pool with a positive question count.');
-  const ids=input.blueprint.map(b=>b.poolId);
-  need(new Set(ids).size===ids.length && input.blueprint.reduce((n,b)=>n+b.count,0)<=500,'Use each pool once and up to 500 questions.');
-  const {questionPools:p,questions:q}=schema;
-  const pools=await db.select({id:p.id,available:count(q.id)}).from(p).leftJoin(q,and(eq(q.poolId,p.id),eq(q.status,'live'))).where(and(inArray(p.id,ids),eq(p.certCode,input.certCode))).groupBy(p.id);
-  need(ids.length===pools.length,'Choose pools that match this course.');
-  if (input.status==='published')need(input.blueprint.every(b=>pools.some(p=>p.id===b.poolId&&p.available>=b.count)),'There are not enough live questions in the selected pools.');
-  const id=input.id||randomUUID();
-  const fields={courseId:input.courseId,certCode:input.certCode,title:input.title.trim(),mode:input.mode,durationMinutes:input.durationMinutes,passScaled:pass,status:input.status??'draft',blueprint:input.blueprint.map(({poolId,count})=>({poolId,count}))};
-  if(input.id){
-    const existing=await db.query.exams.findFirst({where:eq(schema.exams.id,id)});
-    need(existing,'Exam not found.');
-    if(existing?.courseId!==fields.courseId || existing.mode!==fields.mode || existing.passScaled!==pass){
-      const used=await db.query.examAttempts.findFirst({where:eq(schema.examAttempts.examId,id)});
-      need(!used,'Students have attempted this exam. Create a new exam to change its course, mode or pass mark.');
+  need(
+    typeof input.title === "string" &&
+      input.title.trim() &&
+      input.title.length <= 200,
+    "Enter the exam title.",
+  );
+  need(
+    input.courseId && typeof input.courseId === "string",
+    "Select the course.",
+  );
+  const course = await db.query.courses.findFirst({
+    where: eq(schema.courses.id, input.courseId!),
+  });
+  need(
+    course && course.certCode === input.certCode,
+    "Select a course with this course code.",
+  );
+  need(
+    ["practice", "simulation"].includes(input.mode),
+    "Select the exam mode.",
+  );
+  need(
+    ["draft", "published", "archived"].includes(input.status ?? "draft"),
+    "Choose a valid status.",
+  );
+  need(
+    Number.isInteger(input.durationMinutes) &&
+      input.durationMinutes >= (input.mode === "practice" ? 0 : 1) &&
+      input.durationMinutes <= 1440,
+    "Check the time limit.",
+  );
+  const pass = input.passScaled ?? 700;
+  need(
+    Number.isInteger(pass) && pass >= 1 && pass <= 1000,
+    "Pass score must be 1–1000.",
+  );
+  need(
+    Array.isArray(input.blueprint) &&
+      input.blueprint.length &&
+      input.blueprint.every(
+        (b) =>
+          typeof b?.poolId === "string" &&
+          Number.isInteger(b.count) &&
+          b.count > 0,
+      ),
+    "Select at least one pool with a positive question count.",
+  );
+  const ids = input.blueprint.map((b) => b.poolId);
+  need(
+    new Set(ids).size === ids.length &&
+      input.blueprint.reduce((n, b) => n + b.count, 0) <= 500,
+    "Use each pool once and up to 500 questions.",
+  );
+  const { questionPools: p, questions: q } = schema;
+  const pools = await db
+    .select({ id: p.id, available: count(q.id) })
+    .from(p)
+    .leftJoin(q, and(eq(q.poolId, p.id), eq(q.status, "live")))
+    .where(and(inArray(p.id, ids), eq(p.certCode, input.certCode)))
+    .groupBy(p.id);
+  need(ids.length === pools.length, "Choose pools that match this course.");
+  if (input.status === "published")
+    need(
+      input.blueprint.every((b) =>
+        pools.some((p) => p.id === b.poolId && p.available >= b.count),
+      ),
+      "There are not enough live questions in the selected pools.",
+    );
+  const id = input.id || randomUUID();
+  const fields = {
+    courseId: input.courseId,
+    certCode: input.certCode,
+    title: input.title.trim(),
+    mode: input.mode,
+    durationMinutes: input.durationMinutes,
+    passScaled: pass,
+    status: input.status ?? "draft",
+    blueprint: input.blueprint.map(({ poolId, count }) => ({ poolId, count })),
+  };
+  if (input.id) {
+    const existing = await db.query.exams.findFirst({
+      where: eq(schema.exams.id, id),
+    });
+    need(existing, "Exam not found.");
+    if (
+      existing?.courseId !== fields.courseId ||
+      existing.mode !== fields.mode ||
+      existing.passScaled !== pass
+    ) {
+      const used = await db.query.examAttempts.findFirst({
+        where: eq(schema.examAttempts.examId, id),
+      });
+      need(
+        !used,
+        "Students have attempted this exam. Create a new exam to change its course, mode or pass mark.",
+      );
     }
-    await db.update(schema.exams).set(fields).where(eq(schema.exams.id,id));
-  }else await db.insert(schema.exams).values({id,...fields});
-  await log(user.id,input.id?'update':'create','exam',id,fields.title);
-  return {id};
+    await db.update(schema.exams).set(fields).where(eq(schema.exams.id, id));
+  } else await db.insert(schema.exams).values({ id, ...fields });
+  await log(user.id, input.id ? "update" : "create", "exam", id, fields.title);
+  return { id };
 }
 
 /* ─── People & batches ─── */
 export async function listPeople(user: SessionUser) {
   assertStaff(user);
-  const users = await db.query.user.findMany({ orderBy: [desc(schema.user.createdAt)] });
+  const users = await db.query.user.findMany({
+    orderBy: [desc(schema.user.createdAt)],
+  });
   const grants = await db.query.accessGrants.findMany();
-  const bs = await db.query.batches.findMany({ orderBy: [desc(schema.batches.createdAt)] });
+  const bs = await db.query.batches.findMany({
+    orderBy: [desc(schema.batches.createdAt)],
+  });
   const members = await db.query.batchMembers.findMany();
   return { users, grants, batches: bs, members };
 }
 
-export async function createBatch(user: SessionUser, input: { name: string; orgName?: string }) {
+export async function createBatch(
+  user: SessionUser,
+  input: { name: string; orgName?: string },
+) {
   assertStaff(user);
-  need(typeof input.name==='string'&&input.name.trim()&&input.name.length<=160,'Enter a batch name.');
+  need(
+    typeof input.name === "string" &&
+      input.name.trim() &&
+      input.name.length <= 160,
+    "Enter a batch name.",
+  );
   const id = randomUUID();
-  await db.insert(schema.batches).values({ id, name: input.name, orgName: input.orgName });
+  await db
+    .insert(schema.batches)
+    .values({ id, name: input.name, orgName: input.orgName });
   await log(user.id, "create", "batch", id, input.name);
   return { id };
 }
@@ -197,35 +358,77 @@ export async function createBatch(user: SessionUser, input: { name: string; orgN
 /** CSV: name,email — enrol existing students without shared passwords. */
 export async function provisionBatch(
   user: SessionUser,
-  input: { batchId: string; csv: string; courseIds: string[];  }
+  input: { batchId: string; csv: string; courseIds: string[] },
 ) {
   assertStaff(user);
-  need(input.batchId && input.csv && Array.isArray(input.courseIds), "batchId, csv and courseIds are required");
-  need(typeof input.csv==='string'&&input.csv.length<=100000 && input.csv.split('\n').length<=501,'Enter up to 500 rows.');
-  need(await db.query.batches.findFirst({where:eq(schema.batches.id,input.batchId)}),'Batch not found.');
-  need(input.courseIds.length>0 && (await db.select({id:schema.courses.id}).from(schema.courses).where(inArray(schema.courses.id,input.courseIds))).length===input.courseIds.length,'Choose the courses for this batch.');
-  const lines = input.csv.split("\n").map((l) => l.trim()).filter(Boolean);
+  need(
+    input.batchId && input.csv && Array.isArray(input.courseIds),
+    "batchId, csv and courseIds are required",
+  );
+  need(
+    typeof input.csv === "string" &&
+      input.csv.length <= 100000 &&
+      input.csv.split("\n").length <= 501,
+    "Enter up to 500 rows.",
+  );
+  need(
+    await db.query.batches.findFirst({
+      where: eq(schema.batches.id, input.batchId),
+    }),
+    "Batch not found.",
+  );
+  need(
+    input.courseIds.length > 0 &&
+      (
+        await db
+          .select({ id: schema.courses.id })
+          .from(schema.courses)
+          .where(inArray(schema.courses.id, input.courseIds))
+      ).length === input.courseIds.length,
+    "Choose the courses for this batch.",
+  );
+  const lines = input.csv
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   let created = 0,
     enrolled = 0;
   const errors: string[] = [];
   for (const [i, line] of lines.entries()) {
     const [name, email] = line.split(/[,\t]/).map((s) => s?.trim());
-    if(i===0&&email?.toLowerCase()==="email")continue;
+    if (i === 0 && email?.toLowerCase() === "email") continue;
     if (!name || !email || !email.includes("@")) {
       errors.push(`Line ${i + 1}: expected "name,email"`);
       continue;
     }
-    let target = await db.query.user.findFirst({ where: eq(schema.user.email, email.toLowerCase()) });
-    if(!target || target.role!=="student"){ errors.push(`Line ${i+1}: student must create an account first.`);continue; }
+    let target = await db.query.user.findFirst({
+      where: eq(schema.user.email, email.toLowerCase()),
+    });
+    if (!target || target.role !== "student") {
+      errors.push(`Line ${i + 1}: student must create an account first.`);
+      continue;
+    }
     const existingMember = await db.query.batchMembers.findFirst({
-      where: and(eq(schema.batchMembers.batchId, input.batchId), eq(schema.batchMembers.userId, target.id)),
+      where: and(
+        eq(schema.batchMembers.batchId, input.batchId),
+        eq(schema.batchMembers.userId, target.id),
+      ),
     });
     if (!existingMember) {
-      await db.insert(schema.batchMembers).values({ id: randomUUID(), batchId: input.batchId, userId: target.id });
+      await db
+        .insert(schema.batchMembers)
+        .values({
+          id: randomUUID(),
+          batchId: input.batchId,
+          userId: target.id,
+        });
     }
     for (const courseId of input.courseIds) {
       const g = await db.query.accessGrants.findFirst({
-        where: and(eq(schema.accessGrants.userId, target.id), eq(schema.accessGrants.courseId, courseId)),
+        where: and(
+          eq(schema.accessGrants.userId, target.id),
+          eq(schema.accessGrants.courseId, courseId),
+        ),
       });
       if (!g) {
         await db.insert(schema.accessGrants).values({
@@ -240,35 +443,101 @@ export async function provisionBatch(
       }
     }
   }
-  await log(user.id, "provision", "batch", input.batchId, `${created} created, ${enrolled} grants`);
+  await log(
+    user.id,
+    "provision",
+    "batch",
+    input.batchId,
+    `${created} created, ${enrolled} grants`,
+  );
   return { created, enrolled, errors };
 }
 
-export async function grantCourse(user: SessionUser, targetUserId: string, courseId: string) {
+export async function grantCourse(
+  user: SessionUser,
+  targetUserId: string,
+  courseId: string,
+) {
   assertStaff(user);
-  need(typeof targetUserId==='string'&&typeof courseId==='string','Choose a student and course.');
-  need(await db.query.courses.findFirst({where:eq(schema.courses.id,courseId)}),'Course not found.');
-  need(await db.query.user.findFirst({where:and(eq(schema.user.id,targetUserId),eq(schema.user.role,'student'))}),'Student not found.');
+  need(
+    typeof targetUserId === "string" && typeof courseId === "string",
+    "Choose a student and course.",
+  );
+  need(
+    await db.query.courses.findFirst({
+      where: eq(schema.courses.id, courseId),
+    }),
+    "Course not found.",
+  );
+  need(
+    await db.query.user.findFirst({
+      where: and(
+        eq(schema.user.id, targetUserId),
+        eq(schema.user.role, "student"),
+      ),
+    }),
+    "Student not found.",
+  );
   const existing = await db.query.accessGrants.findFirst({
-    where: and(eq(schema.accessGrants.userId, targetUserId), eq(schema.accessGrants.courseId, courseId)),
+    where: and(
+      eq(schema.accessGrants.userId, targetUserId),
+      eq(schema.accessGrants.courseId, courseId),
+    ),
   });
-  if(existing){
-    await db.update(schema.accessGrants).set({expiresAt:null,grantedBy:user.id}).where(eq(schema.accessGrants.id,existing.id));return {id:existing.id};
+  if (existing) {
+    await db
+      .update(schema.accessGrants)
+      .set({ expiresAt: null, grantedBy: user.id })
+      .where(eq(schema.accessGrants.id, existing.id));
+    return { id: existing.id };
   }
   const id = randomUUID();
-  await db.insert(schema.accessGrants).values({ id, userId: targetUserId, courseId, source: "admin", grantedBy: user.id });
+  await db
+    .insert(schema.accessGrants)
+    .values({
+      id,
+      userId: targetUserId,
+      courseId,
+      source: "admin",
+      grantedBy: user.id,
+    });
   await log(user.id, "grant", "access", id, `${targetUserId} → ${courseId}`);
   return { id };
 }
 
-export async function createInvite(user: SessionUser, input: { code: string; courseIds: string[]; maxUses: number; note?: string }) {
+export async function createInvite(
+  user: SessionUser,
+  input: { code: string; courseIds: string[]; maxUses: number; note?: string },
+) {
   assertStaff(user);
-  need(typeof input.code==='string' && /^[A-Z0-9_-]{4,64}$/i.test(input.code.trim()),'Use 4–64 letters, digits, hyphens or underscores.');
-  need(Number.isInteger(input.maxUses)&&input.maxUses>0&&input.maxUses<=100000,'Choose 1–100,000 places.');
-  need(Array.isArray(input.courseIds)&&input.courseIds.length>0&&input.courseIds.length<=100,'Choose at least one course.');
-  const courses=await db.select({id:schema.courses.id}).from(schema.courses).where(inArray(schema.courses.id,input.courseIds));
-  need(courses.length===input.courseIds.length,'Choose valid courses.');
-  need(!await db.query.inviteCodes.findFirst({where:eq(schema.inviteCodes.code,input.code.trim().toUpperCase())}),'Code already exists. Choose another one.');
+  need(
+    typeof input.code === "string" &&
+      /^[A-Z0-9_-]{4,64}$/i.test(input.code.trim()),
+    "Use 4–64 letters, digits, hyphens or underscores.",
+  );
+  need(
+    Number.isInteger(input.maxUses) &&
+      input.maxUses > 0 &&
+      input.maxUses <= 100000,
+    "Choose 1–100,000 places.",
+  );
+  need(
+    Array.isArray(input.courseIds) &&
+      input.courseIds.length > 0 &&
+      input.courseIds.length <= 100,
+    "Choose at least one course.",
+  );
+  const courses = await db
+    .select({ id: schema.courses.id })
+    .from(schema.courses)
+    .where(inArray(schema.courses.id, input.courseIds));
+  need(courses.length === input.courseIds.length, "Choose valid courses.");
+  need(
+    !(await db.query.inviteCodes.findFirst({
+      where: eq(schema.inviteCodes.code, input.code.trim().toUpperCase()),
+    })),
+    "Code already exists. Choose another one.",
+  );
   const id = randomUUID();
   await db.insert(schema.inviteCodes).values({
     id,
@@ -283,11 +552,18 @@ export async function createInvite(user: SessionUser, input: { code: string; cou
 
 export async function gradebook(user: SessionUser, batchId: string) {
   assertStaff(user);
-  const members = await db.query.batchMembers.findMany({ where: eq(schema.batchMembers.batchId, batchId) });
+  const members = await db.query.batchMembers.findMany({
+    where: eq(schema.batchMembers.batchId, batchId),
+  });
   const userIds = members.map((m) => m.userId);
-  const users = userIds.length ? await db.query.user.findMany({ where: inArray(schema.user.id, userIds) }) : [];
+  const users = userIds.length
+    ? await db.query.user.findMany({ where: inArray(schema.user.id, userIds) })
+    : [];
   const attempts = userIds.length
-    ? await db.query.examAttempts.findMany({ where: inArray(schema.examAttempts.userId, userIds), orderBy: [desc(schema.examAttempts.startedAt)] })
+    ? await db.query.examAttempts.findMany({
+        where: inArray(schema.examAttempts.userId, userIds),
+        orderBy: [desc(schema.examAttempts.startedAt)],
+      })
     : [];
   const allExams = await db.query.exams.findMany();
   return { users, attempts, exams: allExams };

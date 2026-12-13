@@ -86,11 +86,11 @@ function QuestionEditor({ q, pool, close, done }: { q?: Question; pool: Pool; cl
         <input className="input" required aria-label={`Item ${i+1}`} placeholder="Item" value={row.text} onChange={e => setMatches(matches.map((r,n) => i === n ? { ...r,text:e.target.value } : r))} />
         <input className="input" required aria-label={`Match ${i+1}`} placeholder="Match" value={row.match} onChange={e => setMatches(matches.map((r,n) => i === n ? { ...r,match:e.target.value } : r))} />
         <button className="btn ghost small" type="button" aria-label={`Remove pair ${i+1}`} disabled={matches.length <= 2} onClick={() => setMatches(matches.filter((_,n) => i !== n))}><X size={16} /></button>
-      </div>)}<button type="button" className="btn ghost small" onClick={() => setMatches([...matches,{ text:"",match:"" }])}>Add pair</button>
+      </div>)}<button type="button" className="btn ghost small" disabled={matches.length >= 100} onClick={() => setMatches([...matches,{ text:"",match:"" }])}>Add pair</button>
     </fieldset>}
     <label>Explanation for the score report (optional)<textarea name="explanation" className="input" defaultValue={q?.explanationMd} /></label>
-    <label>Status<select className="input" name="status" defaultValue={q?.status ?? "live"}><option value="draft">Draft</option><option value="review">In review</option><option value="live">Live</option><option value="retired">Retired</option></select>
-      <small>Only live questions appear in new exams.</small></label>
+    <label>Status<select className="input" name="status" defaultValue={q?.status ?? "live"}>{q?.status !== "live" && <><option value="draft">Draft</option><option value="review">In review</option></>}<option value="live">Live</option>{q && <option value="retired">Retired</option>}</select>
+      <small>{q?.status === "live" ? "Saving a live question creates a new version. Retiring it keeps the original for reports and discards edits." : "Only live questions appear in new exams."}</small></label>
   </Editor>;
 }
 
@@ -143,7 +143,7 @@ export default function BankManager({ pools, questions, courses }: { pools: Pool
       {visible.length ? <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Question</th><th>Type</th><th>Status</th><th>Results</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(q => <tr key={q.id}><td><b>{q.stemMd.slice(0,140)}{q.stemMd.length > 140 && "…"}</b></td><td>{types[q.type]}</td>
           <td><span className={`tag ${q.status === "live" ? "ok" : "warn"}`}>{q.status}</span></td><td>{q.stats?.attempts ? `${q.stats.correct}/${q.stats.attempts} correct` : "Not attempted"}</td>
-          <td><button className="btn ghost small" aria-label={`Edit ${q.stemMd.slice(0,60)}`} onClick={() => setPanel(q)}>Edit</button></td></tr>)}</tbody>
+          <td>{q.status !== "retired" && <button className="btn ghost small" aria-label={`Edit ${q.stemMd.slice(0,60)}`} onClick={() => setPanel(q)}>Edit</button>}</td></tr>)}</tbody>
       </table></div> : <p className="panel">{group.length ? "No matches. Try a different search or status." : "Add your first question or import a CSV into this pool."}</p>}
     </>}
     {panel === "pool" && <Editor title="New question pool" action="Create pool" close={close} save={create}>

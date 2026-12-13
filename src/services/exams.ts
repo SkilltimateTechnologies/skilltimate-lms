@@ -134,6 +134,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
       if (seen.has(slot.poolId) || !Number.isInteger(slot.count) || slot.count < 1) throw new AuthError("This exam needs an updated question list. Contact your instructor.", 422);
       seen.add(slot.poolId);
       const pool = await tx.query.questions.findMany({
+        columns: { id:true, type:true, options:true },
         where: and(eq(schema.questions.poolId, slot.poolId), eq(schema.questions.status, "live")),
       });
       if (pool.length < slot.count) throw new AuthError("Not enough live questions. Ask your instructor to update this exam.", 422);
@@ -141,12 +142,11 @@ export async function startAttempt(user: SessionUser, examId: string) {
       for (const q of picked) {
         let optionOrder: string[] | undefined;
         if (exam.shuffleOptions && (q.type === "single_choice" || q.type === "multi_choice")) {
-          const choices = ((q.options as any).choices as { id: string }[]) || [];
+          const choices = items(q.options.choices);
           optionOrder = shuffle(choices.map((c) => c.id));
         }
         if (q.type === "drag_order") {
-          const items = ((q.options as any).items as { id: string }[]) || [];
-          optionOrder = shuffle(items.map((c) => c.id));
+          optionOrder = shuffle(items(q.options.items).map(c => c.id));
         }
         if (q.type === "drag_match") optionOrder = shuffle(items(q.options.right).map(o => o.id));
         frozen.push({ qid: q.id, optionOrder });
@@ -328,7 +328,7 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     const qids = attempt.questionSet.map((f) => f.qid);
     const qs = await tx.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
     if (qs.length !== qids.length) throw new AuthError("A question is unavailable. Contact your instructor.", 422);
-    const pools = await tx.query.questionPools.findMany();
+    const pools = await tx.query.questionPools.findMany({ where: inArray(schema.questionPools.id, [...new Set(qs.map(q => q.poolId))]) });
     const poolById = new Map(pools.map((p) => [p.id, p]));
     const responses = await tx.query.attemptResponses.findMany({
       where: eq(schema.attemptResponses.attemptId, attemptId),
@@ -397,7 +397,8 @@ export async function getResult(user: SessionUser, attemptId: string) {
   });
   const respByQ = new Map(responses.map((r) => [r.questionId, r]));
   const review = attempt.questionSet.map((f, i) => {
-    const q = byId.get(f.qid)!;
+    const q = byId.get(f.qid);
+    if (!q) throw new AuthError("This question is unavailable. Contact your instructor.",422);
     const r = respByQ.get(f.qid);
     return {
       position: i,
@@ -413,6 +414,7 @@ export async function getResult(user: SessionUser, attemptId: string) {
   });
   // score trend across this user's attempts on the same exam
   const history = await db.query.examAttempts.findMany({
+    columns: { id:true, status:true, startedAt:true, submittedAt:true, scaledScore:true },
     where: and(eq(schema.examAttempts.examId, attempt.examId), eq(schema.examAttempts.userId, user.id)),
     orderBy: [desc(schema.examAttempts.startedAt)],
   });
