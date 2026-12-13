@@ -1,59 +1,17 @@
-import { requireRole } from "@/lib/session";
-import { studioOverview } from "@/services/studio";
-import Link from "next/link";
-
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Studio" };
-
-export default async function StudioHome() {
-  const session = await requireRole("admin", "instructor");
-  const o = await studioOverview(session.user);
-  const userById = new Map(o.users.map((u) => [u.id, u]));
-  const examById = new Map(o.exams.map((e) => [e.id, e]));
-  return (
-    <>
-      <div className="main-head"><h1>Studio overview</h1></div>
-      <div className="kpis">
-        <div className="kpi"><span className="n">{o.students}</span><span className="l">Students</span></div>
-        <div className="kpi"><span className="n">{o.grants}</span><span className="l">Course grants</span></div>
-        <div className="kpi"><span className="n">{o.liveQuestions}</span><span className="l">Live questions</span></div>
-        <div className="kpi"><span className="n">{o.attempts}</span><span className="l">Exam attempts</span></div>
-      </div>
-      <div className="split">
-        <div>
-          <h2 style={{ fontSize: "1.2rem" }}>Recent attempts</h2>
-          {o.recent.length === 0 ? <div className="panel"><p className="mut" style={{margin:0}}>No attempts yet.</p></div> : (
-            <div className="tbl-wrap">
-              <table className="tbl">
-                <thead><tr><th>Student</th><th>Exam</th><th>Score</th><th>Status</th></tr></thead>
-                <tbody>
-                  {o.recent.map((a) => (
-                    <tr key={a.id}>
-                      <td><b>{userById.get(a.userId)?.name ?? "—"}</b></td>
-                      <td>{examById.get(a.examId)?.title ?? "—"}</td>
-                      <td className="mono">{a.scaledScore != null ? `${a.scaledScore}/1000` : "—"}</td>
-                      <td>{a.status === "in_progress" ? <span className="tag warn">in progress</span> : a.passed ? <span className="tag ok">pass</span> : <span className="tag danger">fail</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        <div>
-          <h2 style={{ fontSize: "1.2rem" }}>Recent activity</h2>
-          <div className="panel">
-            {o.activity.length === 0 && <p className="mut" style={{margin:0}}>Nothing logged yet.</p>}
-            {o.activity.map((a) => (
-              <p key={a.id} style={{ margin: "0 0 8px", fontSize: "0.85rem" }} className="mut">
-                <span className="mono faint">{new Date(a.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>{" "}
-                <b style={{ color: "var(--ink)" }}>{userById.get(a.userId)?.name?.split(" ")[0] ?? "?"}</b> {a.action} {a.entity}{a.detail ? ` · ${a.detail}` : ""}
-              </p>
-            ))}
-            <p style={{ margin: "12px 0 0" }}><Link href="/studio/courses">Manage courses →</Link></p>
-          </div>
-        </div>
-      </div>
-    </>
-  );
+import Link from 'next/link';
+import {db,schema as s} from '@/db';
+import {count,desc,eq,sql} from 'drizzle-orm';
+import {requireRole} from '@/lib/session';
+import {ArrowUpRight,BookOpen,ChevronRight,FileCheck2,LibraryBig,Users,Plus} from 'lucide-react';
+export const metadata={title:'Studio'};
+export default async function Studio(){
+ await requireRole('admin','instructor');
+ const [courses,recent,tally]=await Promise.all([
+ db.select({id:s.courses.id,title:s.courses.title,code:s.courses.certCode,status:s.courses.status,lessons:count(s.lessons.id),videos:sql<number>`sum(case when ${s.lessons.kind}='video' then 1 else 0 end)`}).from(s.courses).leftJoin(s.modules,eq(s.modules.courseId,s.courses.id)).leftJoin(s.lessons,eq(s.lessons.moduleId,s.modules.id)).groupBy(s.courses.id).orderBy(desc(s.courses.createdAt)).limit(6),
+ db.select({id:s.examAttempts.id,name:s.user.name,title:s.exams.title,score:s.examAttempts.scaledScore,pass:s.examAttempts.passed}).from(s.examAttempts).innerJoin(s.user,eq(s.user.id,s.examAttempts.userId)).innerJoin(s.exams,eq(s.exams.id,s.examAttempts.examId)).where(eq(s.user.role,'student')).orderBy(desc(s.examAttempts.startedAt)).limit(6),
+ db.get<{learners:number;questions:number;exams:number}>(sql`select (select count(*) from user where role='student') learners, (select count(*) from questions where status='live') questions, (select count(*) from exams where status='published') exams`)]);
+ return <><section className="feature aurora"><div><h1>Course studio</h1><p>Build a course from your video library. Add practice exams and invite students when it’s ready.</p><div className="row"><Link href="/studio/courses?new=1" className="btn"><Plus size={18}/>New course</Link><Link href="/learn" className="featurelink">Student view<ArrowUpRight size={17}/></Link></div></div><div className="lessonart" aria-hidden="true"><div><FileCheck2/></div><div><LibraryBig/></div><div><BookOpen/><i/></div></div></section>
+ <div className="worksplit"><div><div className="main-head"><h2>Recent courses</h2><Link href="/studio/courses">All courses</Link></div><div className="lined">{courses.map(c=><Link href={'/studio/courses/'+c.id} className="itemline" key={c.id}><span className="tile"><BookOpen/></span><span><strong>{c.title}</strong><small>{c.code} · {c.lessons} lessons · {c.videos} videos</small></span><span className={'tag '+(c.status==='published'?'ok':'warn')}>{c.status}</span><ChevronRight/></Link>)}{!courses.length&&<p>Create a course, then import your lessons from a spreadsheet.</p>}</div>
+ <h2 className="subhead">Student attempts</h2>{recent.length?<div className="lined">{recent.map(r=><div className="itemline" key={r.id}><span><strong>{r.name}</strong><small>{r.title}</small></span><span className={'tag '+(r.pass?'ok':'')}>{r.score===null?'In progress':`${r.score}/1000`}</span></div>)}</div>:<p className="mut">Scores will appear here when students take an exam.</p>}</div>
+ <div><h2>Manage</h2><div className="lined">{([{label:'Question bank',hint:`${tally?.questions||0} live questions`,path:'bank',Icon:LibraryBig},{label:'Exams',hint:`${tally?.exams||0} published`,path:'exams',Icon:FileCheck2},{label:'People',hint:`${tally?.learners||0} students`,path:'people',Icon:Users}]).map(({label,hint,path,Icon})=><Link href={'/studio/'+path} className="itemline" key={path}><Icon/><span><strong>{label}</strong><small>{hint}</small></span><ChevronRight/></Link>)}</div></div></div></>
 }

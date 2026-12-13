@@ -1,0 +1,95 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
+
+process.env.DATABASE_URL = "file::memory:?cache=shared";
+process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
+process.env.BETTER_AUTH_URL = "http://localhost:3000";
+delete process.env.TURSO_AUTH_TOKEN;
+let api: typeof import("@/services/exams");
+let db: typeof import("@/db").db;
+let s: typeof import("@/db").schema;
+const learner = { id: "student" }, other = { id: "other" };
+before(async () => {
+  ({ db, schema: s } = await import("@/db"));
+  await db.$client.executeMultiple(readFileSync("drizzle/0000_peaceful_scarecrow.sql", "utf8"));
+  api = await import("@/services/exams");
+  await db.insert(s.user).values([learner, other].map(({ id }) => ({ id, name: id, email: `${id}@example.test`, createdAt: new Date(), updatedAt: new Date() })));
+  await db.insert(s.courses).values({ id: "c", slug: "course", certCode: "C", title: "Course", status: "published" });
+  await db.insert(s.accessGrants).values({ id: "grant", courseId: "c", userId: learner.id, source: "admin" });
+  await db.insert(s.questionPools).values({ id: "pool", title: "Topic", domainCode: "D", certCode: "C" });
+  await db.insert(s.questions).values({ id: "q", poolId: "pool", type: "true_false", stemMd: "True?", options: { answer: "hidden" }, answer: { value: false }, explanationMd: "hidden" });
+  await db.insert(s.exams).values(["practice", "simulation"].map(mode => ({ id: mode, mode, courseId: "c", title: mode, certCode: "C", blueprint: [{ poolId: "pool", count: 1 }], passScaled: 850 })));
+});
+after(() => { db?.$client.close(); });
+
+test("scoring covers all six formats and rejects partial, blank and extra answers", () => {
+  const score = (type: string, answer: Record<string, unknown>, response = answer) => api.scoreResponse({ type, answer }, response);
+  assert.ok(score("single_choice", { choice: "a" }));
+  assert.ok(score("true_false", { value: false }));
+  assert.ok(score("multi_choice", { choices: ["a", "b"] }, { choices: ["b", "a"] }));
+  assert.ok(score("drag_order", { order: ["b", "a"] }));
+  assert.ok(score("drag_match", { pairs: { a: "b" } }));
+  assert.ok(score("fill_blank", { accept: ["Azure"] }, { text: " azure " }));
+  assert.ok(!score("drag_order", { order: ["a", "b"] }, { order: ["b", "a"] }));
+  assert.ok(!score("multi_choice", { choices: ["a", "b"] }, { choices: ["b"] }));
+  assert.ok(!score("multi_choice", { choices: [] }));
+  assert.ok(!score("drag_match", { pairs: { a: "b" } }, { pairs: { a: "b", c: "b" } }));
+});
+
+test("an unassigned student cannot see or start a linked exam", async () => {
+  assert.equal((await api.listExamsForUser(other)).exams.length, 0);
+  await assert.rejects(api.startAttempt(other, "practice"), { status: 404 });
+  assert.equal((await api.listExamsForUser(learner)).exams.length, 2);
+});
+
+test("practice checks saved work, not the key; report unlocks only after submission", async () => {
+  const { attemptId: id } = await api.startAttempt(learner, "practice");
+  assert.equal((await api.startAttempt(learner, "practice")).attemptId, id);
+  await assert.rejects(api.getRunnerState(other, id), { status: 404 });
+  await assert.rejects(api.getResult(learner, id), { status: 409 });
+  assert.doesNotMatch(JSON.stringify(await api.getRunnerState(learner, id)), /hidden|"answer"|isCorrect/);
+  await assert.rejects(api.saveResponse(learner, id, "q", { value: "false" }), { status: 422 });
+  await api.saveResponse(learner, id, "q", { value: false });
+  await api.toggleFlag(learner, id, "q", true);
+  assert.deepEqual(await api.checkAnswer(learner, id, "q", { value: false }), { correct: true });
+  const result = await api.submitAttempt(learner, id);
+  assert.equal(result.scaled, 1000);
+  assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
+  const report = await api.getResult(learner, id);
+  assert.equal(report.review[0].explanationMd, "hidden");
+  assert.equal(report.attempt.domainScores?.[0].correct, 1);
+  assert.deepEqual((await db.query.questions.findFirst())?.stats, { attempts: 1, correct: 1 });
+  await assert.rejects(api.saveResponse(learner, id, "q", { value: true }), { status: 409 });
+  await assert.rejects(api.getResult(other, id), { status: 404 });
+});
+
+test("mock checks denied, expired grant revokes access, deadline scores only saved responses", async () => {
+  const { attemptId: id } = await api.startAttempt(learner, "simulation");
+  await assert.rejects(api.checkAnswer(learner, id, "q", { value: true }), { status: 403 });
+  await db.update(s.accessGrants).set({ expiresAt: 1 });
+  await assert.rejects(api.getRunnerState(learner, id), { status: 404 });
+  await assert.rejects(api.saveResponse(learner, id, "q", { value: false }));
+  assert.equal((await api.listExamsForUser(learner)).attempts.length, 0);
+  await db.update(s.accessGrants).set({ expiresAt: null });
+  await db.update(s.examAttempts).set({ deadlineAt: Date.now() - 100 }).where(eq(s.examAttempts.id, id));
+  await assert.rejects(api.saveResponse(learner, id, "q", { value: false }), { status: 409 });
+  await assert.rejects(api.toggleFlag(learner, id, "q", true), { status: 409 });
+  const closed = await api.getRunnerState(learner, id);
+  assert.equal(closed.attempt.status, "auto_submitted");
+  assert.equal(closed.questions.length, 0);
+  const { attempt } = await api.getResult(learner, id);
+  assert.equal(attempt.scaledScore, 0);
+  assert.equal(attempt.submittedAt, attempt.deadlineAt);
+});
+
+test("open courses need no grant, unpublished courses hide exams even with a grant", async () => {
+  await db.update(s.courses).set({ accessMode: "open" });
+  assert.equal((await api.listExamsForUser(other)).exams.length, 2);
+  await db.update(s.courses).set({ status: "draft" });
+  assert.equal((await api.listExamsForUser(learner)).exams.length, 0);
+  await assert.rejects(api.startAttempt(learner, "practice"), { status: 404 });
+  await db.update(s.courses).set({ status: "published", accessMode: "provisioned" });
+});

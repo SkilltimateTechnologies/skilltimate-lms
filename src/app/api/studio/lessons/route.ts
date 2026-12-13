@@ -1,4 +1,8 @@
 import { route } from "../../_helpers";
-import { upsertLesson, deleteLesson } from "@/services/studio";
-export const POST = route((user, body) => upsertLesson(user, body), { roles: ["admin", "instructor"] });
-export const DELETE = route((user, body) => deleteLesson(user, body.id), { roles: ["admin", "instructor"] });
+import { upsertLesson, deleteLesson, moveItem } from "@/services/studio";
+
+const staff = { roles: ["admin", "instructor"] };
+export const POST = route(upsertLesson, staff);
+export const PATCH = route((user, body) => moveItem(user, "lesson", body), staff);
+export const DELETE = route((user, body) => deleteLesson(user, body?.id), staff);
+

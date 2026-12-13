@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const cookie = getSessionCookie(req);
   if (!cookie) {
     const url = new URL("/", req.url);

@@ -21,18 +21,18 @@ export function scoreResponse(
     case "multi_choice": {
       const want = [...((a.choices as string[]) || [])].sort();
       const got = Array.isArray(r.choices) ? [...r.choices].sort() : [];
-      return want.length === got.length && want.every((v, i) => v === got[i]);
+      return want.length > 0 && want.length === got.length && want.every((v, i) => v === got[i]);
     }
     case "drag_order": {
       const want = (a.order as string[]) || [];
       const got = Array.isArray(r.order) ? (r.order as string[]) : [];
-      return want.length === got.length && want.every((v, i) => v === got[i]);
+      return want.length > 0 && want.length === got.length && want.every((v, i) => v === got[i]);
     }
     case "drag_match": {
       const want = (a.pairs as Record<string, string>) || {};
       const got = (r.pairs as Record<string, string>) || {};
       const keys = Object.keys(want);
-      return keys.length > 0 && keys.every((k) => got[k] === want[k]);
+      return keys.length > 0 && Object.keys(got).length === keys.length && keys.every((k) => got[k] === want[k]);
     }
     case "fill_blank": {
       const accepted = ((a.accept as string[]) || []).map((s) => s.trim().toLowerCase());
@@ -53,74 +53,137 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+// A published standalone exam is available to any signed-in user. Linked
+// exams inherit course visibility, even when accessed via an old attempt URL.
+function visibleExam(user: SessionUser) {
+  const staff = user.role === "admin" || user.role === "instructor";
+  return and(eq(schema.exams.status, "published"), sql`(
+    ${schema.exams.courseId} IS NULL OR EXISTS (
+      SELECT 1 FROM courses c WHERE c.id = ${schema.exams.courseId} AND c.status = 'published'
+      AND (c.access_mode = 'open' OR ${staff ? 1 : 0} OR EXISTS (
+        SELECT 1 FROM access_grants g WHERE g.course_id = c.id AND g.user_id = ${user.id}
+        AND (g.expires_at IS NULL OR g.expires_at > ${Date.now()})
+      ))
+    )
+  )`);
+}
+
+type Exam = typeof schema.exams.$inferSelect;
+type Question = typeof schema.questions.$inferSelect;
+type Slot = { qid: string; optionOrder?: string[]; rules?: Pick<Exam, "mode" | "durationMinutes" | "passScaled"> };
+type Item = { id: string; text: string };
+function items(value: unknown): Item[] {
+  return Array.isArray(value) ? value.filter(o => typeof o?.id === "string" && typeof o.text === "string").map(({ id, text }) => ({ id, text })) : [];
+}
+
+function publicOptions(q: Question, order?: string[]) {
+  function sorted(value: unknown) {
+    const list = items(value);
+    if (!order) return list;
+    const byId = new Map(list.map(o => [o.id, o]));
+    return order.flatMap(id => byId.get(id) ?? []);
+  }
+  switch (q.type) {
+    case "single_choice": case "multi_choice": return { choices: sorted(q.options.choices), select: typeof q.options.select === "number" ? q.options.select : undefined };
+    case "drag_order": return { items: sorted(q.options.items) };
+    case "drag_match": return { left: items(q.options.left), right: sorted(q.options.right) };
+    case "fill_blank": return { placeholder: typeof q.options.placeholder === "string" ? q.options.placeholder : "" };
+    default: return {};
+  }
+}
+
+function owner(user: SessionUser, id: string) {
+  return and(eq(schema.examAttempts.id, id), eq(schema.examAttempts.userId, user.id));
+}
+
+async function loadAttempt(user: SessionUser, id: string) {
+  const attempt = await db.query.examAttempts.findFirst({ where: owner(user, id) });
+  const exam = attempt && await db.query.exams.findFirst({ where: and(eq(schema.exams.id, attempt.examId), visibleExam(user)) });
+  if (!attempt || !exam) throw new AuthError("Attempt not found or access has ended.", 404);
+  return { attempt, exam: { ...exam, ...(attempt.questionSet[0] as Slot)?.rules } };
+}
+
+async function currentAttempt(user: SessionUser, id: string) {
+  const state = await loadAttempt(user, id);
+  if (state.attempt.status !== "in_progress" || state.attempt.deadlineAt > Date.now()) return state;
+  await submitAttempt(user, id);
+  return loadAttempt(user, id);
+}
+
 /* ─────────── start an attempt: freeze the paper ─────────── */
 export async function startAttempt(user: SessionUser, examId: string) {
-  const exam = await db.query.exams.findFirst({ where: eq(schema.exams.id, examId) });
-  if (!exam || exam.status !== "published") throw new AuthError("Exam not found", 404);
+  if (typeof examId !== "string" || !examId) throw new AuthError("Choose an exam", 422);
+  return db.transaction(async (tx) => {
+    const exam = await tx.query.exams.findFirst({ where: and(eq(schema.exams.id, examId), visibleExam(user)) });
+    if (!exam || exam.status !== "published") throw new AuthError("Exam not found", 404);
 
-  // Resume an open attempt instead of forking a second paper
-  const open = await db.query.examAttempts.findFirst({
-    where: and(
-      eq(schema.examAttempts.examId, examId),
-      eq(schema.examAttempts.userId, user.id),
-      eq(schema.examAttempts.status, "in_progress"),
-      gt(schema.examAttempts.deadlineAt, Date.now())
-    ),
-  });
-  if (open) return { attemptId: open.id, resumed: true };
-
-  // Resolve blueprint → frozen randomized question set
-  const frozen: { qid: string; optionOrder?: string[] }[] = [];
-  for (const slot of exam.blueprint) {
-    const pool = await db.query.questions.findMany({
-      where: and(eq(schema.questions.poolId, slot.poolId), eq(schema.questions.status, "live")),
+    // Resume an open attempt instead of forking a second paper
+    const open = await tx.query.examAttempts.findFirst({
+      where: and(
+        eq(schema.examAttempts.examId, examId),
+        eq(schema.examAttempts.userId, user.id),
+        eq(schema.examAttempts.status, "in_progress"),
+        gt(schema.examAttempts.deadlineAt, Date.now())
+      ),
     });
-    const picked = (exam.shuffleQuestions ? shuffle(pool) : pool).slice(0, slot.count);
-    for (const q of picked) {
-      let optionOrder: string[] | undefined;
-      if (exam.shuffleOptions && (q.type === "single_choice" || q.type === "multi_choice")) {
-        const choices = ((q.options as any).choices as { id: string }[]) || [];
-        optionOrder = shuffle(choices.map((c) => c.id));
-      }
-      if (q.type === "drag_order") {
-        const items = ((q.options as any).items as { id: string }[]) || [];
-        optionOrder = shuffle(items.map((c) => c.id));
-      }
-      frozen.push({ qid: q.id, optionOrder });
-    }
-  }
-  if (frozen.length === 0) throw new AuthError("Exam has no live questions", 409);
-  const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
+    if (open) return { attemptId: open.id, resumed: true };
 
-  const attemptId = randomUUID();
-  const startedAt = Date.now();
-  await db.insert(schema.examAttempts).values({
-    id: attemptId,
-    examId,
-    userId: user.id,
-    questionSet: ordered,
-    startedAt,
-    deadlineAt: exam.mode === "simulation" ? startedAt + exam.durationMinutes * 60_000 : startedAt + 24 * 3600_000,
+    // Resolve blueprint → frozen randomized question set
+    const frozen: Slot[] = [];
+    const seen = new Set<string>();
+    for (const slot of exam.blueprint) {
+      if (seen.has(slot.poolId) || !Number.isInteger(slot.count) || slot.count < 1) throw new AuthError("This exam needs an updated question list. Contact your instructor.", 422);
+      seen.add(slot.poolId);
+      const pool = await tx.query.questions.findMany({
+        where: and(eq(schema.questions.poolId, slot.poolId), eq(schema.questions.status, "live")),
+      });
+      if (pool.length < slot.count) throw new AuthError("Not enough live questions. Ask your instructor to update this exam.", 422);
+      const picked = (exam.shuffleQuestions ? shuffle(pool) : pool).slice(0, slot.count);
+      for (const q of picked) {
+        let optionOrder: string[] | undefined;
+        if (exam.shuffleOptions && (q.type === "single_choice" || q.type === "multi_choice")) {
+          const choices = ((q.options as any).choices as { id: string }[]) || [];
+          optionOrder = shuffle(choices.map((c) => c.id));
+        }
+        if (q.type === "drag_order") {
+          const items = ((q.options as any).items as { id: string }[]) || [];
+          optionOrder = shuffle(items.map((c) => c.id));
+        }
+        if (q.type === "drag_match") optionOrder = shuffle(items(q.options.right).map(o => o.id));
+        frozen.push({ qid: q.id, optionOrder });
+      }
+    }
+    if (frozen.length === 0) throw new AuthError("Exam has no live questions", 409);
+    const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
+
+    ordered[0].rules = { mode: exam.mode, passScaled: exam.passScaled, durationMinutes: exam.durationMinutes };
+    const attemptId = randomUUID();
+    const startedAt = Date.now();
+    await tx.insert(schema.examAttempts).values({
+      id: attemptId,
+      examId,
+      userId: user.id,
+      questionSet: ordered,
+      startedAt,
+      deadlineAt: exam.mode === "simulation" ? startedAt + exam.durationMinutes * 60_000 : startedAt + 24 * 3600_000,
+    });
+    await tx.insert(schema.attemptResponses).values(
+      ordered.map((f, i) => ({
+        id: randomUUID(),
+        attemptId,
+        questionId: f.qid,
+        position: i,
+      }))
+    );
+    return { attemptId, resumed: false };
   });
-  await db.insert(schema.attemptResponses).values(
-    ordered.map((f, i) => ({
-      id: randomUUID(),
-      attemptId,
-      questionId: f.qid,
-      position: i,
-    }))
-  );
-  return { attemptId, resumed: false };
 }
 
 /* ─────────── attempt state for the runner (answers stripped) ─────────── */
 export async function getRunnerState(user: SessionUser, attemptId: string) {
-  const attempt = await db.query.examAttempts.findFirst({
-    where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
-  });
-  if (!attempt) throw new AuthError("Attempt not found", 404);
-  const exam = (await db.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
-  const qids = attempt.questionSet.map((f) => f.qid);
+  const { attempt, exam } = await currentAttempt(user, attemptId);
+  const paper = attempt.status === "in_progress" ? attempt.questionSet : [];
+  const qids = paper.map((f) => f.qid);
   const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
   const responses = await db.query.attemptResponses.findMany({
     where: eq(schema.attemptResponses.attemptId, attemptId),
@@ -128,18 +191,10 @@ export async function getRunnerState(user: SessionUser, attemptId: string) {
   const byId = new Map(qs.map((q) => [q.id, q]));
   const respByQ = new Map(responses.map((r) => [r.questionId, r]));
 
-  const questions = attempt.questionSet.map((f, i) => {
-    const q = byId.get(f.qid)!;
-    const opts = { ...(q.options as any) };
-    // apply frozen shuffle order
-    if (f.optionOrder && Array.isArray(opts.choices)) {
-      const m = new Map(opts.choices.map((c: any) => [c.id, c]));
-      opts.choices = f.optionOrder.map((cid) => m.get(cid)).filter(Boolean);
-    }
-    if (f.optionOrder && Array.isArray(opts.items)) {
-      const m = new Map(opts.items.map((c: any) => [c.id, c]));
-      opts.items = f.optionOrder.map((cid) => m.get(cid)).filter(Boolean);
-    }
+  const questions = paper.map((f, i) => {
+    const q = byId.get(f.qid);
+    if (!q) throw new AuthError("This question is no longer available. Contact your instructor.", 422);
+    const opts = publicOptions(q, f.optionOrder);
     const r = respByQ.get(f.qid);
     return {
       position: i,
@@ -174,141 +229,167 @@ export async function getRunnerState(user: SessionUser, attemptId: string) {
   };
 }
 
-/* ─────────── guarded answer save: the deadline travels with the write ─────────── */
-export async function saveResponse(
-  user: SessionUser,
-  attemptId: string,
-  questionId: string,
-  response: Record<string, unknown>
-) {
-  const nowMs = Date.now();
-  const result = await db
-    .update(schema.attemptResponses)
-    .set({ response, answeredAt: nowMs })
-    .where(
-      and(
-        eq(schema.attemptResponses.attemptId, attemptId),
-        eq(schema.attemptResponses.questionId, questionId),
-        sql`EXISTS (SELECT 1 FROM exam_attempts ea WHERE ea.id = ${attemptId} AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > ${nowMs})`
-      )
-    );
-  if ((result as any).rowsAffected === 0) throw new AuthError("Attempt is closed", 409);
-  return { saved: true, at: nowMs };
+function responseFor(q: Question, value: unknown) {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new AuthError("Choose a valid response.", 422);
+  const r = value as Record<string, unknown>;
+  const ids = (v: unknown) => items(v).map(o => o.id);
+  switch (q.type) {
+    case "single_choice":
+      if (typeof r.choice === "string" && ids(q.options.choices).includes(r.choice)) return { choice: r.choice };
+      break;
+    case "true_false":
+      if (typeof r.value === "boolean") return { value: r.value };
+      break;
+    case "multi_choice": case "drag_order": {
+      const multi = q.type === "multi_choice";
+      const values = multi ? r.choices : r.order;
+      const valid = ids(multi ? q.options.choices : q.options.items);
+      if (!Array.isArray(values) || new Set(values).size !== values.length || !values.every(v => valid.includes(v))) break;
+      if (multi) return values.length ? { choices: values } : null;
+      if (values.length === valid.length) return { order: values };
+      break;
+    }
+    case "drag_match": {
+      if (!r.pairs || typeof r.pairs !== "object" || Array.isArray(r.pairs)) break;
+      const left = ids(q.options.left), right = ids(q.options.right);
+      const pairs = Object.entries(r.pairs);
+      if (pairs.every(([k,v]) => left.includes(k) && right.includes(v))) return pairs.length ? { pairs: Object.fromEntries(pairs) } : null;
+      break;
+    }
+    case "fill_blank":
+      if (typeof r.text === "string" && r.text.length <= 2000) return r.text.trim() ? { text: r.text } : null;
+  }
+  throw new AuthError("This answer does not match the question. Check your choices.", 422);
+}
+
+async function editable(user: SessionUser, attemptId: string, questionId: string) {
+  const { attempt, exam } = await loadAttempt(user, attemptId);
+  if (attempt.status !== "in_progress" || attempt.deadlineAt <= Date.now()) throw new AuthError("Attempt is closed", 409);
+  if (!attempt.questionSet.some(item => item.qid === questionId)) throw new AuthError("Question not found", 404);
+  return exam;
+}
+
+// Recheck ownership, open state and deadline on the write, not just on load.
+async function save(user: SessionUser, attemptId: string, questionId: string, patch: Partial<typeof schema.attemptResponses.$inferInsert>) {
+  const now = Date.now();
+  const result = await db.update(schema.attemptResponses).set(patch).where(and(
+    eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, questionId),
+    sql`EXISTS (SELECT 1 FROM exam_attempts ea JOIN exams ON exams.id = ea.exam_id WHERE ea.id = ${attemptId}
+      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > ${now} AND ${visibleExam(user)})`
+  ));
+  if (!result.rowsAffected) throw new AuthError("Attempt is closed", 409);
+  return now;
+}
+
+export async function saveResponse(user: SessionUser, attemptId: string, questionId: string, value: unknown) {
+  await editable(user, attemptId, questionId);
+  const q = await db.query.questions.findFirst({ where: eq(schema.questions.id, questionId) });
+  if (!q) throw new AuthError("Question not found", 404);
+  const response = responseFor(q, value);
+  const at = await save(user, attemptId, questionId, { response, answeredAt: response ? Date.now() : null });
+  return { saved: true, at };
 }
 
 export async function toggleFlag(user: SessionUser, attemptId: string, questionId: string, flagged: boolean) {
-  const nowMs = Date.now();
-  const result = await db
-    .update(schema.attemptResponses)
-    .set({ isFlagged: flagged })
-    .where(
-      and(
-        eq(schema.attemptResponses.attemptId, attemptId),
-        eq(schema.attemptResponses.questionId, questionId),
-        sql`EXISTS (SELECT 1 FROM exam_attempts ea WHERE ea.id = ${attemptId} AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > ${nowMs})`
-      )
-    );
-  if ((result as any).rowsAffected === 0) throw new AuthError("Attempt is closed", 409);
+  await editable(user, attemptId, questionId);
+  if (typeof flagged !== "boolean") throw new AuthError("Choose whether to flag this question.", 422);
+  await save(user, attemptId, questionId, { isFlagged: flagged });
   return { flagged };
 }
 
-/* ─────────── practice-mode instant check (server-side) ─────────── */
-export async function checkAnswer(
-  user: SessionUser,
-  attemptId: string,
-  questionId: string,
-  response: Record<string, unknown>
-) {
-  const attempt = await db.query.examAttempts.findFirst({
-    where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
-  });
-  if (!attempt) throw new AuthError("Attempt not found", 404);
-  const exam = (await db.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
+export async function checkAnswer(user: SessionUser, attemptId: string, questionId: string, value?: unknown) {
+  const exam = await editable(user, attemptId, questionId);
   if (exam.mode !== "practice") throw new AuthError("Feedback only in practice mode", 403);
-  await saveResponse(user, attemptId, questionId, response);
-  const q = (await db.query.questions.findFirst({ where: eq(schema.questions.id, questionId) }))!;
-  const correct = scoreResponse(q as any, response);
-  await db
-    .update(schema.attemptResponses)
-    .set({ isCorrect: correct })
-    .where(and(eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, questionId)));
-  return { correct, answer: q.answer, explanationMd: q.explanationMd };
+  if (value !== undefined) await saveResponse(user, attemptId, questionId, value);
+  const [q, r] = await Promise.all([
+    db.query.questions.findFirst({ where: eq(schema.questions.id, questionId) }),
+    db.query.attemptResponses.findFirst({ where: and(eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, questionId)) }),
+  ]);
+  if (!q || !r?.response) throw new AuthError("Answer the question first.", 422);
+  return { correct: scoreResponse(q, r.response) };
 }
 
 /* ─────────── submit & score ─────────── */
-export async function submitAttempt(user: SessionUser, attemptId: string, auto = false) {
-  const attempt = await db.query.examAttempts.findFirst({
-    where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
-  });
-  if (!attempt) throw new AuthError("Attempt not found", 404);
-  if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
+export async function submitAttempt(user: SessionUser, attemptId: string) {
+  await loadAttempt(user, attemptId);
+  return scoreAttempt(user, attemptId);
+}
 
-  const exam = (await db.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
-  const qids = attempt.questionSet.map((f) => f.qid);
-  const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
-  const pools = await db.query.questionPools.findMany();
-  const poolById = new Map(pools.map((p) => [p.id, p]));
-  const responses = await db.query.attemptResponses.findMany({
-    where: eq(schema.attemptResponses.attemptId, attemptId),
-  });
-  const respByQ = new Map(responses.map((r) => [r.questionId, r]));
+async function scoreAttempt(user: SessionUser, attemptId: string) {
+  return db.transaction(async (tx) => {
+    const attempt = await tx.query.examAttempts.findFirst({
+      where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
+    });
+    if (!attempt) throw new AuthError("Attempt not found", 404);
+    if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
 
-  let correct = 0;
-  const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> = {};
-  for (const q of qs) {
-    const r = respByQ.get(q.id);
-    const ok = scoreResponse(q as any, (r?.response as any) ?? null);
-    if (ok) correct++;
-    await db
-      .update(schema.attemptResponses)
-      .set({ isCorrect: ok })
-      .where(and(eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, q.id)));
-    const pool = poolById.get(q.poolId);
-    const key = pool?.domainCode ?? "?";
-    domain[key] ??= { domainCode: key, title: pool?.title ?? "General", correct: 0, total: 0 };
-    domain[key].total++;
-    if (ok) domain[key].correct++;
-    // rolling item stats
-    const stats = (q.stats as any) || { attempts: 0, correct: 0 };
-    await db
-      .update(schema.questions)
-      .set({ stats: { attempts: stats.attempts + 1, correct: stats.correct + (ok ? 1 : 0) } })
-      .where(eq(schema.questions.id, q.id));
-  }
-  const total = qs.length;
-  const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
-  await db
-    .update(schema.examAttempts)
-    .set({
-      status: auto ? "auto_submitted" : "submitted",
-      submittedAt: Date.now(),
-      rawScore: correct,
-      scaledScore: scaled,
-      passed: scaled >= exam.passScaled,
-      domainScores: Object.values(domain).sort((a, b) => a.domainCode.localeCompare(b.domainCode)),
-    })
-    .where(eq(schema.examAttempts.id, attemptId));
-  return { attemptId, scaled, passed: scaled >= exam.passScaled };
+    const exam = (await tx.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
+    const rules = (attempt.questionSet[0] as Slot)?.rules ?? exam;
+    const qids = attempt.questionSet.map((f) => f.qid);
+    const qs = await tx.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
+    if (qs.length !== qids.length) throw new AuthError("A question is unavailable. Contact your instructor.", 422);
+    const pools = await tx.query.questionPools.findMany();
+    const poolById = new Map(pools.map((p) => [p.id, p]));
+    const responses = await tx.query.attemptResponses.findMany({
+      where: eq(schema.attemptResponses.attemptId, attemptId),
+    });
+    const respByQ = new Map(responses.map((r) => [r.questionId, r]));
+
+    let correct = 0;
+    const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> = Object.create(null);
+    for (const q of qs) {
+      const r = respByQ.get(q.id);
+      const ok = scoreResponse(q, r?.response);
+      if (ok) correct++;
+      await tx
+        .update(schema.attemptResponses)
+        .set({ isCorrect: ok })
+        .where(and(eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, q.id)));
+      const pool = poolById.get(q.poolId);
+      const key = q.poolId;
+      domain[key] ??= { domainCode: pool?.domainCode ?? "?", title: pool?.title ?? "General", correct: 0, total: 0 };
+      domain[key].total++;
+      if (ok) domain[key].correct++;
+      // rolling item stats
+      const stats = q.stats || { attempts: 0, correct: 0 };
+      await tx
+        .update(schema.questions)
+        .set({ stats: { attempts: stats.attempts + 1, correct: stats.correct + (ok ? 1 : 0) } })
+        .where(eq(schema.questions.id, q.id));
+    }
+    const total = qs.length;
+    const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
+    const now = Date.now();
+    const auto = now >= attempt.deadlineAt;
+    await tx
+      .update(schema.examAttempts)
+      .set({
+        status: auto ? "auto_submitted" : "submitted",
+        submittedAt: Math.min(now, attempt.deadlineAt),
+        rawScore: correct,
+        scaledScore: scaled,
+        passed: scaled >= rules.passScaled,
+        domainScores: Object.values(domain).sort((a, b) => a.domainCode.localeCompare(b.domainCode)),
+      })
+      .where(eq(schema.examAttempts.id, attemptId));
+    return { attemptId, scaled, passed: scaled >= rules.passScaled };
+  });
 }
 
 /* ─────────── deadline sweep (called opportunistically + by worker) ─────────── */
-export async function sweepOverdue() {
+export async function sweepOverdue(userId?: string) {
   const overdue = await db.query.examAttempts.findMany({
-    where: and(eq(schema.examAttempts.status, "in_progress"), sql`deadline_at <= ${Date.now()}`),
+    where: and(userId ? eq(schema.examAttempts.userId, userId) : undefined, eq(schema.examAttempts.status, "in_progress"), sql`deadline_at <= ${Date.now()}`),
   });
-  for (const a of overdue) await submitAttempt({ id: a.userId }, a.id, true);
+  for (const a of overdue) await scoreAttempt({ id: a.userId }, a.id);
   return overdue.length;
 }
 
 /* ─────────── results (answers allowed post-submission) ─────────── */
 export async function getResult(user: SessionUser, attemptId: string) {
-  await sweepOverdue();
-  const attempt = await db.query.examAttempts.findFirst({
-    where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
-  });
-  if (!attempt) throw new AuthError("Attempt not found", 404);
+  const { attempt, exam } = await currentAttempt(user, attemptId);
   if (attempt.status === "in_progress") throw new AuthError("Attempt still in progress", 409);
-  const exam = (await db.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
   const qids = attempt.questionSet.map((f) => f.qid);
   const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
   const byId = new Map(qs.map((q) => [q.id, q]));
@@ -327,6 +408,7 @@ export async function getResult(user: SessionUser, attemptId: string) {
       answer: q.answer,
       explanationMd: q.explanationMd,
       response: r?.response ?? null,
+      isFlagged: r?.isFlagged ?? false,
       isCorrect: r?.isCorrect ?? false,
     };
   });
@@ -343,11 +425,12 @@ export async function getResult(user: SessionUser, attemptId: string) {
 }
 
 export async function listExamsForUser(user: SessionUser) {
-  await sweepOverdue();
-  const all = await db.query.exams.findMany({ where: eq(schema.exams.status, "published") });
+  await sweepOverdue(user.id);
+  const all = await db.query.exams.findMany({ where: visibleExam(user) });
   const attempts = await db.query.examAttempts.findMany({
     where: eq(schema.examAttempts.userId, user.id),
     orderBy: [desc(schema.examAttempts.startedAt)],
   });
-  return { exams: all, attempts };
+  const visible = new Set(all.map(e => e.id));
+  return { exams: all, attempts: attempts.filter(a => visible.has(a.examId)) };
 }

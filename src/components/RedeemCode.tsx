@@ -11,9 +11,10 @@ export default function RedeemCode() {
     e.preventDefault();
     if (!code.trim()) return;
     setBusy(true); setMsg(null);
-    const res = await fetch("/api/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-    const data = await res.json();
+    const res = await fetch("/api/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) }).catch(()=>null);
     setBusy(false);
+    if(!res){setMsg({text:'Could not connect. Please try again.',err:true});return}
+    const data = await res.json().catch(()=>({error:'Check your connection and try again.'}));
     if (!res.ok) { setMsg({ text: data.error || "Invalid code", err: true }); return; }
     setMsg({ text: data.granted > 0 ? `Unlocked ${data.granted} course${data.granted > 1 ? "s" : ""}.` : "You already had access to everything on this code." });
     setCode("");

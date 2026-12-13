@@ -1,43 +1,49 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
+import { Dialog, save, type Course, type Actions } from "./CurriculumForm";
 
-export default function NewCourse() {
-  const [title, setTitle] = useState("");
-  const [cert, setCert] = useState("");
-  const [slug, setSlug] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const router = useRouter();
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setErr("");
-    const res = await fetch("/api/studio/courses", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, certCode: cert.toUpperCase(), slug: slug.toLowerCase() }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) { setErr(data.error || "Could not create"); return; }
-    router.push(`/studio/courses/${data.id}`);
-    router.refresh();
+export default function NewCourse({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  function dismiss() {
+    setOpen(false);
+    if (initiallyOpen) window.history.replaceState(null, "", "/studio/courses");
   }
-  return (
-    <form onSubmit={create} className="panel" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}>
-        <label htmlFor="nct">New course title</label>
-        <input id="nct" className="input" value={title} onChange={(e) => setTitle(e.target.value)} required />
-      </div>
-      <div className="field" style={{ margin: 0, width: 130 }}>
-        <label htmlFor="ncc">Cert code</label>
-        <input id="ncc" className="input mono" placeholder="AZ-900" value={cert} onChange={(e) => setCert(e.target.value)} required />
-      </div>
-      <div className="field" style={{ margin: 0, width: 170 }}>
-        <label htmlFor="ncs">Slug</label>
-        <input id="ncs" className="input mono" placeholder="az-900" value={slug} onChange={(e) => setSlug(e.target.value)} required />
-      </div>
-      <button className={`btn${busy ? " loading" : ""}`} disabled={busy}>Create</button>
-      {err && <p className="btn-err" style={{ width: "100%" }}>{err}</p>}
-    </form>
-  );
+  return <>
+    <button className="btn" onClick={() => setOpen(true)}><Plus size={18} /> New course</button>
+    {open && <CourseDetails close={dismiss} />}
+  </>;
 }
+
+export function CourseDetails({ course, close, saved }: { close: Actions["close"] } &
+  ({ course: Course; saved: Actions["saved"] } | { course?: undefined; saved?: undefined })) {
+  const router = useRouter();
+  const [slug, setSlug] = useState(course?.slug ?? "");
+  const [manual, setManual] = useState(!!course);
+  return <Dialog title={course ? "Edit course details" : "New course"} close={close}
+    submit={course ? "Save changes" : "Create course"} onSave={async form => {
+      const result = await save("courses", { id: course?.id, ...Object.fromEntries(form), slug: slug || undefined });
+      if (!result.id) throw new Error("Missing course ID. Refresh the course list.");
+      if (saved) saved("Course details saved");
+      else { close(); router.push(`/studio/courses/${result.id}`); }
+    }}>
+    <label>Course title<input name="title" className="input" required maxLength={180} defaultValue={course?.title}
+      onChange={e => { if (!manual) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0,100).replace(/^-|-$/g, "")); }} /></label>
+    <div className="cr-pair">
+      <label>Course code<input className="input" name="certCode" maxLength={40} required defaultValue={course?.certCode} placeholder="e.g. UX-101" /></label>
+      <label>Course URL slug<input className="input" value={slug} name="slug" maxLength={100} required={!!course}
+        placeholder="Generated automatically" onChange={e => { setSlug(e.target.value.toLowerCase()); setManual(true); }} /></label>
+    </div>
+    {slug && <small>/learn/{slug}{course && slug !== course.slug ? " · Changing this breaks links already shared." : ""}</small>}
+    {course ? <>
+      <label>Subtitle (optional)<input className="input" name="subtitle" maxLength={300} defaultValue={course.subtitle ?? ""} /></label>
+      <div className="cr-pair">
+        <label>Level<input className="input" name="level" maxLength={60} required defaultValue={course.level} /></label>
+        <label>Language<input className="input" name="language" maxLength={60} required defaultValue={course.language} /></label>
+      </div>
+      <label>Description (Markdown)<textarea rows={5} className="input" name="descriptionMd" maxLength={30000} defaultValue={course.descriptionMd} /></label>
+    </> : <p className="mut">Your course starts as a draft. Add lessons and preview them before publishing.</p>}
+  </Dialog>;
+}
+

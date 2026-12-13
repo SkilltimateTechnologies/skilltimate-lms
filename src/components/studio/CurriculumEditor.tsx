@@ -1,206 +1,129 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CirclePlay, Eye, FileText, FileUp, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { clock } from "@/lib/curriculum";
+import { parseVideo } from "@/lib/video";
+import { Dialog, save, type Course, type Section, type Lesson } from "./CurriculumForm";
+import { CourseDetails } from "./NewCourse";
+import ImportLessons from "./ImportLessons";
+import CurriculumLesson from "./CurriculumLesson";
 
-type Lesson = { id: string; title: string; kind: string; content: Record<string, any>; moduleId: string };
-type Mod = { id: string; title: string; lessons: Lesson[] };
+type Panel = { type: "module"; section?: Section } | { type: "lesson"; section: Section; lesson?: Lesson }
+  | { type: "details" | "import" | "unpublish" } | { type: "delete"; path: "modules" | "lessons"; item: Section | Lesson };
 
-const KINDS = ["article", "video", "presentation", "pdf", "resource", "checkpoint"] as const;
-
-async function post(url: string, body: unknown, method = "POST") {
-  const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Request failed");
-  return data;
+function Tools({ items, index, onMove, edit, remove, preview }: {
+  items: (Section | Lesson)[]; index: number; onMove: (direction: string) => void;
+  edit: () => void; remove?: () => void; preview?: string;
+}) {
+  const title = items[index].title;
+  return <div className="cr-tools">
+    {preview && <a className="cr-icon" target="_blank" href={preview} rel="noopener noreferrer" title={`Preview ${title}`} aria-label={`Preview ${title}`}><Eye /></a>}
+    {items.length > 1 && <>
+      <button className="cr-icon" title="Move up" aria-label={`Move ${title} up`} disabled={index === 0} onClick={() => onMove("up")}><ArrowUp /></button>
+      <button className="cr-icon" title="Move down" aria-label={`Move ${title} down`} disabled={index === items.length - 1} onClick={() => onMove("down")}><ArrowDown /></button>
+    </>}
+    <button className="cr-icon" title="Edit" aria-label={`Edit ${title}`} onClick={edit}><Pencil /></button>
+    {remove && <button className="cr-icon cr-remove" title="Delete" aria-label={`Delete ${title}`} onClick={remove}><Trash2 /></button>}
+  </div>;
 }
 
-export default function CurriculumEditor({
-  course, modules,
-}: { course: { id: string; title: string; status: string; slug: string }; modules: Mod[] }) {
+export default function CurriculumEditor({ course, modules }: { course: Course; modules: Section[] }) {
   const router = useRouter();
-  const [newModule, setNewModule] = useState("");
-  const [drawer, setDrawer] = useState<null | { moduleId: string; lesson?: Lesson }>(null);
-  const [toast, setToast] = useState<{ text: string; err?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // drawer fields
-  const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<(typeof KINDS)[number]>("article");
-  const [mdBody, setMdBody] = useState("");
-  const [assetId, setAssetId] = useState("");
-  const [pdfFile, setPdfFile] = useState("");
-  const [slidesText, setSlidesText] = useState("");
-  const [note, setNote] = useState("");
-  const [filesText, setFilesText] = useState("");
-
-  function openDrawer(moduleId: string, lesson?: Lesson) {
-    setDrawer({ moduleId, lesson });
-    setTitle(lesson?.title ?? "");
-    const k = (lesson?.kind as typeof kind) ?? "article";
-    setKind(k);
-    const c = lesson?.content ?? {};
-    setMdBody((c.md as string) ?? "");
-    setAssetId((c.asset_id as string) ?? "");
-    setPdfFile((c.file as string) ?? "");
-    setSlidesText(((c.slides as string[]) ?? []).join("\n"));
-    setNote((c.note as string) ?? "");
-    setFilesText(((c.files as { name: string; url: string }[]) ?? []).map((f) => `${f.name},${f.url}`).join("\n"));
+  const [panel, open] = useState<Panel | null>(null);
+  const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
+  const [pending, start] = useTransition();
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const live = course.status === "published";
+  const count = modules.reduce((n, m) => n + m.lessons.length, 0);
+  const url = `/learn/${course.slug}`;
+  const close = () => open(null);
+  function saved(message: string) {
+    close(); setNotice({ message });
+    start(() => router.refresh());
   }
-
-  function buildContent(): Record<string, unknown> {
-    switch (kind) {
-      case "article": return { md: mdBody };
-      case "video": return { provider: "gumlet", asset_id: assetId.trim() };
-      case "pdf": return { file: pdfFile.trim() };
-      case "presentation": return { slides: slidesText.split("\n").map((s) => s.trim()).filter(Boolean) };
-      case "checkpoint": return { note };
-      case "resource":
-        return {
-          files: filesText.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-            const [name, ...rest] = l.split(",");
-            return { name: name.trim(), url: rest.join(",").trim() };
-          }),
-        };
-    }
+  function change(path: string, body: unknown, message: string, method = "POST") {
+    start(async () => {
+      try { await save(path, body, method); saved(message); }
+      catch (e) { setNotice({ message: (e as Error).message, error: true }); }
+    });
   }
-
-  async function saveLesson() {
-    if (!drawer || !title.trim()) return;
-    setBusy(true);
-    try {
-      await post("/api/studio/lessons", {
-        id: drawer.lesson?.id, moduleId: drawer.moduleId, title: title.trim(), kind, content: buildContent(),
-      });
-      setDrawer(null);
-      setToast({ text: "Lesson saved" });
-      router.refresh();
-    } catch (e) { setToast({ text: (e as Error).message, err: true }); }
-    setBusy(false);
-  }
-
-  async function removeLesson(id: string) {
-    if (!confirm("Delete this lesson? Student progress on it is removed too.")) return;
-    try {
-      await post("/api/studio/lessons", { id }, "DELETE");
-      setToast({ text: "Lesson deleted" });
-      router.refresh();
-    } catch (e) { setToast({ text: (e as Error).message, err: true }); }
-  }
-
-  async function addModule(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newModule.trim()) return;
-    try {
-      await post("/api/studio/modules", { courseId: course.id, title: newModule.trim() });
-      setNewModule("");
-      router.refresh();
-    } catch (e2) { setToast({ text: (e2 as Error).message, err: true }); }
-  }
-
-  async function togglePublish() {
-    try {
-      await post("/api/studio/courses", { id: course.id, status: course.status === "published" ? "draft" : "published" });
-      router.refresh();
-    } catch (e) { setToast({ text: (e as Error).message, err: true }); }
-  }
-
-  return (
-    <>
-      <div className="main-head">
-        <div style={{ minWidth: 0 }}>
-          <h1>{course.title}</h1>
-          <p className="faint" style={{ margin: 0, fontSize: "0.82rem" }} >/{course.slug}</p>
+  const actions = { close, saved };
+  return <div className="cr-root">
+    <Link className="cr-link" href="/studio/courses"><ArrowLeft size={16} /> All courses</Link>
+    <fieldset className="cr-editor" disabled={pending} aria-busy={pending}>
+      <div className="cr-split cr-heading">
+        <div><h1>{course.title}</h1>
+          <div className="cr-actions"><span className={live ? "cr-status cr-live" : "cr-status"}>{live ? "Published" : "Draft"}</span>
+            <small>{course.certCode} · {course.level} · {course.language}</small>
+          </div>
         </div>
-        <button className="btn ghost small" onClick={togglePublish}>
-          {course.status === "published" ? "Unpublish" : "Publish course"}
-        </button>
+        <div className="cr-actions">
+          <button className="btn ghost small" onClick={() => open({ type: "details" })}><Pencil size={16} /> Edit details</button>
+          <a className="btn ghost small" href={url} target="_blank" rel="noopener noreferrer"><Eye size={17} /> Preview</a>
+          {live ? <button className="btn ghost small" onClick={() => open({ type: "unpublish" })}>Unpublish</button>
+            : <button className="btn small" disabled={!count} title={count ? undefined : "Add a lesson before publishing"}
+              onClick={() => change("courses", { id: course.id, status: "published" }, "Course published")}>Publish course</button>}
+        </div>
       </div>
-      <div className="curric">
-        {modules.map((m, i) => (
-          <div className="mod" key={m.id}>
-            <div className="mt">
-              <h3>{String(i + 1).padStart(2, "0")} · {m.title}</h3>
-              <button className="btn ghost small" onClick={() => openDrawer(m.id)}>+ Lesson</button>
-            </div>
-            {m.lessons.map((l) => (
-              <div className="lesson-row" key={l.id}>
-                <span className="kind">{l.kind}</span>
-                <span className="name">{l.title}</span>
-                <span style={{ marginLeft: "auto", display: "flex", gap: 8, flexShrink: 0 }}>
-                  <button className="btn ghost small" onClick={() => openDrawer(m.id, l)}>Edit</button>
-                  <button className="btn ghost small" style={{ color: "var(--danger)" }} onClick={() => removeLesson(l.id)}>Delete</button>
-                </span>
-              </div>
-            ))}
-            {m.lessons.length === 0 && <p className="faint" style={{ padding: "12px 24px", margin: 0, fontSize: "0.85rem" }}>Empty module — add the first lesson.</p>}
-          </div>
-        ))}
+      {live && <div className="cr-published">Changes are visible to students with access. <Link className="cr-link" href="/studio/people">Manage access</Link></div>}
+      <div className="cr-split cr-bar">
+        <div><h2>Curriculum</h2><small>{modules.length} {modules.length === 1 ? "module" : "modules"} · {count} {count === 1 ? "lesson" : "lessons"}</small></div>
+        <div className="cr-actions">
+          <button className="btn ghost" onClick={() => open({ type: "module" })}><Plus size={18} /> Add module</button>
+          <button className="btn" onClick={() => open({ type: "import" })}><FileUp size={18} /> Import videos</button>
+        </div>
       </div>
-      <form onSubmit={addModule} style={{ display: "flex", gap: 10, marginTop: 20, flexWrap: "wrap" }}>
-        <input className="input" style={{ maxWidth: 340 }} placeholder="New module title" value={newModule} onChange={(e) => setNewModule(e.target.value)} />
-        <button className="btn ghost" disabled={!newModule.trim()}>Add module</button>
-      </form>
-
-      {drawer && (
-        <>
-          <div className="drawer-veil" onClick={() => setDrawer(null)} />
-          <div className="drawer" role="dialog" aria-label="Lesson editor">
-            <h2>{drawer.lesson ? "Edit lesson" : "New lesson"}</h2>
-            <div className="field">
-              <label htmlFor="lt">Title</label>
-              <input id="lt" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="lk">Kind</label>
-              <select id="lk" className="input" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
-              </select>
-            </div>
-            {kind === "article" && (
-              <div className="field">
-                <label htmlFor="lmd">Article body (Markdown)</label>
-                <textarea id="lmd" className="input" style={{ minHeight: 260, fontFamily: "var(--font-mono)", fontSize: "0.85rem" }} value={mdBody} onChange={(e) => setMdBody(e.target.value)} />
-              </div>
-            )}
-            {kind === "video" && (
-              <div className="field">
-                <label htmlFor="lv">Gumlet asset ID</label>
-                <input id="lv" className="input mono" placeholder="e.g. 6613f2a1b2c3d4e5f6a7b8c9" value={assetId} onChange={(e) => setAssetId(e.target.value)} />
-                <span className="hint">From Gumlet → Video → your asset. Leave blank to show the "video being prepared" state.</span>
-              </div>
-            )}
-            {kind === "pdf" && (
-              <div className="field">
-                <label htmlFor="lp">PDF URL or path</label>
-                <input id="lp" className="input mono" placeholder="/files/az900-cheatsheet.pdf or R2 URL" value={pdfFile} onChange={(e) => setPdfFile(e.target.value)} />
-              </div>
-            )}
-            {kind === "presentation" && (
-              <div className="field">
-                <label htmlFor="ls">Slide image URLs — one per line, in order</label>
-                <textarea id="ls" className="input mono" style={{ minHeight: 160, fontSize: "0.82rem" }} value={slidesText} onChange={(e) => setSlidesText(e.target.value)} />
-              </div>
-            )}
-            {kind === "checkpoint" && (
-              <div className="field">
-                <label htmlFor="ln">Checkpoint note</label>
-                <textarea id="ln" className="input" value={note} onChange={(e) => setNote(e.target.value)} />
-              </div>
-            )}
-            {kind === "resource" && (
-              <div className="field">
-                <label htmlFor="lf">Files — one per line as "name,url"</label>
-                <textarea id="lf" className="input mono" style={{ fontSize: "0.82rem" }} value={filesText} onChange={(e) => setFilesText(e.target.value)} />
-              </div>
-            )}
-            <div className="drawer-actions">
-              <button className={`btn${busy ? " loading" : ""}`} onClick={saveLesson} disabled={busy || !title.trim()}>Save lesson</button>
-              <button className="btn ghost" onClick={() => setDrawer(null)}>Cancel</button>
-            </div>
+      {modules.length > 0 && <p className="cr-hint">To import videos, paste spreadsheet rows or choose a CSV with module, title and URL.</p>}
+      {!modules.length && <div className="cr-empty"><CirclePlay size={32} />
+        <h3>Start with your video links</h3><p>Choose Import videos and paste spreadsheet rows or upload a CSV with module, title and URL. Modules are created automatically.</p>
+      </div>}
+      {modules.map((m, i) => {
+        const expanded = !collapsed.includes(m.id);
+        return <section className="cr-outline" key={m.id}>
+          <div className="cr-module">
+            <h3><button className="cr-name" aria-expanded={expanded} onClick={() => setCollapsed(expanded ? [...collapsed, m.id] : collapsed.filter(id => id !== m.id))}>
+              <ChevronDown size={18} /><span><small>Module {i + 1}</small>{m.title}</span>
+            </button></h3>
+            <Tools items={modules} index={i} onMove={direction => change("modules", { id: m.id, direction }, "Module moved", "PATCH")}
+              edit={() => open({ type: "module", section: m })}
+              remove={m.lessons.length ? undefined : () => open({ type: "delete", item: m, path: "modules" })} />
+            <button className="btn ghost small" onClick={() => { setCollapsed(collapsed.filter(id => id !== m.id)); open({ type: "lesson", section: m }); }}><Plus size={16} /> Add lesson</button>
           </div>
-        </>
-      )}
-      {toast && <div className={`toast${toast.err ? " err" : ""}`} role="status">{toast.text}</div>}
-    </>
-  );
+          {expanded && !m.lessons.length && <p className="cr-none">Add a video, article, resource link or PDF.</p>}
+          {expanded && m.lessons.map((l, j) => {
+            const Icon = l.kind === "video" ? CirclePlay : l.kind === "resource" ? Link2 : FileText;
+            const edit = () => open({ type: "lesson", section: m, lesson: l });
+            const kind = l.kind === "video" ? parseVideo(l.content.url)?.provider ?? "Video" : l.kind === "pdf" ? "PDF" : l.kind;
+            return <div className="cr-lesson" key={l.id}>
+              <button className="cr-name" onClick={edit}><Icon size={19} /><span>{l.title}
+                <small>{kind}{l.durationSeconds ? ` · ${clock(l.durationSeconds)}` : ""}</small></span></button>
+              <Tools items={m.lessons} index={j} edit={edit} preview={`${url}/${l.id}`}
+                onMove={direction => change("lessons", { id: l.id, direction }, "Lesson moved", "PATCH")}
+                remove={() => open({ type: "delete", item: l, path: "lessons" })} />
+            </div>;
+          })}
+        </section>;
+      })}
+    </fieldset>
+    {notice && <div className={`cr-notice${notice.error ? " cr-error" : ""}`} role={notice.error ? "alert" : "status"}>
+      {!notice.error && <Check size={17} />} {notice.message}
+      <button className="cr-icon" aria-label="Dismiss message" onClick={() => setNotice(null)}><X /></button>
+    </div>}
+    {panel?.type === "details" && <CourseDetails course={course} {...actions} />}
+    {panel?.type === "lesson" && <CurriculumLesson section={panel.section} sections={modules} lesson={panel.lesson} {...actions} />}
+    {panel?.type === "import" && <ImportLessons courseId={course.id} modules={modules} live={live} {...actions} />}
+    {panel?.type === "module" && <Dialog title={panel.section ? "Edit module" : "Add module"} submit="Save module" close={close} onSave={async form => {
+      await save("modules", { courseId: course.id, id: panel.section?.id, title: form.get("title") });
+      saved(panel.section ? "Module updated" : "Module added");
+    }}><label>Module title<input className="input" name="title" maxLength={180} defaultValue={panel.section?.title} required /></label></Dialog>}
+    {panel?.type === "unpublish" && <Dialog title="Unpublish course?" submit="Unpublish" close={close} onSave={async () => {
+      await save("courses", { id: course.id, status: "draft" }); saved("Course moved to drafts");
+    }}><p>Students will lose access until you publish again. Their notes and progress will be kept.</p></Dialog>}
+    {panel?.type === "delete" && <Dialog title={panel.path === "modules" ? "Delete empty module?" : "Delete lesson?"} close={close} danger submit="Delete" onSave={async () => {
+      await save(panel.path, { id: panel.item.id }, "DELETE"); saved(panel.path === "modules" ? "Module deleted" : "Lesson deleted");
+    }}><p>This permanently deletes <strong>{panel.item.title}</strong>{panel.path === "lessons" ? " and its student notes and progress" : ""}.</p></Dialog>}
+  </div>;
 }
+

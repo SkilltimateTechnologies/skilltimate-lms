@@ -6,6 +6,12 @@ type Handler = (user: { id: string; role?: string | null }, body: any, params: R
 export function route(handler: Handler, opts: { roles?: string[] } = {}) {
   return async (req: Request, ctx: { params: Promise<Record<string, string>> }) => {
     try {
+      if (req.method !== 'GET') {
+        const origin = req.headers.get('origin');
+        if (origin && origin !== new URL(process.env.BETTER_AUTH_URL || req.url).origin) throw new AuthError('Origin not allowed',403);
+        if (req.method !== 'DELETE' && !req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new AuthError('Expected JSON',415);
+        if (Number(req.headers.get('content-length')) > 8_388_608) throw new AuthError('File too large. Split the import into smaller batches.',413);
+      }
       const session = opts.roles ? await requireRole(...opts.roles) : await requireUser();
       const body = req.method === "GET" ? {} : await req.json().catch(() => ({}));
       const params = ctx?.params ? await Promise.resolve(ctx.params).catch(() => ({})) : {};

@@ -19,74 +19,7 @@ async function log(userId: string, action: string, entity: string, entityId?: st
 }
 
 /* ─── Courses ─── */
-export async function upsertCourse(user: SessionUser, input: Partial<typeof schema.courses.$inferInsert> & { id?: string }) {
-  assertStaff(user);
-  if (input.id) {
-    const { id, ...rest } = input;
-    await db.update(schema.courses).set(rest).where(eq(schema.courses.id, id));
-    await log(user.id, "update", "course", id, input.title ?? undefined);
-    return { id };
-  }
-  const id = randomUUID();
-  await db.insert(schema.courses).values({
-    id,
-    slug: input.slug || `course-${id.slice(0, 6)}`,
-    title: input.title || "Untitled course",
-    certCode: input.certCode || "GEN",
-    ...input,
-  } as typeof schema.courses.$inferInsert);
-  await log(user.id, "create", "course", id, input.title ?? undefined);
-  return { id };
-}
-
-export async function upsertModule(user: SessionUser, input: { id?: string; courseId: string; title: string; position?: number }) {
-  assertStaff(user);
-  if (input.id) {
-    await db.update(schema.modules).set({ title: input.title, position: input.position ?? 0 }).where(eq(schema.modules.id, input.id));
-    return { id: input.id };
-  }
-  const id = randomUUID();
-  const [c] = await db.select({ n: count() }).from(schema.modules).where(eq(schema.modules.courseId, input.courseId));
-  await db.insert(schema.modules).values({ id, courseId: input.courseId, title: input.title, position: input.position ?? c.n });
-  await log(user.id, "create", "module", id, input.title);
-  return { id };
-}
-
-export async function upsertLesson(
-  user: SessionUser,
-  input: { id?: string; moduleId: string; title: string; kind: string; content: Record<string, unknown>; position?: number; durationSeconds?: number | null }
-) {
-  assertStaff(user);
-  if (input.id) {
-    await db
-      .update(schema.lessons)
-      .set({ title: input.title, kind: input.kind, content: input.content, durationSeconds: input.durationSeconds ?? null })
-      .where(eq(schema.lessons.id, input.id));
-    await log(user.id, "update", "lesson", input.id, input.title);
-    return { id: input.id };
-  }
-  const id = randomUUID();
-  const [c] = await db.select({ n: count() }).from(schema.lessons).where(eq(schema.lessons.moduleId, input.moduleId));
-  await db.insert(schema.lessons).values({
-    id,
-    moduleId: input.moduleId,
-    title: input.title,
-    kind: input.kind,
-    content: input.content,
-    position: input.position ?? c.n,
-    durationSeconds: input.durationSeconds ?? null,
-  });
-  await log(user.id, "create", "lesson", id, input.title);
-  return { id };
-}
-
-export async function deleteLesson(user: SessionUser, id: string) {
-  assertStaff(user);
-  need(id, "Lesson id is required");
-  await db.delete(schema.lessons).where(eq(schema.lessons.id, id));
-  await log(user.id, "delete", "lesson", id);
-  return { ok: true };
-}
+export { upsertCourse, upsertModule, upsertLesson, deleteLesson, deleteModule, moveItem } from "./curriculum";
 
 /* ─── Question bank ─── */
 export async function listBank(user: SessionUser) {
