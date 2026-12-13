@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 type U = { id: string; name: string; email: string; role: string };
 type Batch = { id: string; name: string; orgName: string | null };
 type Course = { id: string; title: string; certCode: string };
+import type { InfoRequest } from "@/services/course-interest";
 import type { Enrollment } from "@/services/roster";
 import { Search, Users, Check } from "lucide-react";
 type Member = { batchId: string; userId: string };
@@ -38,6 +39,7 @@ export default function PeopleManager({
   grants,
   members,
   invites,
+  requests,
 }: {
   canCreate: boolean;
   users: U[];
@@ -46,8 +48,10 @@ export default function PeopleManager({
   grants: Enrollment[];
   members: Member[];
   invites: Invite[];
+  requests: InfoRequest[];
 }) {
   const router = useRouter();
+  const [handling, setHandling] = useState("");
   const [adding, setAdding] = useState(false);
   const [tab, select] = useState("Students");
   const [q, query] = useState("");
@@ -213,7 +217,7 @@ export default function PeopleManager({
         )}
       </div>
       <div className="row" style={{ marginBottom: 24 }}>
-        {["Students", "Invite codes", "Batches"].map((t) => (
+        {["Students", "Info requests", "Invite codes", "Batches"].map((t) => (
           <button
             key={t}
             className="btn small ghost"
@@ -221,6 +225,7 @@ export default function PeopleManager({
             onClick={() => change(t)}
           >
             {t}
+            {t === "Info requests" ? ` (${requests.length})` : ""}
           </button>
         ))}
         {tab === "Students" && (
@@ -252,6 +257,71 @@ export default function PeopleManager({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {tab === "Info requests" && (
+        <section className="panel">
+          <h2>Course inquiries</h2>
+          {!requests.length ? (
+            <p>No pending requests.</p>
+          ) : (
+            <>
+              <p className="mut">
+                Email the student, then mark the request as contacted. Course
+                access is managed separately.
+              </p>
+              {requests.map((req) => (
+                <div key={req.id} className="itemline inquiry-row">
+                  <span>
+                    <strong>{req.name}</strong>
+                    <a
+                      href={`mailto:${encodeURIComponent(req.email).replace("%40", "@")}?subject=${encodeURIComponent("Skilltimate: " + (req.title ?? "Course information"))}`}
+                    >
+                      {req.email}
+                    </a>
+                  </span>
+                  <span>
+                    <strong>
+                      {req.title ??
+                        (req.courseId
+                          ? "Unavailable course"
+                          : "Upcoming courses")}
+                    </strong>
+                    <small>
+                      {new Date(req.createdAt).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        timeZone: "Asia/Kolkata",
+                      })}
+                    </small>
+                  </span>
+                  <button
+                    className="btn ghost"
+                    disabled={!!handling}
+                    onClick={async () => {
+                      setHandling(req.id);
+                      warn("");
+                      note("");
+                      try {
+                        await post("/api/studio/course-interest", {
+                          id: req.id,
+                        });
+                        note("Marked as contacted.");
+                        router.refresh();
+                      } catch (e) {
+                        warn((e as Error).message);
+                      } finally {
+                        setHandling("");
+                      }
+                    }}
+                  >
+                    {handling === req.id ? "Saving…" : "Mark contacted"}
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+        </section>
+      )}
       {tab === "Students" && (
         <>
           <div className="row" style={{ marginBottom: 18 }}>

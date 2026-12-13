@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, CirclePlay, RotateCcw } from "lucide-react";
+import ShelfEdit from "./studio/ShelfEdit";
+import { CirclePlay, RotateCcw } from "lucide-react";
 
 const styles = [
   ["pixel", 0],
@@ -13,9 +14,9 @@ type Card = {
   href: string;
   description: string;
   detail: string;
-  action: string;
+  action?: string;
   linkLabel?: string;
-  studio?: boolean;
+  studio?: { kind: "course" | "bank"; id: string };
 };
 export function CourseCard({
   index,
@@ -28,28 +29,36 @@ export function CourseCard({
   studio,
 }: Card) {
   const [friend, tone] = styles[index % styles.length];
-  const Icon = studio
-    ? ArrowRight
-    : action === "Review course"
-      ? RotateCcw
-      : CirclePlay;
+  const Icon = action === "Review course" ? RotateCcw : CirclePlay;
   return (
     <article className={`studio-task course-list-card tone-${tone}`}>
-      <h2>{title}</h2>
+      <h2>
+        {studio ? (
+          <Link href={href} prefetch={false} className="shelf-item-link">
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+      </h2>
       <p>
         {description}
         <span>{detail}</span>
       </p>
-      <Link
-        className="btn"
-        href={href}
-        prefetch={false}
-        title={title}
-        aria-label={linkLabel}
-      >
-        <Icon size={17} aria-hidden="true" />
-        {action}
-      </Link>
+      {studio ? (
+        <ShelfEdit {...studio} title={title} />
+      ) : (
+        <Link
+          className="btn"
+          href={href}
+          prefetch={false}
+          title={title}
+          aria-label={linkLabel}
+        >
+          <Icon size={17} aria-hidden="true" />
+          {action}
+        </Link>
+      )}
       <img
         alt=""
         className="pal"
@@ -74,12 +83,11 @@ export function StudioCourseList({ courses }: { courses: Summary[] }) {
     <div className="course-list-grid">
       {courses.map((c, index) => (
         <CourseCard
-          studio
+          studio={{ kind: "course", id: c.id }}
           key={c.id}
           index={index}
           title={c.title}
           href={"/studio/courses/" + c.id}
-          action="Open course"
           description={`${c.code} · ${c.status.charAt(0).toUpperCase() + c.status.slice(1)}`}
           detail={`${c.sections} ${c.sections === 1 ? "module" : "modules"} · ${c.lessons} ${c.lessons === 1 ? "lesson" : "lessons"} · ${c.videos} ${c.videos === 1 ? "video" : "videos"}`}
         />

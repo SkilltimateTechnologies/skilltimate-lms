@@ -1,3 +1,4 @@
+import { openRequests } from "@/services/course-interest";
 import { requireRole } from "@/lib/session";
 import { listPeople } from "@/services/studio";
 import { roster } from "@/services/roster";
@@ -6,7 +7,7 @@ import PeopleManager from "@/components/studio/PeopleManager";
 export const metadata = { title: "People" };
 export default async function PeoplePage() {
   const { user } = await requireRole("admin", "instructor");
-  const [{ users, batches, members }, courses, enrollments, invites] =
+  const [{ users, batches, members }, courses, enrollments, invites, requests] =
     await Promise.all([
       listPeople(user),
       db.query.courses.findMany({
@@ -24,6 +25,7 @@ export default async function PeoplePage() {
           expiresAt: true,
         },
       }),
+      openRequests(user),
     ]);
   return (
     <PeopleManager
@@ -39,6 +41,7 @@ export default async function PeoplePage() {
       members={members}
       grants={enrollments}
       invites={invites}
+      requests={requests}
     />
   );
 }

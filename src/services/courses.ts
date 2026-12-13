@@ -48,7 +48,7 @@ const {
   lessonProgress: progress,
 } = schema;
 const staff = (u: SessionUser) => u.role === "admin" || u.role === "instructor";
-const currentGrant = (userId: string) =>
+export const currentGrant = (userId: string) =>
   and(
     eq(grants.userId, userId),
     or(isNull(grants.expiresAt), gt(grants.expiresAt, Date.now())),

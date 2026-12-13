@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import DeleteEmpty, { removeEmpty } from "./DeleteEmpty";
 import { Plus } from "lucide-react";
 import Editor, { post } from "@/app/studio/bank/Editor";
 import type { schema } from "@/db";
@@ -33,8 +34,10 @@ export function BankDetails({
   courses,
   bank,
   close,
-}: Details & { close: () => void }) {
+  blocked,
+}: Details & { close: () => void; blocked?: string | null }) {
   const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
   async function save(form: FormData) {
     const certCode =
       bank?.certCode ??
@@ -54,6 +57,22 @@ export function BankDetails({
     if (bank) router.refresh();
     else router.push(`/studio/bank/${encodeURIComponent(id)}`);
   }
+  if (confirm && bank)
+    return (
+      <Editor
+        key="confirm"
+        danger
+        title="Delete question bank?"
+        action="Confirm deletion"
+        close={() => setConfirm(false)}
+        save={() => removeEmpty("bank", bank.id)}
+      >
+        <p>
+          Permanently delete <strong>{bank.title}</strong>? This cannot be
+          undone.
+        </p>
+      </Editor>
+    );
   return (
     <Editor
       title={bank ? "Edit question bank" : "New question bank"}
@@ -96,6 +115,14 @@ export function BankDetails({
           defaultValue={bank?.domainCode}
         />
       </label>
+      {bank && (
+        <DeleteEmpty
+          kind="bank"
+          id={bank.id}
+          blocked={blocked}
+          confirm={() => setConfirm(true)}
+        />
+      )}
     </Editor>
   );
 }

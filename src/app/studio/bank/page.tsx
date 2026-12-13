@@ -47,12 +47,10 @@ export default async function BankPage() {
         {banks.map((bank, index) => (
           <CourseCard
             key={bank.id}
-            studio
+            studio={{ kind: "bank", id: bank.id }}
             index={index}
             title={bank.title}
             href={`/studio/bank/${encodeURIComponent(bank.id)}`}
-            action="Open bank"
-            linkLabel={`Open bank: ${bank.title}`}
             description={`${bank.certCode} · ${bank.domainCode}`}
             detail={`${bank.total} ${bank.total === 1 ? "question" : "questions"} · ${bank.live} live`}
           />

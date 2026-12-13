@@ -1700,3 +1700,68 @@ body dialog.paper-dialog[open] {
     gap: 10px;
   }
 }
+.inquiry-row.itemline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-block: 16px;
+}
+.inquiry-row.itemline span {
+  flex: 1 1 210px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inquiry-row.itemline a {
+  color: #433397;
+  font-size: 0.94rem;
+  display: block;
+}
+.inquiry-row.itemline .btn {
+  flex: none;
+}
+.shelf-item-link {
+  color: inherit;
+  text-decoration: none;
+}
+.shelf-item-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 19px;
+}
+.shelf-item-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.course-list-card .shelf-edit {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  background: white;
+  color: var(--ink);
+}
+.course-list-card .shelf-edit:is(:hover, :focus-visible) {
+  background: #ffdf57;
+}
+.empty-delete {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 8px;
+}
+.empty-delete .btn.ghost {
+  color: #9e193c;
+  background: #fff0f2;
+}
+.empty-delete .btn.ghost:disabled {
+  color: #5f5863;
+  background: #eeedf2;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.empty-delete p {
+  margin: 9px 0 0;
+  color: #595363;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import DeleteEmpty, { removeEmpty } from "./DeleteEmpty";
 import { Plus } from "lucide-react";
 import { Dialog, save, type Course, type Actions } from "./CurriculumForm";
 
@@ -27,14 +28,32 @@ export default function NewCourse({
 export function CourseDetails({
   course,
   close,
+  blocked,
   saved,
-}: { close: Actions["close"] } & (
+}: { close: Actions["close"]; blocked?: string | null } & (
   | { course: Course; saved: Actions["saved"] }
   | { course?: undefined; saved?: undefined }
 )) {
   const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
   const [slug, setSlug] = useState(course?.slug ?? "");
   const [manual, setManual] = useState(!!course);
+  if (confirm && course)
+    return (
+      <Dialog
+        key="confirm"
+        danger
+        title="Delete course?"
+        submit="Confirm deletion"
+        close={() => setConfirm(false)}
+        onSave={() => removeEmpty("course", course.id)}
+      >
+        <p>
+          Permanently delete <strong>{course.title}</strong>? This cannot be
+          undone.
+        </p>
+      </Dialog>
+    );
   return (
     <Dialog
       title={course ? "Edit course details" : "New course"}
@@ -160,6 +179,14 @@ export function CourseDetails({
           Your course starts as a draft. Add lessons and preview them before
           publishing.
         </p>
+      )}
+      {course && (
+        <DeleteEmpty
+          kind="course"
+          id={course.id}
+          blocked={blocked}
+          confirm={() => setConfirm(true)}
+        />
       )}
     </Dialog>
   );
