@@ -87,6 +87,7 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   await api.saveResponse(learner, id, "q", { value: false });
   await api.toggleFlag(learner, id, "q", true);
   assert.deepEqual(await api.checkAnswer(learner, id, "q", { value: false }), { correct: true });
+  await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 1000);
   assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
@@ -178,6 +179,7 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
   const { attemptId } = await api.startAttempt(learner, exam.id);
   const state = await api.getRunnerState(learner, attemptId);
   await api.saveResponse(learner, attemptId, state.questions[0].questionId, { choice: "a" });
+  await allowSubmission(attemptId);
   assert.equal((await api.submitAttempt(learner, attemptId)).scaled, 1000);
 });
 
@@ -251,6 +253,7 @@ test("every question type renders, saves and resumes on the same mock; final sco
       item.type === "fill_blank" ? { text: "not correct" } : answer,
     );
   }
+  await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 833);
   assert.equal(result.passed, false);
@@ -288,4 +291,32 @@ test("question editor rejects invalid keys and broken pairs before publication",
       { pairs: { a: "b", b: "a" } },
     ),
   );
+});
+// Advance the fixture only. Existing grading tests still exercise the real submission path.
+async function allowSubmission(id:string){
+ await db.update(s.examAttempts).set({startedAt:Date.now()-20*60000}).where(eq(s.examAttempts.id,id));
+}
+for(const mode of ['practice','simulation']){
+ test(`${mode}: reject early submission and accept at exactly 20 minutes, also after resuming`,async t=>{
+ const {attemptId}=await api.startAttempt(learner,mode);
+ const initial=await api.getRunnerState(learner,attemptId);
+ const at=initial.attempt.startedAt+20*60000;
+ let now=at-1;t.mock.method(Date,'now',()=>now);
+ assert.equal((await api.startAttempt(learner,mode)).attemptId,attemptId);
+ await assert.rejects(api.submitAttempt(learner,attemptId),{status:422});
+ assert.equal((await api.getRunnerState(learner,attemptId)).attempt.status,'in_progress');
+ await assert.rejects(api.getResult(learner,attemptId),{status:409});
+ now=at;
+ await api.submitAttempt(learner,attemptId);
+ const result=await api.getResult(learner,attemptId);
+ assert.equal(result.attempt.status,'submitted');assert.equal(result.attempt.submittedAt,at);
+ });
+}
+test('short legacy mocks receive a 20-minute window and auto-submit at the deadline',async t=>{
+ await db.update(s.exams).set({durationMinutes:10}).where(eq(s.exams.id,'simulation'));
+ const {attemptId}=await api.startAttempt(learner,'simulation');
+ const {attempt,exam}=await api.getRunnerState(learner,attemptId);
+ assert.equal(attempt.deadlineAt-attempt.startedAt,1200000);assert.equal(exam.durationMinutes,20);
+ t.mock.method(Date,'now',()=>attempt.deadlineAt);
+ const result=await api.getResult(learner,attemptId);assert.equal(result.attempt.status,'auto_submitted');
 });

@@ -36,7 +36,6 @@ export function Dialog({
   disabled,
   danger,
   wide,
-  editing,
 }: {
   title: string;
   submit: string;
@@ -46,12 +45,10 @@ export function Dialog({
   disabled?: boolean;
   danger?: boolean;
   wide?: boolean;
-  editing?: boolean;
 }) {
   return (
     <StudioPanel
       curriculum
-      editing={editing}
       title={title}
       action={submit}
       close={close}

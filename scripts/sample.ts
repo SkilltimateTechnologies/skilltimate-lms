@@ -203,7 +203,7 @@ Mark the lesson complete, then open **Exams** to practise.`,
             ? "Language models: timed mock"
             : "Language models: quick practice",
           blueprint: [{ poolId, count: i ? 6 : 3 }],
-          durationMinutes: i ? 10 : 0,
+          durationMinutes: i ? 20 : 0,
           passScaled: 700,
           status: "published",
         })),

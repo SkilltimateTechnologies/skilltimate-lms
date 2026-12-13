@@ -154,7 +154,6 @@ function QuestionEditor({
   }
   return (
     <Editor
-      editing={!!q}
       title={q ? "Edit question" : "New question"}
       action="Save question"
       close={close}

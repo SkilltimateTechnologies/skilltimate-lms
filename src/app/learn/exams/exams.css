@@ -157,32 +157,6 @@
   margin: 4px 0 0;
   max-width: 78ch;
 }
-.exam-confetti {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 22;
-}
-.exam-confetti i {
-  position: absolute;
-  top: -12px;
-  width: 5px;
-  height: 9px;
-  background: hsl(var(--hue) 70% 55%);
-  animation: exam-fall 1.7s ease-out forwards;
-}
-@keyframes exam-fall {
-  to {
-    transform: translate(var(--drift), 55vh) rotate(var(--spin));
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .exam-confetti {
-    display: none;
-  }
-}
 @media (max-width: 680px) {
   .exam-row,
   .exam-outcome {
@@ -215,4 +189,90 @@
     padding-inline: 9px;
     font-size: 0.84rem;
   }
+}
+/* Answer review: status is always written out as well as colour-coded. */
+#review .exam-rows {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  overflow: visible;
+  display: grid;
+  gap: 16px;
+}
+#review .exam-answer {
+  min-width: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--review-bg);
+  padding: clamp(18px, 2.3vw, 28px);
+}
+#review [data-result="correct"] {
+  --review-bg: #dff8ea;
+  --verdict: #075b41;
+}
+#review [data-result="incorrect"] {
+  --review-bg: #ffe5ef;
+  --verdict: #8c2549;
+}
+#review [data-result="skipped"] {
+  --review-bg: #fff5c5;
+  --verdict: #775006;
+}
+#review .exam-answer [data-pass] {
+  color: var(--verdict);
+  background: rgb(255 255 255 / 0.66);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.86rem;
+}
+#review .exam-answer dt {
+  color: #494552;
+}
+#review .exam-explain {
+  border-radius: 13px;
+  background: rgb(255 255 255 / 0.62);
+}
+#review .exam-filters {
+  gap: 8px;
+}
+#review .exam-filters .btn {
+  background: var(--filter-bg);
+  color: var(--ink);
+  border: 2px solid transparent;
+  min-height: 44px;
+}
+#review [data-filter="all"] {
+  --filter-bg: #e8e3ff;
+}
+#review [data-filter="missed"] {
+  --filter-bg: #ffe1ed;
+}
+#review [data-filter="flagged"] {
+  --filter-bg: #fff2b5;
+}
+#review .exam-filters .btn[aria-current="page"] {
+  border-color: currentColor;
+}
+#review .exam-filters .btn:hover {
+  background: #ffdf57;
+}
+@media (max-width: 440px) {
+  #review .exam-filters {
+    gap: 5px;
+  }
+  #review .exam-filters .btn {
+    padding-inline: 9px;
+    font-size: 0.81rem;
+  }
+}
+.exam-section {
+  margin-block: 24px 30px;
+  scroll-margin-top: 90px;
+}
+.exam-section > h2 {
+  margin: 0 0 14px;
+  font-size: 1.26rem;
+}
+.exam-shelf .exam-rows {
+  padding: 0;
 }

@@ -37,7 +37,6 @@ export function CourseDetails({
   const [manual, setManual] = useState(!!course);
   return (
     <Dialog
-      editing={!!course}
       title={course ? "Edit course details" : "New course"}
       close={close}
       submit={course ? "Save changes" : "Create course"}

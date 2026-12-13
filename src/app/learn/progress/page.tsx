@@ -44,8 +44,7 @@ export default async function Progress() {
           ))}
           {!courses.length && (
             <p>
-              No courses yet.{" "}
-              <Link href="/learn/courses#redeem">Enter a code</Link>
+              No courses yet. Ask your instructor to enroll you.
             </p>
           )}
           <h2>Exam results</h2>

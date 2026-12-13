@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 type Props = {
   title: string;
@@ -20,7 +20,6 @@ type Props = {
   danger?: boolean;
   wide?: boolean;
   curriculum?: boolean;
-  editing?: boolean;
 };
 
 // Keep the editor outside the scrolling list and any parent fieldsets.
@@ -39,7 +38,6 @@ function Panel({
   danger,
   wide,
   curriculum,
-  editing,
 }: Props) {
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
@@ -67,7 +65,8 @@ function Panel({
   return (
     <aside
       ref={ref}
-      data-side={editing ? "right" : "left"}
+      role="dialog"
+      aria-modal="true"
       className={`side-editor ${curriculum ? "cr-dialog" : "author-dialog"}${wide ? " cr-wide" : ""}`}
       aria-labelledby={titleId}
       tabIndex={-1}
@@ -106,11 +105,11 @@ function Panel({
             className="panel-back"
             type="button"
             aria-label="Close"
-            title="Back (Esc)"
+            title="Close (Esc)"
             disabled={busy}
             onClick={close}
           >
-            {editing ? <ArrowRight size={21} /> : <ArrowLeft size={21} />}
+            <ArrowRight size={21} />
           </button>
           <h2 id={titleId}>{title}</h2>
         </header>

@@ -216,8 +216,7 @@ body :is(input.input, textarea.input, select.input):focus {
   gap: 14px;
   z-index: 15;
 }
-.desk-top .brand span,
-.sign-in .brand {
+.desk-top .brand span {
   display: none;
 }
 .desk .brand img {
@@ -341,7 +340,7 @@ body dialog:is(.phone-nav, .paper-dialog)::backdrop {
   background: rgb(20 20 32 / 0.18);
   animation: dim 0.25s ease-out;
 }
-/* A docked editing column, not a floating window. */
+/* Shared right overlay for all authoring forms. */
 body:has(> .side-editor) {
   --edit-width: min(540px, 100vw);
 }
@@ -351,12 +350,14 @@ body:has(> .side-editor.cr-wide) {
 body > .side-editor {
   position: fixed;
   z-index: 60;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   width: var(--edit-width);
   height: 100dvh;
   background: #fff;
-  box-shadow: 1px 0 var(--line);
-  animation: fromLeft 0.28s cubic-bezier(0.18, 0.83, 0.27, 1);
+  box-shadow:
+    -12px 0 40px rgb(22 22 34 / 0.09),
+    0 0 0 100vmax rgb(20 20 32 / 0.18);
+  animation: fromRight 0.28s cubic-bezier(0.18, 0.83, 0.27, 1);
   outline: none;
   overflow: hidden;
   color: var(--ink);
@@ -377,6 +378,7 @@ body > .side-editor .panel-scroll {
 }
 body > .side-editor .panel-top {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 14px;
   padding: 16px 24px;
@@ -389,6 +391,7 @@ body > .side-editor .panel-top h2 {
   margin: 0;
 }
 .panel-back {
+  order: 1;
   background: white;
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -429,19 +432,6 @@ body > .side-editor .panel-controls .btn {
   }
   body:has(> .side-editor.cr-wide) {
     --edit-width: min(48vw, 700px);
-  }
-  body:has(> .side-editor[data-side="left"]) .studio-desk {
-    padding-left: var(--edit-width);
-    --gutter: 24px;
-    transition: padding-left 0.28s cubic-bezier(0.18, 0.83, 0.27, 1);
-  }
-  body:has(> .side-editor[data-side="left"]) .studio-desk .rail {
-    visibility: hidden;
-  }
-}
-@media (max-width: 1159px) {
-  body > .side-editor {
-    box-shadow: 0 0 0 100vmax rgb(20 20 32 / 0.13);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -488,8 +478,13 @@ body > .side-editor .panel-controls .btn {
   transform: translateX(20px);
 }
 body dialog.paper-dialog {
+  inset: 0 0 0 auto;
+  box-shadow: -10px 0 38px #13132414;
   overflow: auto;
   padding: 24px;
+}
+body dialog.paper-dialog[open] {
+  animation-name: fromRight;
 }
 /* Sign in */
 .welcome {
@@ -514,23 +509,26 @@ body dialog.paper-dialog {
   background: #e5dfff;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(24px, 4vh, 40px);
   padding: clamp(25px, 3vw, 44px);
   position: relative;
   overflow: hidden;
 }
-.welcome-cover .brand img {
-  width: 144px;
+.welcome-copy {
+  text-align: center;
 }
-.welcome-cover .brand span {
-  border-color: #b4aacd;
-}
-.cover-type {
-  font:
-    790 clamp(2.2rem, 3.9vw, 3.6rem)/1.09 Jakarta,
-    sans-serif;
+.welcome-copy h1 {
+  margin: 0;
+  font-size: clamp(2rem, 3.6vw, 3.12rem);
   letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.welcome-copy p {
+  margin: 10px 0 0;
+  font-size: 1.06rem;
+  color: #50456d;
 }
 .friends {
   width: 100%;
@@ -591,13 +589,11 @@ body dialog.paper-dialog {
 .sign-in > div {
   width: min(365px, 100%);
 }
-.sign-in h1 {
-  font-size: clamp(2rem, 3.25vw, 2.65rem);
+.sign-in .brand {
+  margin-bottom: 36px;
 }
-.sign-in p {
-  color: var(--mut);
-  margin: 10px 0 32px;
-  font-size: 1.04rem;
+.sign-in .brand img {
+  width: 168px;
 }
 .sign-in .field {
   font-weight: 600;
@@ -1070,15 +1066,6 @@ body dialog.paper-dialog {
 .empty-shelf .panel {
   padding: 0;
 }
-#redeem {
-  margin-top: 26px;
-}
-#redeem .panel {
-  padding: 20px 24px;
-}
-#redeem h3 {
-  font-size: 1rem;
-}
 .studio-task {
   padding: 28px 34% 28px 28px;
   align-items: flex-start;
@@ -1259,16 +1246,10 @@ body dialog.paper-dialog {
     min-height: 175px;
     padding: 20px;
     border-radius: 20px;
-    justify-content: center;
-    align-items: center;
-  }
-  .cover-type,
-  .welcome-cover .brand {
-    display: none;
+    gap: 12px;
   }
   .sign-in .brand {
-    display: inline-flex;
-    margin: 0 0 18px;
+    margin-bottom: 18px;
   }
   .sign-in .brand img {
     width: 124px;
@@ -1279,11 +1260,11 @@ body dialog.paper-dialog {
   .sign-in {
     padding: 24px 18px;
   }
-  .sign-in h1 {
+  .welcome-copy h1 {
     font-size: 1.72rem;
   }
-  .sign-in p {
-    margin: 6px 0 19px;
+  .welcome-copy p {
+    margin-top: 6px;
     font-size: 0.97rem;
   }
   .sign-in .input {
@@ -1407,16 +1388,6 @@ body dialog.paper-dialog {
     min-height: 44px;
     font-size: 0.84rem;
   }
-  .desk #redeem .panel {
-    padding: 15px;
-  }
-  .desk #redeem form > div:nth-child(2) {
-    width: 100%;
-  }
-  .desk #redeem input {
-    flex: 1;
-    min-width: 100px;
-  }
   .desk .studentline {
     min-width: 0;
   }
@@ -1536,24 +1507,6 @@ body dialog.paper-dialog {
     transform: translateX(0);
   }
 }
-body > .side-editor[data-side="right"] {
-  inset: 0 0 0 auto;
-  box-shadow:
-    -12px 0 40px rgb(22 22 34 / 0.09),
-    0 0 0 100vmax rgb(20 20 32 / 0.18);
-  animation-name: fromRight;
-}
-body > .side-editor[data-side="right"] .panel-top {
-  justify-content: space-between;
-}
-.side-editor[data-side="right"] .panel-back {
-  order: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  body > .side-editor[data-side="right"] {
-    animation: none;
-  }
-}
 .live-symbol,
 .edit-symbol {
   display: inline-grid;
@@ -1652,5 +1605,74 @@ body > .side-editor[data-side="right"] .panel-top {
   }
   .course-list-card .btn svg {
     display: none;
+  }
+}
+/* Shared by course completion and the first arrival after an exam. */
+.exam-confetti {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 22;
+}
+.exam-confetti i {
+  position: absolute;
+  top: -12px;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  background: hsl(var(--hue) 82% 61%);
+  animation: exam-fall 2.1s cubic-bezier(0.21, 0.54, 0.6, 1) forwards;
+}
+@keyframes exam-fall {
+  65% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--drift), 95vh) rotate(var(--spin));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exam-confetti {
+    display: none;
+  }
+}
+
+.try-card[data-finished="true"] footer {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 14px;
+}
+.try-card .exam-latest {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 0.9rem;
+}
+.try-card[data-finished="true"] .btn {
+  min-width: 106px;
+  min-height: 44px;
+}
+.try-card[data-finished="true"] footer small {
+  display: block;
+  color: var(--mut);
+}
+.try-card[data-finished="true"] {
+  container-type: inline-size;
+}
+@container (max-width:400px) {
+  .try-card[data-finished="true"] footer {
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+  .try-card[data-finished="true"] footer > span {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 }

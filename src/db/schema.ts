@@ -18,6 +18,12 @@ export const user = sqliteTable("user", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+// Private contact details stay separate from authentication/session payloads.
+export const accountPhones = sqliteTable("account_phones", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(),
+});
+
 export const session = sqliteTable("session", {
   id: id(),
   expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),

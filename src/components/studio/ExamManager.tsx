@@ -1,4 +1,5 @@
 "use client";
+import { MIN_EXAM_MINUTES, mockMinutes } from "@/lib/exam-time";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,7 +152,7 @@ export default function ExamManager({
                   <td>
                     {e.mode === "practice"
                       ? "Practice"
-                      : `Timed mock · ${e.durationMinutes} min`}
+                      : `Timed mock · ${mockMinutes(e.durationMinutes)} min`}
                   </td>
                   <td>
                     {e.blueprint.reduce((n, b) => n + b.count, 0)} questions
@@ -186,7 +187,6 @@ export default function ExamManager({
       )}
       {editor && (
         <Editor
-          editing={!!current}
           title={current ? "Edit exam" : "New exam"}
           action="Save exam"
           close={dismiss}
@@ -248,14 +248,14 @@ export default function ExamManager({
           <div className="author-fields">
             {mode === "simulation" && (
               <label>
-                Time limit (minutes)
+                Time limit (minutes) · minimum {MIN_EXAM_MINUTES}
                 <input
                   className="input"
                   type="number"
                   name="minutes"
-                  min={1}
+                  min={MIN_EXAM_MINUTES}
                   max={1440}
-                  defaultValue={current?.durationMinutes ?? 45}
+                  defaultValue={mockMinutes(current?.durationMinutes ?? 45)}
                   required
                 />
               </label>

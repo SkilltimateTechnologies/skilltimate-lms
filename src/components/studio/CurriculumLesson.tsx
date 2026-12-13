@@ -36,7 +36,6 @@ export default function CurriculumLesson({
   const video = kind === "video" && parseVideo(url);
   return (
     <Dialog
-      editing={!!lesson}
       title={lesson ? "Edit lesson" : "Add lesson"}
       submit="Save lesson"
       close={close}

@@ -1,3 +1,4 @@
+import {mockMinutes,submissionOpensAt,MIN_EXAM_MINUTES} from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -183,10 +184,11 @@ export async function startAttempt(user: SessionUser, examId: string) {
     if (frozen.length === 0) throw new AuthError("Exam has no live questions", 409);
     const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
 
+    const durationMinutes = exam.mode === "simulation" ? mockMinutes(exam.durationMinutes) : exam.durationMinutes;
     ordered[0].rules = {
       mode: exam.mode,
       passScaled: exam.passScaled,
-      durationMinutes: exam.durationMinutes,
+      durationMinutes,
     };
     const attemptId = randomUUID();
     const startedAt = Date.now();
@@ -197,7 +199,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
       questionSet: ordered,
       startedAt,
       deadlineAt:
-        exam.mode === "simulation" ? startedAt + exam.durationMinutes * 60_000 : startedAt + 24 * 3600_000,
+        exam.mode === "simulation" ? startedAt + durationMinutes * 60_000 : startedAt + 24 * 3600_000,
     });
     await tx.insert(schema.attemptResponses).values(
       ordered.map((f, i) => ({
@@ -384,6 +386,13 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     if (!attempt) throw new AuthError("Attempt not found", 404);
     if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
 
+    // Enforce inside the scoring transaction, before writing results or question stats.
+    // A pre-existing shorter attempt must still close at its original deadline.
+    const now=Date.now();
+    const auto=now>=attempt.deadlineAt;
+    if (!auto && now < submissionOpensAt(attempt.startedAt)) {
+      throw new AuthError(`You can submit ${MIN_EXAM_MINUTES} minutes after starting the exam.`,422);
+    }
     const exam = (await tx.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
     const rules = (attempt.questionSet[0] as Slot)?.rules ?? exam;
     const qids = attempt.questionSet.map((f) => f.qid);
@@ -431,8 +440,6 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     }
     const total = qs.length;
     const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
-    const now = Date.now();
-    const auto = now >= attempt.deadlineAt;
     await tx
       .update(schema.examAttempts)
       .set({
@@ -490,7 +497,7 @@ export async function getResult(user: SessionUser, attemptId: string) {
   });
   // score trend across this user's attempts on the same exam
   const history = await db.query.examAttempts.findMany({
-    columns: { id: true, status: true, startedAt: true, submittedAt: true, scaledScore: true },
+    columns: { id: true, status: true, startedAt: true, submittedAt: true, scaledScore: true, deadlineAt: true },
     where: and(eq(schema.examAttempts.examId, attempt.examId), eq(schema.examAttempts.userId, user.id)),
     orderBy: [desc(schema.examAttempts.startedAt)],
   });
@@ -498,7 +505,8 @@ export async function getResult(user: SessionUser, attemptId: string) {
     .filter((h) => h.status !== "in_progress" && h.scaledScore != null)
     .map((h) => ({ at: h.submittedAt ?? h.startedAt, scaled: h.scaledScore!, id: h.id }))
     .reverse();
-  return { attempt, exam, review, trend };
+  const resumeId = history.find(h => h.status === "in_progress" && h.deadlineAt > Date.now())?.id;
+  return { attempt, exam, review, trend, resumeId };
 }
 
 export async function listExamsForUser(user: SessionUser) {

@@ -6,7 +6,6 @@ import { playerStats } from "@/services/game";
 import { listExamsForUser } from "@/services/exams";
 import { CourseTile } from "@/components/CourseShelf";
 import StudyWeek from "@/components/StudyWeek";
-import RedeemCode from "@/components/RedeemCode";
 import ExamCards from "@/components/ExamCards";
 export const metadata = { title: "Home" };
 export default async function Home() {
@@ -31,7 +30,7 @@ export default async function Home() {
         ) : (
           <div className="empty-shelf">
             <h2>Ready for your first course?</h2>
-            <RedeemCode />
+            <p>Your courses will appear here when your instructor enrolls you.</p>
           </div>
         )}
         <StudyWeek stats={stats} />
@@ -46,11 +45,6 @@ export default async function Home() {
         <ExamCards data={data} preview />
       ) : (
         <p>Your exams will appear here when your instructor publishes them.</p>
-      )}
-      {current && (
-        <div id="redeem">
-          <RedeemCode />
-        </div>
       )}
     </div>
   );

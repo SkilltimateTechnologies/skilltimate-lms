@@ -1,46 +1,45 @@
 import { requireUser } from "@/lib/session";
 import { listExamsForUser } from "@/services/exams";
+import { groupExams } from "@/lib/exam-groups";
 import ExamCards from "@/components/ExamCards";
 import Link from "next/link";
 import "./exams.css";
 export const metadata = { title: "Exams" };
-export default async function ExamsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ mode?: string }>;
-}) {
+export default async function ExamsPage() {
   const { user } = await requireUser();
   const { exams, attempts } = await listExamsForUser(user);
   const history = attempts.filter((a) => a.status !== "in_progress");
-  const m = (await searchParams).mode;
-  const mode = m === "practice" || m === "mock" ? m : "all";
-  const list = exams.filter(
-    (e) => mode === "all" || (mode === "mock") === (e.mode === "simulation"),
-  );
+  const { active, available, finished } = groupExams(exams, attempts);
   return (
     <div className="exam-shelf">
       <div className="shelf-title">
         <h1>Exams</h1>
         {history.length > 0 && <a href="#reports">Score reports</a>}
       </div>
-      <nav className="exam-select" aria-label="Exam type">
-        {[
-          ["all", "All exams"],
-          ["practice", "Practice"],
-          ["mock", "Mock exams"],
-        ].map(([id, label]) => (
-          <Link
-            href={id === "all" ? "/learn/exams" : "/learn/exams?mode=" + id}
-            key={id}
-            aria-current={mode === id ? "page" : undefined}
-          >
-            {label}
-          </Link>
-        ))}
+      <nav className="exam-select" aria-label="Exam list">
+        <Link href="/learn/exams" aria-current="page">
+          All exams
+        </Link>
       </nav>
-      {list.length ? (
-        <ExamCards data={{ exams: list, attempts }} />
-      ) : (
+      {active.length > 0 && (
+        <section className="exam-section">
+          <h2>In progress</h2>
+          <ExamCards data={{ exams: active, attempts }} />
+        </section>
+      )}
+      {available.length > 0 && (
+        <section className="exam-section">
+          <h2>Available</h2>
+          <ExamCards data={{ exams: available, attempts }} />
+        </section>
+      )}
+      {finished.length > 0 && (
+        <section className="exam-section" id="finished">
+          <h2>Finished</h2>
+          <ExamCards data={{ exams: finished, attempts }} />
+        </section>
+      )}
+      {!exams.length && (
         <p className="panel">
           No exams here yet. <Link href="/learn/courses">Go to courses</Link>
         </p>

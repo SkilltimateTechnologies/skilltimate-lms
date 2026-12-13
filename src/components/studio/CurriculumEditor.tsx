@@ -415,7 +415,6 @@ export default function CurriculumEditor({
       )}
       {panel?.type === "module" && (
         <Dialog
-          editing={!!panel.section}
           title={panel.section ? "Edit module" : "Add module"}
           submit="Save module"
           close={close}

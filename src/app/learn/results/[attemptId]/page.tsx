@@ -74,7 +74,7 @@ export default async function ResultPage({
         </Link>
       </div>
     );
-  const { attempt, exam, review, trend } = data;
+  const { attempt, exam, review, trend, resumeId } = data;
   const correct = attempt.rawScore ?? 0;
   const skipped = review.filter((q) => !q.response).length;
   const topics = [...(attempt.domainScores ?? [])].sort(
@@ -130,14 +130,20 @@ export default async function ResultPage({
             </span>
           </div>
         </div>
-        <StartExam
-          examId={exam.id}
-          resume={false}
-          timed={timed}
-          label={timed ? "Retake timed mock" : "Practice again"}
-        />
+        {resumeId ? (
+          <Link className="btn" href={`/exam/${resumeId}`}>
+            Resume attempt
+          </Link>
+        ) : (
+          <StartExam
+            examId={exam.id}
+            resume={false}
+            timed={timed}
+            label="Retake"
+          />
+        )}
       </section>
-      {attempt.passed && !show && <PassBurst />}
+      {!show && <PassBurst fromExam />}
       {topics.length > 0 && (
         <section className="exam-group panel">
           <h2>Results by topic</h2>
@@ -196,6 +202,7 @@ export default async function ResultPage({
               key={key}
               className={`btn small ${filter === key ? "" : "ghost"}`}
               href={`?show=${key}#review`}
+              data-filter={key}
               aria-current={filter === key ? "page" : undefined}
             >
               {label} ({n})
@@ -211,7 +218,13 @@ export default async function ResultPage({
         )}
         <div className="panel exam-rows">
           {questions.map((q) => (
-            <article className="exam-answer" key={q.position}>
+            <article
+              className="exam-answer"
+              data-result={
+                q.isCorrect ? "correct" : !q.response ? "skipped" : "incorrect"
+              }
+              key={q.position}
+            >
               <div className="exam-facts">
                 <strong>Question {q.position + 1}</strong>
                 <b data-pass={q.isCorrect}>

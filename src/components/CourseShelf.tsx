@@ -246,8 +246,7 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
                 </button>
               ) : (
                 <p>
-                  Ask your instructor for access or enter your course code
-                  below.
+                  Ask your instructor to enroll you in a course.
                 </p>
               )}
             </div>

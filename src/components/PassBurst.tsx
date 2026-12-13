@@ -1,26 +1,40 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/* One tasteful burst on exam pass. Respects prefers-reduced-motion. */
-export default function PassBurst() {
+export default function PassBurst({
+  fromExam = false,
+}: {
+  fromExam?: boolean;
+}) {
+  // Consume the arrival marker once, not when revisiting reports or filters.
+  const onArrival = useRef(false);
   const [pieces, setPieces] = useState<
     { left: number; delay: number; hue: number; drift: number; spin: number }[]
   >([]);
 
   useEffect(() => {
+    if (fromExam && !onArrival.current) {
+      if (window.location.hash !== "#completed") return;
+      onArrival.current = true;
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     setPieces(
-      Array.from({ length: 36 }, () => ({
+      Array.from({ length: 62 }, () => ({
         left: 8 + Math.random() * 84,
         delay: Math.random() * 350,
-        hue: [244, 248, 152, 65][Math.floor(Math.random() * 4)],
+        hue: [255, 330, 154, 44, 200][Math.floor(Math.random() * 5)],
         drift: (Math.random() - 0.5) * 120,
         spin: 360 + Math.random() * 540,
       })),
     );
     const t = setTimeout(() => setPieces([]), 3200);
     return () => clearTimeout(t);
-  }, []);
+  }, [fromExam]);
 
   return (
     <>

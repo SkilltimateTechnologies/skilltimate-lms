@@ -1,3 +1,4 @@
+import { MIN_EXAM_MINUTES } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, asc, desc, eq, inArray, count } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -103,13 +104,11 @@ export async function upsertQuestion(
         .set({ status: "retired" })
         .where(eq(schema.questions.id, input.id));
       const id = randomUUID();
-      await db
-        .insert(schema.questions)
-        .values({
-          ...input,
-          id,
-          status: "live",
-        } as typeof schema.questions.$inferInsert);
+      await db.insert(schema.questions).values({
+        ...input,
+        id,
+        status: "live",
+      } as typeof schema.questions.$inferInsert);
       await log(user.id, "version", "question", id);
       return { id, versioned: true };
     }
@@ -121,13 +120,11 @@ export async function upsertQuestion(
     return { id };
   }
   const id = randomUUID();
-  await db
-    .insert(schema.questions)
-    .values({
-      id,
-      explanationMd: "",
-      ...input,
-    } as typeof schema.questions.$inferInsert);
+  await db.insert(schema.questions).values({
+    id,
+    explanationMd: "",
+    ...input,
+  } as typeof schema.questions.$inferInsert);
   await log(user.id, "create", "question", id);
   return { id };
 }
@@ -156,12 +153,10 @@ export async function importQuestionsCsv(
       let options: Record<string, unknown> = {};
       let answer: Record<string, unknown> = {};
       if (type === "single_choice" || type === "multi_choice") {
-        const choices = choicesRaw
-          .split(";")
-          .map((c, idx) => ({
-            id: String.fromCharCode(97 + idx),
-            text: c.trim(),
-          }));
+        const choices = choicesRaw.split(";").map((c, idx) => ({
+          id: String.fromCharCode(97 + idx),
+          text: c.trim(),
+        }));
         options = {
           choices,
           ...(type === "multi_choice"
@@ -246,9 +241,10 @@ export async function upsertExam(
   );
   need(
     Number.isInteger(input.durationMinutes) &&
-      input.durationMinutes >= (input.mode === "practice" ? 0 : 1) &&
+      input.durationMinutes >=
+        (input.mode === "practice" ? 0 : MIN_EXAM_MINUTES) &&
       input.durationMinutes <= 1440,
-    "Check the time limit.",
+    `Use a mock time limit of ${MIN_EXAM_MINUTES} to 1440 minutes.`,
   );
   const pass = input.passScaled ?? 700;
   need(
@@ -405,7 +401,9 @@ export async function provisionBatch(
       where: eq(schema.user.email, email.toLowerCase()),
     });
     if (!target || target.role !== "student") {
-      errors.push(`Line ${i + 1}: ask an administrator to add this student first.`);
+      errors.push(
+        `Line ${i + 1}: ask an administrator to add this student first.`,
+      );
       continue;
     }
     const existingMember = await db.query.batchMembers.findFirst({
@@ -415,13 +413,11 @@ export async function provisionBatch(
       ),
     });
     if (!existingMember) {
-      await db
-        .insert(schema.batchMembers)
-        .values({
-          id: randomUUID(),
-          batchId: input.batchId,
-          userId: target.id,
-        });
+      await db.insert(schema.batchMembers).values({
+        id: randomUUID(),
+        batchId: input.batchId,
+        userId: target.id,
+      });
     }
     for (const courseId of input.courseIds) {
       const g = await db.query.accessGrants.findFirst({
@@ -492,15 +488,13 @@ export async function grantCourse(
     return { id: existing.id };
   }
   const id = randomUUID();
-  await db
-    .insert(schema.accessGrants)
-    .values({
-      id,
-      userId: targetUserId,
-      courseId,
-      source: "admin",
-      grantedBy: user.id,
-    });
+  await db.insert(schema.accessGrants).values({
+    id,
+    userId: targetUserId,
+    courseId,
+    source: "admin",
+    grantedBy: user.id,
+  });
   await log(user.id, "grant", "access", id, `${targetUserId} → ${courseId}`);
   return { id };
 }

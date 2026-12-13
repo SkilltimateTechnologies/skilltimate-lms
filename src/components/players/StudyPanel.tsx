@@ -95,7 +95,6 @@ export default function StudyPanel({
       <div hidden={section !== "My notes"}>
         {editing ? (
           <StudioPanel
-            editing
             title="Edit note"
             action="Save changes"
             disabled={!draft.trim()}

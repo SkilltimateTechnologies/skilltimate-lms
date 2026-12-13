@@ -492,3 +492,37 @@
 .lc-room .lc-info h1 {
   font-size: clamp(1.25rem, 1.96vw, 1.6rem);
 }
+.lc-celebration {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--mint);
+  border-radius: 18px;
+  margin-top: 20px;
+  padding: 16px 20px;
+  color: #134935;
+}
+.lc-celebration img {
+  object-fit: contain;
+  flex: none;
+}
+.lc-celebration strong {
+  font: 740 1.1rem/1.4 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.lc-celebration span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+@media (max-width: 500px) {
+  .lc-celebration {
+    padding: 14px;
+    gap: 12px;
+  }
+  .lc-celebration img {
+    width: 46px;
+    height: 54px;
+  }
+}

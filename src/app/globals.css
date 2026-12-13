@@ -864,9 +864,6 @@ progress::-webkit-progress-bar {
 progress::-webkit-progress-value {
   background: #1648c8;
 }
-#redeem .panel {
-  background: var(--soft);
-}
 .entry header {
   justify-content: space-between;
 }
@@ -1126,14 +1123,6 @@ progress::-webkit-progress-value {
   }
   .btn {
     min-height: 44px;
-  }
-  #redeem form > div:last-of-type {
-    width: 100%;
-    margin: 0 !important;
-  }
-  #redeem input {
-    flex: 1;
-    min-width: 110px;
   }
   .entry header,
   .mastin {

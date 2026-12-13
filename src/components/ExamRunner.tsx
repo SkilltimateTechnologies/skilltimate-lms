@@ -1,9 +1,12 @@
 "use client";
+import { submissionOpensAt } from "@/lib/exam-time";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Check,
+  CircleCheck,
+  Eraser,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -39,7 +42,12 @@ type Question = {
   };
 };
 type Props = {
-  attempt: { id: string; deadlineAt: number; serverNow: number };
+  attempt: {
+    id: string;
+    startedAt: number;
+    deadlineAt: number;
+    serverNow: number;
+  };
   exam: { title: string; mode: string };
   questions: Question[];
 };
@@ -59,7 +67,9 @@ function complete(q: Question) {
     case "fill_blank":
       return !!r.text?.trim();
     case "multi_choice":
-      return q.options.select ? r.choices?.length === q.options.select : !!r.choices?.length;
+      return q.options.select
+        ? r.choices?.length === q.options.select
+        : !!r.choices?.length;
     case "drag_order":
       return !!r.order?.length;
     case "drag_match":
@@ -74,11 +84,17 @@ function clock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function Inputs({ q, answer }: { q: Question; answer: (value: Answer | null) => void }) {
+function Inputs({
+  q,
+  answer,
+}: {
+  q: Question;
+  answer: (value: Answer | null) => void;
+}) {
   const { type, options, response: r } = q;
   if (type === "fill_blank")
     return (
-      <label>
+      <label className="paper-blank">
         Your answer
         <input
           className="input"
@@ -181,21 +197,29 @@ function Inputs({ q, answer }: { q: Question; answer: (value: Answer | null) => 
             : "Choose all that apply."}
       </p>
       {choices?.map(({ id, text }) => {
-        const checked = binary ? String(r?.value) === id : multi ? selected.includes(id) : r?.choice === id;
+        const checked = binary
+          ? String(r?.value) === id
+          : multi
+            ? selected.includes(id)
+            : r?.choice === id;
         return (
           <label className="paper-option" key={id} data-selected={checked}>
+            <span aria-hidden="true" className="choice-key" />
+            <span className="choice-text">{text}</span>
             <input
               type={multi ? "checkbox" : "radio"}
               name={q.questionId}
               checked={checked}
               onChange={() => {
                 if (multi) {
-                  const next = checked ? selected.filter((v) => v !== id) : [...selected, id];
+                  const next = checked
+                    ? selected.filter((v) => v !== id)
+                    : [...selected, id];
                   answer(next.length ? { choices: next } : null);
-                } else answer(binary ? { value: id === "true" } : { choice: id });
+                } else
+                  answer(binary ? { value: id === "true" } : { choice: id });
               }}
             />
-            {text}
           </label>
         );
       })}
@@ -211,7 +235,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       questions.findIndex((q) => !complete(q)),
     ),
   );
-  const [remaining, setRemaining] = useState(attempt.deadlineAt - attempt.serverNow);
+  const [remaining, setRemaining] = useState(
+    attempt.deadlineAt - attempt.serverNow,
+  );
   const [checks, setChecks] = useState<Record<string, boolean | undefined>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -226,8 +252,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const answered = paper.filter(complete).length,
     left = paper.length - answered;
   const flagged = paper.filter((item) => item.isFlagged).length;
-  const result = `/learn/results/${attempt.id}`;
+  const result = `/learn/results/${attempt.id}#completed`;
   const locked = !!busy || remaining <= 0;
+  const unlockAt = submissionOpensAt(attempt.startedAt);
+  const untilSubmit = remaining - (attempt.deadlineAt - unlockAt);
+  const waitMessage =
+    unlockAt >= attempt.deadlineAt
+      ? `Auto-submits in ${clock(remaining)}`
+      : `Submit in ${clock(untilSubmit)}`;
 
   const post = useCallback(
     async (route: string, body: object) => {
@@ -285,14 +317,25 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     void flush();
   }
   function edit(update: Partial<Question>) {
-    setPaper((items) => items.map((item) => (item.questionId === id ? { ...item, ...update } : item)));
+    setPaper((items) =>
+      items.map((item) =>
+        item.questionId === id ? { ...item, ...update } : item,
+      ),
+    );
     if ("response" in update) {
       setChecks((prev) => ({ ...prev, [id]: undefined }));
-      queue({ route: "answer", body: { questionId: id, response: update.response } });
-    } else queue({ route: "flag", body: { questionId: id, flagged: update.isFlagged } });
+      queue({
+        route: "answer",
+        body: { questionId: id, response: update.response },
+      });
+    } else
+      queue({
+        route: "flag",
+        body: { questionId: id, flagged: update.isFlagged },
+      });
   }
   async function finish(action: "submit" | "check") {
-    if (busy) return;
+    if (busy || (action === "submit" && (locked || untilSubmit > 0))) return;
     setBusy(action);
     setError("");
     try {
@@ -305,7 +348,11 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         window.location.replace(result);
       }
     } catch (e) {
-      setError(e instanceof TypeError ? "Check your connection and try again." : (e as Error).message);
+      setError(
+        e instanceof TypeError
+          ? "Check your connection and try again."
+          : (e as Error).message,
+      );
     } finally {
       setBusy(null);
     }
@@ -353,7 +400,11 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     <div className="paper-error-text" role="alert">
       {error}{" "}
       {pending.current.size > 0 && (
-        <button className="btn ghost small" disabled={locked} onClick={() => void flush()}>
+        <button
+          className="btn ghost small"
+          disabled={locked}
+          onClick={() => void flush()}
+        >
           Retry save
         </button>
       )}
@@ -378,7 +429,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             )}
           </span>
           {practice && remaining > 3600000 ? (
-            <b>Practice</b>
+            <b className="paper-mode">Practice</b>
           ) : (
             <b
               className="paper-clock"
@@ -409,7 +460,17 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             {q.isFlagged ? "Flagged" : "Flag"}
           </button>
         </div>
-        <div id="paper-stem" className="paper-stem" dangerouslySetInnerHTML={{ __html: q.stemHtml }} />
+        <div className="paper-prompt">
+          <div
+            id="paper-stem"
+            className="paper-stem"
+            dangerouslySetInnerHTML={{ __html: q.stemHtml }}
+          />
+          <img
+            alt=""
+            src={practice ? "/friends/pixel.webp" : "/friends/tempo.webp"}
+          />
+        </div>
         <fieldset key={id} aria-labelledby="paper-stem" disabled={locked}>
           <Inputs q={q} answer={(response) => edit({ response })} />
         </fieldset>
@@ -420,13 +481,25 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
               disabled={!complete(q) || locked || checks[id] !== undefined}
               onClick={() => finish("check")}
             >
+              <CircleCheck aria-hidden="true" />
               {busy === "check" ? "Checking…" : "Check answer"}
             </button>
           )}
           {q.response && (
-            <button className="btn ghost small" disabled={locked} onClick={() => edit({ response: null })}>
+            <button
+              className="btn ghost small"
+              disabled={locked}
+              onClick={() => edit({ response: null })}
+            >
+              <Eraser aria-hidden="true" />
               Clear answer
             </button>
+          )}
+          {untilSubmit > 0 && (
+            <div className="submit-wait">
+              <Clock3 aria-hidden="true" />
+              {waitMessage}
+            </div>
           )}
         </div>
         <div role="status">
@@ -446,11 +519,19 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       </main>
       <footer>
         <div className="paper-wrap paper-line">
-          <button className="btn ghost" disabled={!index || locked} onClick={() => jump(index - 1)}>
+          <button
+            className="btn ghost"
+            disabled={!index || locked}
+            onClick={() => jump(index - 1)}
+          >
             <ChevronLeft />
             Back
           </button>
-          <button className="btn ghost" disabled={locked} onClick={() => review.current?.showModal()}>
+          <button
+            className="btn ghost"
+            disabled={locked}
+            onClick={() => review.current?.showModal()}
+          >
             <ListChecks />
             Review
           </button>
@@ -458,18 +539,30 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             {answered} of {paper.length} answered
           </span>
           {index + 1 < paper.length ? (
-            <button className="btn" disabled={locked} onClick={() => jump(index + 1)}>
+            <button
+              className="btn"
+              disabled={locked}
+              onClick={() => jump(index + 1)}
+            >
               Next
               <ChevronRight />
             </button>
           ) : (
-            <button className="btn" disabled={locked} onClick={() => review.current?.showModal()}>
+            <button
+              className="btn"
+              disabled={locked}
+              onClick={() => review.current?.showModal()}
+            >
               Finish
             </button>
           )}
         </div>
       </footer>
-      <dialog ref={review} className="paper-dialog" aria-labelledby="paper-review">
+      <dialog
+        ref={review}
+        className="paper-dialog"
+        aria-labelledby="paper-review"
+      >
         <div className="paper-line">
           <h2 id="paper-review">Review and submit</h2>
           <button
@@ -489,6 +582,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           {paper.map((item, i) => (
             <button
               key={item.questionId}
+              data-answered={complete(item)}
               aria-current={index === i ? "step" : undefined}
               disabled={locked}
               onClick={() => jump(i)}
@@ -505,15 +599,30 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           ))}
         </div>
         <p className="mut">
-          {left > 0 && "Missing and incomplete answers count as incorrect. "}You can’t change answers after
-          you submit.
+          {left > 0 && "Missing and incomplete answers count as incorrect. "}You
+          can’t change answers after you submit.
         </p>
         {message}
+        {untilSubmit > 0 && (
+          <div className="submit-wait" id="submit-rule">
+            <Clock3 aria-hidden="true" />
+            {waitMessage}
+          </div>
+        )}
         <div className="paper-line">
-          <button className="btn ghost" disabled={locked} onClick={() => review.current?.close()}>
+          <button
+            className="btn ghost"
+            disabled={locked}
+            onClick={() => review.current?.close()}
+          >
             Keep working
           </button>
-          <button className="btn" disabled={locked} onClick={() => finish("submit")}>
+          <button
+            className="btn"
+            aria-describedby={untilSubmit > 0 ? "submit-rule" : undefined}
+            disabled={locked || untilSubmit > 0}
+            onClick={() => finish("submit")}
+          >
             {busy === "submit" ? "Submitting…" : "Submit exam"}
           </button>
         </div>

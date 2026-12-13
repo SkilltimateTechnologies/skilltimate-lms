@@ -1,3 +1,4 @@
+import { mockMinutes, MIN_EXAM_MINUTES } from "@/lib/exam-time";
 import Link from "next/link";
 import { Timer, PenLine, ClipboardList } from "lucide-react";
 import StartExam from "./StartExam";
@@ -26,6 +27,7 @@ export default function ExamCards({
         const timed = e.mode === "simulation";
         const mine = attempts.filter((a) => a.examId === e.id);
         const open = mine.find((a) => a.status === "in_progress");
+        const latest = mine.find((a) => a.status !== "in_progress");
         const scores = mine.flatMap((a) =>
           a.scaledScore === null ? [] : [a.scaledScore],
         );
@@ -33,8 +35,14 @@ export default function ExamCards({
           open?.questionSet.length ??
           e.blueprint.reduce((sum, s) => sum + s.count, 0);
         return (
-          <article key={e.id} className="try-card">
-            <div className={timed ? "try-face tone-2" : "try-face tone-1"}>
+          <article
+            key={e.id}
+            className="try-card"
+            data-finished={!!latest && !open}
+          >
+            <div
+              className={`try-face ${latest && !open ? (timed ? "tone-0" : "tone-3") : timed ? "tone-2" : "tone-1"}`}
+            >
               <span className="kind">
                 {timed ? <Timer size={16} /> : <PenLine size={16} />}
                 {timed ? "Mock exam" : "Practice"}
@@ -45,7 +53,9 @@ export default function ExamCards({
                   <ClipboardList />
                   {count} {count === 1 ? "question" : "questions"}
                 </span>
-                <span>{timed ? e.durationMinutes + " min" : "24 hours"}</span>
+                <span>
+                  {timed ? mockMinutes(e.durationMinutes) + " min" : "24 hours"}
+                </span>
               </div>
               <p>
                 {open
@@ -55,9 +65,12 @@ export default function ExamCards({
                       Math.ceil((open.deadlineAt - Date.now()) / 60000),
                     ) +
                     " min left"
-                  : timed
-                    ? "Answers submit automatically when time runs out."
-                    : "Check each answer as you go."}
+                  : latest
+                    ? `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
+                    : timed &&
+                        mockMinutes(e.durationMinutes) === MIN_EXAM_MINUTES
+                      ? `Auto-submits after ${MIN_EXAM_MINUTES} minutes.`
+                      : `Submit after ${MIN_EXAM_MINUTES} minutes.${timed ? "" : " Check answers as you go."}`}
               </p>
               <img
                 className="pal"
@@ -77,7 +90,22 @@ export default function ExamCards({
                   Resume attempt
                 </a>
               ) : (
-                <StartExam examId={e.id} resume={false} timed={timed} />
+                <>
+                  {latest && (
+                    <Link
+                      className="exam-latest"
+                      href={`/learn/results/${latest.id}`}
+                    >
+                      View report
+                    </Link>
+                  )}
+                  <StartExam
+                    examId={e.id}
+                    resume={false}
+                    timed={timed}
+                    label={latest ? "Retake" : undefined}
+                  />
+                </>
               )}
             </footer>
           </article>
