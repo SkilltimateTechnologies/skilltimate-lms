@@ -1,0 +1,30 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import ExamRunner from "../src/components/ExamRunner";
+for (const mode of ["practice", "simulation"]) {
+  test(`${mode} offers review and submission but no exit action`, () => {
+    const html = renderToStaticMarkup(
+      <ExamRunner
+        attempt={{ id: "one", serverNow: 0, deadlineAt: 50000 }}
+        exam={{ title: "Sample", mode }}
+        questions={[
+          {
+            questionId: "q",
+            stemHtml: "Question",
+            stemMd: "Question",
+            type: "true_false",
+            response: null,
+            isFlagged: false,
+            options: {},
+          },
+        ]}
+      />,
+    );
+    assert.doesNotMatch(html, /\bexit\b|\bquit\b|href="\/learn/i);
+    assert.match(html, /Review and submit/);
+    assert.match(html, /Submit exam/);
+    assert.equal(html.includes("Check answer"), mode === "practice");
+  });
+}

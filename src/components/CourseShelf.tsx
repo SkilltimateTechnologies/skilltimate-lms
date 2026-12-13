@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { CourseCard } from "./CourseCard";
 import Link from "next/link";
 import {
   Search,
@@ -38,8 +39,25 @@ export function CourseTile({
     "/learn/" +
     encodeURIComponent(c.slug) +
     (next ? "/" + encodeURIComponent(next.id) : "");
+  if (!feature)
+    return (
+      <CourseCard
+        index={index}
+        href={url}
+        title={c.title}
+        description={`${c.certCode} · ${c.level || c.language}`}
+        detail={`${completed} of ${totalLessons} lessons complete · ${progress}%`}
+        action={
+          state === 3
+            ? "Review course"
+            : state === 2
+              ? "Continue learning"
+              : "Start learning"
+        }
+      />
+    );
   return (
-    <article className={"course-tile" + (feature ? " featured" : "")}>
+    <article className="course-tile featured">
       <div className={"course-face tone-" + (index % 4)}>
         <div className="tile-main">
           <span className="kind">{c.level || c.certCode}</span>
@@ -49,7 +67,7 @@ export function CourseTile({
             </Link>
           </h2>
           <p>
-            {feature && next
+            {next
               ? (state === 1 ? "First lesson: " : "Up next: ") + next.title
               : c.subtitle || c.certCode}
           </p>
@@ -208,7 +226,7 @@ export default function CourseShelf({ courses }: { courses: Item[] }) {
             </button>
           </aside>
         )}
-        <div className="shelf-grid">
+        <div className="course-list-grid">
           {rows.map((item) => (
             <CourseTile
               key={item.course.id}

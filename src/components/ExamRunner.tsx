@@ -215,7 +215,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const [checks, setChecks] = useState<Record<string, boolean | undefined>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"check" | "submit" | "leave" | null>(null);
+  const [busy, setBusy] = useState<"check" | "submit" | null>(null);
   const pending = useRef(new Map<string, Job>());
   const running = useRef<Promise<boolean> | null>(null);
   const review = useRef<HTMLDialogElement>(null);
@@ -291,7 +291,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       queue({ route: "answer", body: { questionId: id, response: update.response } });
     } else queue({ route: "flag", body: { questionId: id, flagged: update.isFlagged } });
   }
-  async function finish(action: "leave" | "submit" | "check") {
+  async function finish(action: "submit" | "check") {
     if (busy) return;
     setBusy(action);
     setError("");
@@ -300,8 +300,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       if (action === "check") {
         const data = await post("check", { questionId: id });
         setChecks((prev) => ({ ...prev, [id]: data.correct }));
-      } else if (action === "leave") window.location.assign("/learn/exams");
-      else {
+      } else {
         await post("submit", {});
         window.location.replace(result);
       }
@@ -365,10 +364,6 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     <div className="paper-shell">
       <header>
         <div className="paper-wrap paper-line">
-          <button className="btn ghost small" disabled={locked} onClick={() => finish("leave")}>
-            <ChevronLeft />
-            Save & exit
-          </button>
           <strong className="paper-title">{exam.title}</strong>
           <span className="paper-save" role="status">
             {saving ? (
@@ -446,7 +441,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         <p className="mut paper-hint">
           {practice
             ? "Check your work as you go. See explanations after you submit."
-            : "The timer keeps running if you leave. Saved answers submit automatically at zero."}
+            : "Saved answers are submitted automatically when time runs out."}
         </p>
       </main>
       <footer>

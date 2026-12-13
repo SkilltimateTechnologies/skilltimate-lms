@@ -1,0 +1,81 @@
+import Link from "next/link";
+import { ArrowRight, CirclePlay, RotateCcw } from "lucide-react";
+
+const styles = [
+  ["pixel", 0],
+  ["tempo", 2],
+  ["folio", 1],
+  ["ace", 3],
+] as const;
+type Card = {
+  index: number;
+  title: string;
+  href: string;
+  description: string;
+  detail: string;
+  action: string;
+  studio?: boolean;
+};
+export function CourseCard({
+  index,
+  title,
+  href,
+  description,
+  detail,
+  action,
+  studio,
+}: Card) {
+  const [friend, tone] = styles[index % styles.length];
+  const Icon = studio
+    ? ArrowRight
+    : action === "Review course"
+      ? RotateCcw
+      : CirclePlay;
+  return (
+    <article className={`studio-task course-list-card tone-${tone}`}>
+      <h2>{title}</h2>
+      <p>
+        {description}
+        <span>{detail}</span>
+      </p>
+      <Link className="btn" href={href} prefetch={false} title={title}>
+        <Icon size={17} aria-hidden="true" />
+        {action}
+      </Link>
+      <img
+        alt=""
+        className="pal"
+        src={`/friends/${friend}.webp`}
+        loading={index < 4 ? "eager" : "lazy"}
+      />
+    </article>
+  );
+}
+
+type Summary = {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  sections: number;
+  lessons: number;
+  videos: number;
+};
+export function StudioCourseList({ courses }: { courses: Summary[] }) {
+  return (
+    <div className="course-list-grid">
+      {courses.map((c, index) => (
+        <CourseCard
+          studio
+          key={c.id}
+          index={index}
+          title={c.title}
+          href={"/studio/courses/" + c.id}
+          action="Open course"
+          description={`${c.code} · ${c.status.charAt(0).toUpperCase() + c.status.slice(1)}`}
+          detail={`${c.sections} ${c.sections === 1 ? "module" : "modules"} · ${c.lessons} ${c.lessons === 1 ? "lesson" : "lessons"} · ${c.videos} ${c.videos === 1 ? "video" : "videos"}`}
+        />
+      ))}
+    </div>
+  );
+}

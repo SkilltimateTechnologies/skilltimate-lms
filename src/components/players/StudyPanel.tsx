@@ -1,4 +1,5 @@
 "use client";
+import StudioPanel from "@/components/studio/StudioPanel";
 import React, { useState } from "react";
 import { LockKeyhole, Pencil, Trash2 } from "lucide-react";
 import type { Classroom } from "@/services/learning";
@@ -43,6 +44,7 @@ export default function StudyPanel({
       });
       const result = await res.json();
       if (!res.ok) {
+        if (editing) throw new Error(result.error || "Could not save changes.");
         setError(result.error || "Could not update your notes. Try again.");
         return;
       }
@@ -58,7 +60,8 @@ export default function StudyPanel({
         setEditing(null);
       }
       setMessage(noteId ? "Note deleted" : "Note saved");
-    } catch {
+    } catch (err) {
+      if (editing) throw err;
       setError(
         "Could not update your notes. Check your connection and try again.",
       );
@@ -90,55 +93,70 @@ export default function StudyPanel({
         </div>
       )}
       <div hidden={section !== "My notes"}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <label htmlFor="lc-note">
-            <LockKeyhole size={15} /> Only you can see these notes
-          </label>
-          <textarea
-            className="input"
-            id="lc-note"
-            aria-label={editing ? "Edit note" : "New note"}
-            value={draft}
-            maxLength={5000}
-            rows={4}
-            disabled={busy}
-            placeholder="What do you want to remember?"
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setMessage("");
+        {editing ? (
+          <StudioPanel
+            editing
+            title="Edit note"
+            action="Save changes"
+            disabled={!draft.trim()}
+            close={() => {
+              setDraft("");
+              setEditing(null);
+              setError("");
             }}
-          />
-          <div className="lc-note-actions">
-            <span role="status">{message || `${draft.length} / 5000`}</span>
-            {editing && (
+            save={() => save()}
+          >
+            <label className="field">
+              Private note
+              <textarea
+                className="input"
+                aria-label="Edit note"
+                rows={10}
+                maxLength={5000}
+                style={{ width: "100%", height: "auto" }}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+            </label>
+            <small>{draft.length} / 5000</small>
+          </StudioPanel>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <label htmlFor="lc-note">
+              <LockKeyhole size={15} /> Only you can see these notes
+            </label>
+            <textarea
+              className="input"
+              id="lc-note"
+              aria-label="New note"
+              value={draft}
+              maxLength={5000}
+              rows={4}
+              disabled={busy}
+              placeholder="What do you want to remember?"
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setMessage("");
+              }}
+            />
+            <div className="lc-note-actions">
+              <span role="status">{message || `${draft.length} / 5000`}</span>
               <button
-                className="btn small ghost"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setDraft("");
-                  setEditing(null);
-                  setError("");
-                }}
+                type="submit"
+                className="btn small"
+                disabled={busy || !draft.trim()}
               >
-                Cancel
+                {busy ? "Saving…" : "Save note"}
               </button>
-            )}
-            <button
-              type="submit"
-              className="btn small"
-              disabled={busy || !draft.trim()}
-            >
-              {busy ? "Saving…" : editing ? "Save changes" : "Save note"}
-            </button>
-          </div>
-          {error && <p role="alert">{error}</p>}
-        </form>
+            </div>
+            {error && <p role="alert">{error}</p>}
+          </form>
+        )}
         {notes.map((note) => (
           <article key={note.id} className="lc-note">
             <p className="lc-text">{note.bodyMd}</p>
@@ -151,7 +169,6 @@ export default function StudyPanel({
                 setEditing(note.id);
                 setMessage("");
                 setError("");
-                document.getElementById("lc-note")?.focus();
               }}
             >
               <Pencil size={17} />

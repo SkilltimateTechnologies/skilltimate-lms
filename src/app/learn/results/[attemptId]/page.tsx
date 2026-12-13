@@ -1,3 +1,4 @@
+import ReportBrand from "@/components/ReportBrand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CheckCircle2, ChevronLeft, Flag } from "lucide-react";
@@ -14,7 +15,8 @@ export const metadata = { title: "Score report" };
 type Review = Awaited<ReturnType<typeof getResult>>["review"][number];
 function describe(q: Review, value: Record<string, unknown> | null) {
   if (!value) return "Not answered";
-  const list = (name: string) => (q.options[name] ?? []) as { id: string; text: string }[];
+  const list = (name: string) =>
+    (q.options[name] ?? []) as { id: string; text: string }[];
   const text = (name: string, id: unknown) =>
     list(name).find((item) => item.id === id)?.text || "No selection";
   switch (q.type) {
@@ -30,7 +32,10 @@ function describe(q: Review, value: Record<string, unknown> | null) {
         : "Not answered";
     case "drag_match":
       return list("left")
-        .map((l) => `${l.text}: ${text("right", (value.pairs as Record<string, string>)?.[l.id])}`)
+        .map(
+          (l) =>
+            `${l.text}: ${text("right", (value.pairs as Record<string, string>)?.[l.id])}`,
+        )
         .join("\n");
     case "true_false":
       return value.value ? "True" : "False";
@@ -52,7 +57,8 @@ export default async function ResultPage({
   const { show } = await searchParams;
   const session = await requireUser();
   const data = await getResult(session.user, attemptId).catch((error) => {
-    if (error instanceof AuthError && error.status === 409) redirect(`/exam/${attemptId}`);
+    if (error instanceof AuthError && error.status === 409)
+      redirect(`/exam/${attemptId}`);
     if (error instanceof AuthError) return null;
     throw error;
   });
@@ -60,7 +66,9 @@ export default async function ResultPage({
     return (
       <div className="panel">
         <h1>Report unavailable</h1>
-        <p>Check that you’re signed in with the account you used for this exam.</p>
+        <p>
+          Check that you’re signed in with the account you used for this exam.
+        </p>
         <Link className="btn" href="/learn/exams">
           Back to exams
         </Link>
@@ -69,20 +77,29 @@ export default async function ResultPage({
   const { attempt, exam, review, trend } = data;
   const correct = attempt.rawScore ?? 0;
   const skipped = review.filter((q) => !q.response).length;
-  const topics = [...(attempt.domainScores ?? [])].sort((a, b) => a.correct / a.total - b.correct / b.total);
+  const topics = [...(attempt.domainScores ?? [])].sort(
+    (a, b) => a.correct / a.total - b.correct / b.total,
+  );
   const timed = exam.mode === "simulation";
   const filter = show === "missed" || show === "flagged" ? show : "all";
   const questions = review.filter(
-    (q) => filter === "all" || (filter === "missed" ? !q.isCorrect : q.isFlagged),
+    (q) =>
+      filter === "all" || (filter === "missed" ? !q.isCorrect : q.isFlagged),
   );
   const when = (ms: number) =>
-    new Date(ms).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    new Date(ms).toLocaleString("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
   return (
     <div className="exam-page">
       <Link className="exam-back" href="/learn/exams">
         <ChevronLeft size={16} />
         All exams
       </Link>
+      <ReportBrand
+        caption={`Score report · ${session.user.name} · ${exam.certCode}`}
+      />
       <div className="main-head">
         <h1>{exam.title}</h1>
       </div>
@@ -100,13 +117,15 @@ export default async function ResultPage({
             · {attempt.scaledScore}/1000
           </h2>
           <p>
-            {correct} correct, {review.length - correct - skipped} incorrect, {skipped} skipped. Pass mark:{" "}
-            {exam.passScaled}/1000.
+            {correct} correct, {review.length - correct - skipped} incorrect,{" "}
+            {skipped} skipped. Pass mark: {exam.passScaled}/1000.
           </p>
           <div className="exam-facts">
             <span>{timed ? "Timed mock" : "Practice"}</span>
             <span>
-              {attempt.status === "auto_submitted" ? "Time expired. Saved answers submitted" : "Submitted"}{" "}
+              {attempt.status === "auto_submitted"
+                ? "Time expired. Saved answers submitted"
+                : "Submitted"}{" "}
               {when(attempt.submittedAt ?? attempt.startedAt)}
             </span>
           </div>
@@ -125,7 +144,8 @@ export default async function ResultPage({
           {topics[0].correct < topics[0].total && (
             <p className="mut">
               Start your review with <b>{topics[0].title}</b>. You missed{" "}
-              {topics[0].total - topics[0].correct} of {topics[0].total} questions there.
+              {topics[0].total - topics[0].correct} of {topics[0].total}{" "}
+              questions there.
             </p>
           )}
           {topics.map((d, i) => (
@@ -184,7 +204,9 @@ export default async function ResultPage({
         </nav>
         {!questions.length && (
           <p className="mut">
-            {filter === "flagged" ? "You didn’t flag any questions." : "You got every question right."}
+            {filter === "flagged"
+              ? "You didn’t flag any questions."
+              : "You got every question right."}
           </p>
         )}
         <div className="panel exam-rows">
@@ -193,17 +215,28 @@ export default async function ResultPage({
               <div className="exam-facts">
                 <strong>Question {q.position + 1}</strong>
                 <b data-pass={q.isCorrect}>
-                  {q.isCorrect ? "Correct" : !q.response ? "Skipped" : "Incorrect"}
+                  {q.isCorrect
+                    ? "Correct"
+                    : !q.response
+                      ? "Skipped"
+                      : "Incorrect"}
                 </b>
                 {q.isFlagged && <Flag aria-label="Flagged" size={16} />}
               </div>
-              <div className="exam-prose" dangerouslySetInnerHTML={{ __html: md(q.stemMd) }} />
+              <div
+                className="exam-prose"
+                dangerouslySetInnerHTML={{ __html: md(q.stemMd) }}
+              />
               <dl>
                 <dt>Your answer</dt>
                 <dd>{describe(q, q.response)}</dd>
                 {(!q.isCorrect || q.type === "fill_blank") && (
                   <>
-                    <dt>{q.type === "fill_blank" ? "Accepted answers" : "Correct answer"}</dt>
+                    <dt>
+                      {q.type === "fill_blank"
+                        ? "Accepted answers"
+                        : "Correct answer"}
+                    </dt>
                     <dd>{describe(q, q.answer)}</dd>
                   </>
                 )}
@@ -211,7 +244,9 @@ export default async function ResultPage({
               {q.explanationMd && (
                 <div className="exam-explain">
                   <strong>Explanation</strong>
-                  <div dangerouslySetInnerHTML={{ __html: md(q.explanationMd) }} />
+                  <div
+                    dangerouslySetInnerHTML={{ __html: md(q.explanationMd) }}
+                  />
                 </div>
               )}
             </article>

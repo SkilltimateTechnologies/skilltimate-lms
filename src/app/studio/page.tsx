@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { db, schema as s } from "@/db";
-import { count, desc, eq, sql } from "drizzle-orm";
+import { StudioCourseList } from "@/components/CourseCard";
+import { countDistinct, count, desc, eq, sql } from "drizzle-orm";
 import { requireRole } from "@/lib/session";
 import {
-  BookOpen,
   ChevronRight,
   FileCheck2,
   LibraryBig,
@@ -20,6 +20,7 @@ export default async function Studio() {
         title: s.courses.title,
         code: s.courses.certCode,
         status: s.courses.status,
+        sections: countDistinct(s.modules.id),
         lessons: count(s.lessons.id),
         videos: sql<number>`sum(case when ${s.lessons.kind}='video' then 1 else 0 end)`,
       })
@@ -82,45 +83,23 @@ export default async function Studio() {
           </article>
         ))}
       </div>
+      <section className="recent-library">
+        <div className="shelf-title home-sub">
+          <h2>Recent courses</h2>
+          <Link href="/studio/courses">
+            All courses
+            <ChevronRight size={17} />
+          </Link>
+        </div>
+        {courses.length ? (
+          <StudioCourseList courses={courses} />
+        ) : (
+          <p>Create a course, then import your lessons from a spreadsheet.</p>
+        )}
+      </section>
       <div className="worksplit">
         <div>
-          <div className="main-head">
-            <h2>Recent courses</h2>
-            <Link href="/studio/courses">All courses</Link>
-          </div>
-          <div className="lined">
-            {courses.map((c) => (
-              <Link
-                href={"/studio/courses/" + c.id}
-                className="itemline"
-                key={c.id}
-              >
-                <span className="tile">
-                  <BookOpen />
-                </span>
-                <span>
-                  <strong>{c.title}</strong>
-                  <small>
-                    {c.code} · {c.lessons} lessons · {c.videos} videos
-                  </small>
-                </span>
-                <span
-                  className={
-                    "tag " + (c.status === "published" ? "ok" : "warn")
-                  }
-                >
-                  {c.status}
-                </span>
-                <ChevronRight />
-              </Link>
-            ))}
-            {!courses.length && (
-              <p>
-                Create a course, then import your lessons from a spreadsheet.
-              </p>
-            )}
-          </div>
-          <h2 className="subhead">Student attempts</h2>
+          <h2>Student attempts</h2>
           {recent.length ? (
             <div className="lined">
               {recent.map((r) => (

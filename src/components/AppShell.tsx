@@ -8,6 +8,7 @@ import {
   NotebookPen,
   ChartNoAxesColumn,
   LibraryBig,
+  Files,
   Users,
   ClipboardCheck,
   Menu,
@@ -33,6 +34,7 @@ const teacher = [
   ["/studio/bank", "Question bank", LibraryBig],
   ["/studio/exams", "Exams", ClipboardCheck],
   ["/studio/people", "People", Users],
+  ["/studio/reports", "Reports", Files],
 ] as const;
 export default function AppShell({
   who,
@@ -65,7 +67,7 @@ export default function AppShell({
         : pathname.startsWith("/learn/results/")
           ? "Exams"
           : (selected?.[1] ?? links[0][1]);
-  const [wide, setWide] = useState(false),
+  const [wide, setWide] = useState(true),
     [error, setError] = useState(false);
   const mobile = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -134,14 +136,9 @@ export default function AppShell({
         Skip to content
       </a>
       <aside className="rail">
-        <button
-          className="rail-trigger"
-          aria-expanded={wide}
-          aria-label={wide ? "Collapse sidebar" : "Expand sidebar"}
-          onClick={() => setWide(!wide)}
-        >
-          <PanelLeft size={22} />
-        </button>
+        <div className="rail-brand">
+          <Brand href={home} />
+        </div>
         {nav}
       </aside>
       <dialog
@@ -168,6 +165,15 @@ export default function AppShell({
         </div>
       </dialog>
       <header className="desk-top">
+        {" "}
+        <button
+          className="rail-trigger"
+          aria-expanded={wide}
+          aria-label={wide ? "Collapse sidebar" : "Expand sidebar"}
+          onClick={() => setWide(!wide)}
+        >
+          <PanelLeft size={22} />
+        </button>
         <button
           className="icon-action phone-trigger"
           aria-label="Menu"

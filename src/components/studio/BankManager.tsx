@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, Upload, X } from "lucide-react";
+import LiveStatus from "./LiveStatus";
+import { Pencil, Plus, Upload, X } from "lucide-react";
 import Editor, { post } from "@/app/studio/bank/Editor";
 import type { schema } from "@/db";
 
@@ -53,7 +54,10 @@ function QuestionEditor({
   const [matches, setMatches] = useState(() => {
     const left = (q?.options.left ?? []) as Item[];
     return left.length
-      ? left.map((o) => ({ text: o.text, match: right.find((r) => r.id === pairs[o.id])?.text ?? "" }))
+      ? left.map((o) => ({
+          text: o.text,
+          match: right.find((r) => r.id === pairs[o.id])?.text ?? "",
+        }))
       : [
           { text: "", match: "" },
           { text: "", match: "" },
@@ -65,21 +69,35 @@ function QuestionEditor({
     let options: Record<string, unknown> = {},
       answer: Record<string, unknown> = {};
     if (single || type === "multi_choice") {
-      const choices = rows.map((row, i) => ({ id: String.fromCharCode(i + 97), text: row.text.trim() }));
-      const correct = choices.filter((_, i) => rows[i].correct).map((row) => row.id);
-      if (choices.some((c) => !c.text) || new Set(choices.map((c) => c.text)).size !== choices.length)
+      const choices = rows.map((row, i) => ({
+        id: String.fromCharCode(i + 97),
+        text: row.text.trim(),
+      }));
+      const correct = choices
+        .filter((_, i) => rows[i].correct)
+        .map((row) => row.id);
+      if (
+        choices.some((c) => !c.text) ||
+        new Set(choices.map((c) => c.text)).size !== choices.length
+      )
         throw new Error("Give each choice different text.");
       if (single ? correct.length !== 1 : correct.length < 2)
-        throw new Error(single ? "Mark one correct answer." : "Mark at least two correct answers.");
+        throw new Error(
+          single
+            ? "Mark one correct answer."
+            : "Mark at least two correct answers.",
+        );
       options = single ? { choices } : { choices, select: correct.length };
       answer = single ? { choice: correct[0] } : { choices: correct };
-    } else if (type === "true_false") answer = { value: field("value") === "true" };
+    } else if (type === "true_false")
+      answer = { value: field("value") === "true" };
     else if (type === "fill_blank") {
       const accept = field("accept")
         .split("\n")
         .map((v) => v.trim())
         .filter(Boolean);
-      if (!accept.length) throw new Error("Enter at least one accepted answer.");
+      if (!accept.length)
+        throw new Error("Enter at least one accepted answer.");
       options = { placeholder: field("placeholder") };
       answer = { accept };
     } else if (type === "drag_order") {
@@ -88,21 +106,34 @@ function QuestionEditor({
         .map((v) => v.trim())
         .filter(Boolean)
         .map((text) => ({ id: crypto.randomUUID(), text }));
-      if (new Set(items.map((i) => i.text)).size !== items.length || items.length < 2)
+      if (
+        new Set(items.map((i) => i.text)).size !== items.length ||
+        items.length < 2
+      )
         throw new Error("Enter at least two distinct steps, one per line.");
       options = { items };
       answer = { order: items.map((o) => o.id) };
     } else {
-      const left = matches.map((o) => ({ id: crypto.randomUUID(), text: o.text.trim() }));
-      const right = matches.map((o) => ({ id: crypto.randomUUID(), text: o.match.trim() }));
+      const left = matches.map((o) => ({
+        id: crypto.randomUUID(),
+        text: o.text.trim(),
+      }));
+      const right = matches.map((o) => ({
+        id: crypto.randomUUID(),
+        text: o.match.trim(),
+      }));
       if (
         [left, right].some(
-          (list) => list.some((o) => !o.text) || new Set(list.map((o) => o.text)).size !== list.length,
+          (list) =>
+            list.some((o) => !o.text) ||
+            new Set(list.map((o) => o.text)).size !== list.length,
         )
       )
         throw new Error("Each item and match must be unique and not blank.");
       options = { left, right };
-      answer = { pairs: Object.fromEntries(left.map((l, i) => [l.id, right[i].id])) };
+      answer = {
+        pairs: Object.fromEntries(left.map((l, i) => [l.id, right[i].id])),
+      };
     }
     if (!field("question")) throw new Error("Enter a question.");
     const result = await post("questions", {
@@ -115,10 +146,20 @@ function QuestionEditor({
       explanationMd: field("explanation"),
       status: field("status"),
     });
-    done(result.versioned ? "New version saved. The old question is retired." : "Question saved.");
+    done(
+      result.versioned
+        ? "New version saved. The old question is retired."
+        : "Question saved.",
+    );
   }
   return (
-    <Editor title={q ? "Edit question" : "New question"} action="Save question" close={close} save={save}>
+    <Editor
+      editing={!!q}
+      title={q ? "Edit question" : "New question"}
+      action="Save question"
+      close={close}
+      save={save}
+    >
       <p className="mut">
         {pool.certCode} · {pool.title}
       </p>
@@ -142,11 +183,18 @@ function QuestionEditor({
       </label>
       <label>
         Question
-        <textarea name="question" className="input" required defaultValue={q?.stemMd} />
+        <textarea
+          name="question"
+          className="input"
+          required
+          defaultValue={q?.stemMd}
+        />
       </label>
       {(single || type === "multi_choice") && (
         <fieldset>
-          <legend>{single ? "Mark the correct choice" : "Mark all correct choices"}</legend>
+          <legend>
+            {single ? "Mark the correct choice" : "Mark all correct choices"}
+          </legend>
           {rows.map((row, i) => (
             <div className="author-choice" key={i}>
               <input
@@ -158,7 +206,8 @@ function QuestionEditor({
                   setRows(
                     rows.map((r, n) => ({
                       ...r,
-                      correct: i === n ? e.target.checked : !single && r.correct,
+                      correct:
+                        i === n ? e.target.checked : !single && r.correct,
                     })),
                   )
                 }
@@ -169,7 +218,13 @@ function QuestionEditor({
                 placeholder={`Choice ${i + 1}`}
                 required
                 value={row.text}
-                onChange={(e) => setRows(rows.map((r, n) => (i === n ? { ...r, text: e.target.value } : r)))}
+                onChange={(e) =>
+                  setRows(
+                    rows.map((r, n) =>
+                      i === n ? { ...r, text: e.target.value } : r,
+                    ),
+                  )
+                }
               />
               <button
                 className="btn ghost small"
@@ -195,7 +250,12 @@ function QuestionEditor({
       {type === "true_false" && (
         <label>
           Correct answer
-          <select name="value" className="input" required defaultValue={q ? String(q.answer.value) : ""}>
+          <select
+            name="value"
+            className="input"
+            required
+            defaultValue={q ? String(q.answer.value) : ""}
+          >
             <option value="">Choose an answer</option>
             <option value="true">True</option>
             <option value="false">False</option>
@@ -215,7 +275,11 @@ function QuestionEditor({
           </label>
           <label>
             Hint in the answer box (optional)
-            <input className="input" name="placeholder" defaultValue={String(q?.options.placeholder ?? "")} />
+            <input
+              className="input"
+              name="placeholder"
+              defaultValue={String(q?.options.placeholder ?? "")}
+            />
           </label>
         </>
       )}
@@ -226,7 +290,9 @@ function QuestionEditor({
             className="input"
             name="order"
             required
-            defaultValue={order.map((id) => items.find((o) => o.id === id)?.text).join("\n")}
+            defaultValue={order
+              .map((id) => items.find((o) => o.id === id)?.text)
+              .join("\n")}
           />
           <small>Students see shuffled steps.</small>
         </label>
@@ -243,7 +309,11 @@ function QuestionEditor({
                 placeholder="Item"
                 value={row.text}
                 onChange={(e) =>
-                  setMatches(matches.map((r, n) => (i === n ? { ...r, text: e.target.value } : r)))
+                  setMatches(
+                    matches.map((r, n) =>
+                      i === n ? { ...r, text: e.target.value } : r,
+                    ),
+                  )
                 }
               />
               <input
@@ -253,7 +323,11 @@ function QuestionEditor({
                 placeholder="Match"
                 value={row.match}
                 onChange={(e) =>
-                  setMatches(matches.map((r, n) => (i === n ? { ...r, match: e.target.value } : r)))
+                  setMatches(
+                    matches.map((r, n) =>
+                      i === n ? { ...r, match: e.target.value } : r,
+                    ),
+                  )
                 }
               />
               <button
@@ -279,11 +353,19 @@ function QuestionEditor({
       )}
       <label>
         Explanation for the score report (optional)
-        <textarea name="explanation" className="input" defaultValue={q?.explanationMd} />
+        <textarea
+          name="explanation"
+          className="input"
+          defaultValue={q?.explanationMd}
+        />
       </label>
       <label>
         Status
-        <select className="input" name="status" defaultValue={q?.status ?? "live"}>
+        <select
+          className="input"
+          name="status"
+          defaultValue={q?.status ?? "live"}
+        >
           {q?.status !== "live" && (
             <>
               <option value="draft">Draft</option>
@@ -316,14 +398,18 @@ export default function BankManager({
   const [poolId, setPool] = useState(pools[0]?.id ?? "");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [panel, setPanel] = useState<"pool" | "question" | "csv" | Question | null>(null);
+  const [panel, setPanel] = useState<
+    "pool" | "question" | "csv" | Question | null
+  >(null);
   const [message, setMessage] = useState("");
   const [csv, setCsv] = useState("");
   const [fileError, setFileError] = useState("");
   const pool = pools.find((p) => p.id === poolId);
   const group = questions.filter((q) => q.poolId === poolId);
   const visible = group.filter(
-    (q) => (!status || q.status === status) && q.stemMd.toLowerCase().includes(search.toLowerCase().trim()),
+    (q) =>
+      (!status || q.status === status) &&
+      q.stemMd.toLowerCase().includes(search.toLowerCase().trim()),
   );
   function close() {
     setPanel(null);
@@ -342,7 +428,11 @@ export default function BankManager({
     const title = String(form.get("title")).trim(),
       domainCode = String(form.get("code")).trim();
     if (!title || !domainCode) throw new Error("Enter a name and topic code.");
-    const data = await post("pools", { title, domainCode, certCode: course.certCode });
+    const data = await post("pools", {
+      title,
+      domainCode,
+      certCode: course.certCode,
+    });
     setPool(data.id);
     done(`Created ${title}. Add questions or import a CSV.`);
   }
@@ -352,10 +442,14 @@ export default function BankManager({
     if (result.errors?.length) {
       router.refresh();
       if (result.imported) setCsv("");
-      throw new Error(`${result.imported} saved as drafts. ${result.errors.join(" ")}`);
+      throw new Error(
+        `${result.imported} saved as drafts. ${result.errors.join(" ")}`,
+      );
     }
     setCsv("");
-    done(`Imported ${result.imported} as drafts. Review each question and set its status to Live.`);
+    done(
+      `Imported ${result.imported} as drafts. Review each question and set its status to Live.`,
+    );
     setStatus("draft");
   }
   return (
@@ -363,7 +457,11 @@ export default function BankManager({
       <div className="main-head">
         <h1>Question bank</h1>
         <div className="author-select">
-          <button className="btn ghost" disabled={!courses.length} onClick={() => setPanel("pool")}>
+          <button
+            className="btn ghost"
+            disabled={!courses.length}
+            onClick={() => setPanel("pool")}
+          >
             New pool
           </button>
           {pool && (
@@ -383,11 +481,13 @@ export default function BankManager({
       {message && <p role="status">{message}</p>}
       {!courses.length ? (
         <p className="panel">
-          <Link href="/studio/courses">Create a course</Link> before adding a question pool.
+          <Link href="/studio/courses">Create a course</Link> before adding a
+          question pool.
         </p>
       ) : !pools.length ? (
         <p className="panel">
-          Create a pool to group questions by topic. Use the same pool for practice and timed mocks.
+          Create a pool to group questions by topic. Use the same pool for
+          practice and timed mocks.
         </p>
       ) : null}
       {pools.length > 0 && (
@@ -423,7 +523,11 @@ export default function BankManager({
           </label>
           <label>
             Status
-            <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select
+              className="input"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
               <option value="">All statuses</option>
               <option value="live">Live</option>
               <option value="draft">Draft</option>
@@ -437,7 +541,8 @@ export default function BankManager({
         <>
           <div className="author-end">
             <p className="mut">
-              {group.filter((q) => q.status === "live").length} live out of {group.length} in this pool
+              {group.filter((q) => q.status === "live").length} live out of{" "}
+              {group.length} in this pool
             </p>
             <Link href="/studio/exams">Build an exam</Link>
           </div>
@@ -464,7 +569,11 @@ export default function BankManager({
                       </td>
                       <td>{types[q.type]}</td>
                       <td>
-                        <span className={`tag ${q.status === "live" ? "ok" : "warn"}`}>{q.status}</span>
+                        {q.status === "live" ? (
+                          <LiveStatus />
+                        ) : (
+                          <span className="tag warn">{q.status}</span>
+                        )}
                       </td>
                       <td>
                         {q.stats?.attempts
@@ -474,11 +583,12 @@ export default function BankManager({
                       <td>
                         {q.status !== "retired" && (
                           <button
-                            className="btn ghost small"
+                            className="edit-symbol"
+                            title="Edit"
                             aria-label={`Edit ${q.stemMd.slice(0, 60)}`}
                             onClick={() => setPanel(q)}
                           >
-                            Edit
+                            <Pencil aria-hidden="true" size={18} />
                           </button>
                         )}
                       </td>
@@ -497,14 +607,21 @@ export default function BankManager({
         </>
       )}
       {panel === "pool" && (
-        <Editor title="New question pool" action="Create pool" close={close} save={create}>
+        <Editor
+          title="New question pool"
+          action="Create pool"
+          close={close}
+          save={create}
+        >
           <label>
             Course
             <select
               name="course"
               className="input"
               required
-              defaultValue={courses.find((c) => c.certCode === pool?.certCode)?.id}
+              defaultValue={
+                courses.find((c) => c.certCode === pool?.certCode)?.id
+              }
             >
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -516,7 +633,12 @@ export default function BankManager({
           </label>
           <label>
             Pool name
-            <input className="input" name="title" placeholder="Cloud concepts" required />
+            <input
+              className="input"
+              name="title"
+              placeholder="Cloud concepts"
+              required
+            />
           </label>
           <label>
             Topic code
@@ -525,7 +647,12 @@ export default function BankManager({
         </Editor>
       )}
       {panel === "csv" && pool && (
-        <Editor title="Import questions" action="Import as drafts" close={close} save={upload}>
+        <Editor
+          title="Import questions"
+          action="Import as drafts"
+          close={close}
+          save={upload}
+        >
           <p>
             Import into <b>{pool.title}</b>.{" "}
             <a
@@ -536,8 +663,9 @@ export default function BankManager({
             </a>
           </p>
           <p className="mut">
-            Use the template for single choice, multiple choice, true or false and fill in the blank. Separate
-            options with semicolons. Use letters for correct choices, such as b or “a,c”.
+            Use the template for single choice, multiple choice, true or false
+            and fill in the blank. Separate options with semicolons. Use letters
+            for correct choices, such as b or “a,c”.
           </p>
           <label>
             Choose CSV file
@@ -550,11 +678,14 @@ export default function BankManager({
                 if (!file) return;
                 setFileError("");
                 setCsv("");
-                if (file.size > 2000000) return setFileError("Choose a file smaller than 2 MB.");
+                if (file.size > 2000000)
+                  return setFileError("Choose a file smaller than 2 MB.");
                 try {
                   setCsv(await file.text());
                 } catch {
-                  setFileError("Could not read this file. Paste the rows instead.");
+                  setFileError(
+                    "Could not read this file. Paste the rows instead.",
+                  );
                 }
               }}
             />
@@ -574,7 +705,12 @@ export default function BankManager({
         </Editor>
       )}
       {pool && panel && (panel === "question" || typeof panel === "object") && (
-        <QuestionEditor pool={pool} q={panel === "question" ? undefined : panel} close={close} done={done} />
+        <QuestionEditor
+          pool={pool}
+          q={panel === "question" ? undefined : panel}
+          close={close}
+          done={done}
+        />
       )}
     </div>
   );

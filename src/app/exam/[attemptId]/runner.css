@@ -271,7 +271,10 @@
   .paper-match {
     grid-template-columns: minmax(0, 1fr);
   }
-  .paper-title,
+  .paper-title {
+    min-width: 0;
+    font-size: 0.9rem;
+  }
   .paper-count {
     display: none;
   }

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import LiveStatus from "./LiveStatus";
+import { Pencil, Plus } from "lucide-react";
 import Editor, { post } from "@/app/studio/bank/Editor";
 import type { schema } from "@/db";
 
@@ -161,19 +162,20 @@ export default function ExamManager({
                     ) && <small>Not enough live questions</small>}
                   </td>
                   <td>
-                    <span
-                      className={`tag ${e.status === "published" ? "ok" : "warn"}`}
-                    >
-                      {e.status}
-                    </span>
+                    {e.status === "published" ? (
+                      <LiveStatus label="Published" />
+                    ) : (
+                      <span className="tag warn">{e.status}</span>
+                    )}
                   </td>
                   <td>
                     <button
-                      className="btn small ghost"
+                      className="edit-symbol"
+                      title="Edit"
                       aria-label={`Edit ${e.title}`}
                       onClick={() => open(e)}
                     >
-                      Edit
+                      <Pencil aria-hidden="true" size={18} />
                     </button>
                   </td>
                 </tr>
@@ -184,6 +186,7 @@ export default function ExamManager({
       )}
       {editor && (
         <Editor
+          editing={!!current}
           title={current ? "Edit exam" : "New exam"}
           action="Save exam"
           close={dismiss}

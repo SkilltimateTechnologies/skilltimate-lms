@@ -56,7 +56,7 @@ export default function ExamCards({
                     ) +
                     " min left"
                   : timed
-                    ? "The timer keeps running if you leave."
+                    ? "Answers submit automatically when time runs out."
                     : "Check each answer as you go."}
               </p>
               <img

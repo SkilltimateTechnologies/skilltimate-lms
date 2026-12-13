@@ -1,3 +1,4 @@
+import ReportBrand from "@/components/ReportBrand";
 import { requireUser } from "@/lib/session";
 import { myCourses } from "@/services/courses";
 import { playerStats } from "@/services/game";
@@ -13,6 +14,9 @@ export default async function Progress() {
   ]);
   return (
     <div className="home-space">
+      <ReportBrand
+        caption={`Progress report · ${user.name} · ${new Date().toLocaleDateString("en-GB")}`}
+      />
       <h1>My progress</h1>
       <div className="home-grid progress-layout">
         <section className="page-block">
