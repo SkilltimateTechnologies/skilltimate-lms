@@ -25,7 +25,8 @@ for (const mode of ["practice", "simulation"]) {
     assert.doesNotMatch(html, /\bexit\b|\bquit\b|href="\/learn/i);
     assert.match(html, /Review and submit/);
     assert.match(html, /<button[^>]*disabled[^>]*>Submit exam<\/button>/);
-    assert.match(html, /20:00/);
+    assert.match(html, /Submit in 13:30/);
+    assert.match(html, /45:00/);
     assert.equal(html.includes("Check answer"), mode === "practice");
   });
 }
