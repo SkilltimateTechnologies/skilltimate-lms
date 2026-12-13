@@ -30,7 +30,7 @@ export default function LessonView({ data, origin }: { data: Classroom; origin?:
   const description = text(content.description);
   const article = text(content.bodyMd) || text(content.md);
   const base = `/learn/${encodeURIComponent(course.slug)}/`;
-  const details = kind === "video" ? <>
+  const details = kind === "video" && (video || description || Array.isArray(content.resources) && content.resources.length) ? <>
     {description && <p className="lc-text">{description}</p>}
     <Resources items={content.resources} />
     {video && url && <a href={url} className="lc-link" target="_blank" rel="noopener noreferrer">

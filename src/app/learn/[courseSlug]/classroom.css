@@ -1,0 +1,98 @@
+.lc-room { --space: clamp(16px, 1.75vw, 26px); color: var(--ink); }
+.lc-header, .lc-header a, .lc-link, .lc-meta, .lc-actions, .lc-meta .lc-ok,
+.lc-count, .lc-note-actions, .lc-study label, .lc-note, .lc-note button {
+  display: flex; align-items: center; gap: 8px;
+}
+.lc-header { margin: -6px 0 14px; gap: 6px 22px; flex-wrap: wrap; }
+.lc-header strong { flex: 1 1 200px; font: 720 1.15rem/1.4 var(--font-display); letter-spacing: -.02em; }
+.lc-header a, .lc-link { width: fit-content; min-height: 44px; font-size: .94rem; }
+.lc-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 28vw, 380px);
+  grid-template-areas: 'stage outline'; gap: var(--space); align-items: start;
+}
+.lc-stage { grid-area: stage; min-width: 0; }
+.lc-video { width: 100%; display: block; aspect-ratio: 16/9; background: #0b1c3c; border: none; border-radius: 8px; }
+.lc-info { padding-block: 20px; }
+.lc-info:first-child { padding: var(--space); border: 1px solid var(--line); border-radius: 8px; }
+.lc-info h1 { font-size: clamp(1.38rem, 2vw, 1.85rem); }
+.lc-meta { flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: .91rem; color: var(--mut); }
+.lc-meta span:first-child { font-weight: 650; }
+.lc-ok { color: var(--ok); font-weight: 700; }
+.lc-actions { justify-content: space-between; margin-top: 20px; }
+.lc-actions > :last-child { margin-left: auto; }
+.lc-unavailable { background: var(--soft); padding: 24px; border-radius: 8px; }
+.lc-text { white-space: pre-wrap; max-width: 74ch; line-height: 1.7; }
+.lc-article { max-width: 74ch; margin: 26px auto; line-height: 1.8; font-size: 1.06rem; }
+.lc-article :is(h1, h2, h3) { margin-top: 1.4em; }
+.lc-article table { display: block; overflow-x: auto; }
+.lc-article blockquote { margin-inline: 0; padding: 8px 20px; background: var(--soft); }
+
+.lc-outline { grid-area: outline; position: sticky; top: 98px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.lc-toggle { display: none; }
+.lc-find { padding: 19px 18px 16px; }
+.lc-find h2 { font-size: 1.21rem; }
+.lc-count { margin: 12px 0 6px; font-size: .86rem; justify-content: space-between; color: var(--mut); }
+.lc-count b { color: var(--accent); }
+.lc-find progress { display: block; appearance: none; background: var(--line); width: 100%; height: 6px; border: 0; border-radius: 6px; overflow: hidden; }
+.lc-find progress::-webkit-progress-bar { background: var(--line); }
+.lc-find progress::-webkit-progress-value { background: var(--accent); }
+.lc-find progress::-moz-progress-bar { background: var(--accent); }
+.lc-find label { position: relative; display: block; margin-top: 18px; }
+.lc-find label svg { position: absolute; left: 13px; top: 14px; color: var(--mut); }
+.lc-find input { padding-left: 38px; }
+.lc-modules { max-height: max(180px, calc(100dvh - 308px)); overflow: auto; border-radius: 0 0 7px 7px; }
+.lc-modules p { margin: 8px 18px 20px; color: var(--mut); }
+.lc-modules summary, .lc-modules a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 10px; padding: 13px 17px; min-height: 48px; font-size: .94rem; line-height: 1.45;
+}
+.lc-modules small { font-size: .79rem; font-weight: 550; font-variant-numeric: tabular-nums; }
+.lc-modules summary { list-style: none; background: var(--soft); border-top: 1px solid var(--line); }
+.lc-modules summary::-webkit-details-marker { display: none; }
+.lc-modules details:not([open]) summary svg, .lc-toggle[aria-expanded=false] svg:last-child { transform: rotate(-90deg); }
+.lc-modules a { color: var(--ink); font-weight: 500; padding-left: 24px; }
+.lc-modules a:not([aria-current]) svg:not(.lc-ok) { color: var(--mut); }
+.lc-modules a:hover, .lc-modules summary:hover, .lc-toggle:hover { background: var(--accent-soft); color: var(--accent); }
+.lc-modules a[aria-current] { background: #e2ecff; color: #103eaa; font-weight: 700; }
+.lc-modules :is(summary,a):focus-visible, .lc-toggle:focus-visible { outline-offset: -3px; }
+
+.lc-study { margin-top: 24px; }
+.lc-sections { display: flex; flex-wrap: wrap; gap: 0 clamp(12px, 2vw, 28px); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.lc-sections button { color: var(--mut); font-weight: 650; padding: 10px 0; min-height: 45px; border-bottom: 3px solid transparent; }
+.lc-sections button:hover { color: var(--ink); }
+.lc-sections [aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.lc-study label, .lc-note-actions { font-size: .87rem; font-weight: 550; color: var(--mut); margin-block: 12px; justify-content: space-between; }
+.lc-study label { justify-content: start; }
+.lc-note { align-items: flex-start; padding-block: 14px; border-top: 1px solid var(--line); justify-content: space-between; }
+.lc-note p { margin: 8px 0; min-width: 0; flex: 1; }
+.lc-note-actions { flex-wrap: wrap; }
+.lc-note-actions span { margin-right: auto; }
+.lc-note button, .lc-note-actions button { min-height: 44px; }
+.lc-note button { justify-content: center; flex: 0 0 44px; color: var(--mut); border-radius: 8px; }
+.lc-note button:hover { background: #fff1f3; color: var(--danger); }
+@media (max-width: 920px) {
+  .lc-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'outline' 'stage'; gap: 14px; }
+  .lc-header { margin-bottom: 9px; gap: 4px 12px; }
+  .lc-header strong { font-size: 1rem; }
+  .lc-outline { position: static; }
+  .lc-toggle { display: flex; width: 100%; min-height: 48px; padding: 10px 12px; gap: 8px; align-items: center; font-weight: 700; font-size: .92rem; text-align: left; }
+  .lc-toggle span { font-size: .82rem; margin-left: auto; color: var(--mut); font-weight: 550; }
+  .lc-outline > div:not(.lc-expanded), .lc-find h2, .lc-count { display: none; }
+  .lc-find { padding: 4px 14px 14px; }
+  .lc-modules { max-height: 44dvh; }
+}
+@media (max-width: 520px) {
+  .lc-actions .btn { padding-inline: 11px; font-size: .9rem; }
+  .lc-actions .btn.ghost { width: 46px; flex-shrink: 0; }
+  .lc-actions .btn.ghost span { display: none; }
+  .lc-actions > :last-child { flex-grow: 1; }
+  .lc-meta { font-size: .86rem; }
+  .lc-sections button { font-size: .9rem; }
+  .lc-study { margin-top: 14px; }
+  .lc-article { font-size: 1rem; }
+}
+@media (max-width: 365px) {
+  .lc-toggle { gap: 6px; padding-inline: 8px; }
+  .lc-toggle svg:first-child { display: none; }
+  .lc-actions .btn:not(.ghost) svg { display: none; }
+}

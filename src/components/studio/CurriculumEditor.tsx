@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CirclePlay, Eye, FileText, FileUp, Link2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { clock } from "@/lib/curriculum";
 import { parseVideo } from "@/lib/video";
@@ -34,6 +34,11 @@ export default function CurriculumEditor({ course, modules }: { course: Course; 
   const [panel, open] = useState<Panel | null>(null);
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
   const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const live = course.status === "published";
   const count = modules.reduce((n, m) => n + m.lessons.length, 0);

@@ -97,7 +97,9 @@
   .cr-root .cr-icon, .cr-dialog .cr-icon { width:44px; height:44px; }
   .cr-root .btn, .cr-dialog .btn { min-height:44px; padding-inline:12px; }
   .cr-root .cr-actions { gap:7px; }
-  .cr-root .cr-bar .cr-actions { width:100%; }
+  .cr-root .cr-bar .cr-actions, .cr-heading > .cr-actions { width:100%; }
+  .cr-heading > .cr-actions .btn { flex:1 1 auto; }
+  .cr-heading > .cr-actions .btn:last-child { flex-basis:100%; }
   .cr-bar .btn { flex:1 1 auto; }
   .cr-module, .cr-lesson { flex-wrap:wrap; gap:4px; padding:12px; justify-content:space-between; }
   .cr-module h3, .cr-lesson .cr-name { flex-basis:100%; }

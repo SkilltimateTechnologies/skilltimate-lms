@@ -9,18 +9,10 @@ type User = { id: string; role?: string | null };
 const { courses, modules, lessons, lessonProgress, notes } = schema;
 const noteFields = { id: notes.id, bodyMd: notes.bodyMd, createdAt: notes.createdAt };
 
-async function checkCourse(user: User, course: { id: string; status: string; accessMode: string }) {
+async function checkCourse(user: User, course: { id: string; status: string }) {
   const preview = course.status === "draft" && (user.role === "admin" || user.role === "instructor");
   if (course.status !== "published" && !preview) throw new AuthError("Course not available", 403);
   await requireAccess(user, course.id);
-  // The catalog may include open courses. A private classroom still requires a live grant.
-  if (course.accessMode === "open" && user.role !== "admin" && user.role !== "instructor") {
-    const grants = schema.accessGrants;
-    const grant = await db.query.accessGrants.findFirst({
-      where: and(eq(grants.courseId, course.id), eq(grants.userId, user.id)),
-    });
-    if (!grant || (grant.expiresAt !== null && grant.expiresAt <= Date.now())) throw new AuthError("Course not available", 403);
-  }
 }
 
 export async function classroom(user: User, slug: string, lessonId?: string) {
@@ -65,7 +57,7 @@ function validatedBody(input: unknown): Record<string, unknown> & { lessonId: st
 }
 
 async function checkLesson(user: User, lessonId: string) {
-  const [course] = await db.select({ id: courses.id, status: courses.status, accessMode: courses.accessMode }).from(lessons)
+  const [course] = await db.select({ id: courses.id, status: courses.status }).from(lessons)
     .innerJoin(modules, eq(modules.id, lessons.moduleId))
     .innerJoin(courses, eq(courses.id, modules.courseId))
     .where(eq(lessons.id, lessonId));
@@ -83,25 +75,40 @@ export async function saveProgress(user: User, input: unknown) {
   return markProgress(user, lessonId, status, position);
 }
 
-export async function addNote(user: User, input: unknown) {
-  const { lessonId, bodyMd } = validatedBody(input);
-  if (typeof bodyMd !== "string" || !bodyMd.trim() || bodyMd.length > 5000) {
+function noteText(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.length > 5000) {
     throw new AuthError("Write a note of up to 5,000 characters", 400);
   }
+  return value.trim();
+}
+
+function ownNote(user: User, lessonId: string, noteId: unknown) {
+  if (typeof noteId !== "string" || !noteId || noteId.length > 128) throw new AuthError("Choose a note", 400);
+  return and(eq(notes.id, noteId), eq(notes.lessonId, lessonId), eq(notes.userId, user.id));
+}
+
+export async function addNote(user: User, input: unknown) {
+  const { lessonId, bodyMd } = validatedBody(input);
   await checkLesson(user, lessonId);
   const [note] = await db.insert(notes).values({
-    id: randomUUID(), userId: user.id, lessonId, bodyMd: bodyMd.trim(),
+    id: randomUUID(), userId: user.id, lessonId, bodyMd: noteText(bodyMd),
   }).returning(noteFields);
+  return note;
+}
+
+export async function editNote(user: User, input: unknown) {
+  const { lessonId, noteId, bodyMd } = validatedBody(input);
+  await checkLesson(user, lessonId);
+  const [note] = await db.update(notes).set({ bodyMd: noteText(bodyMd) })
+    .where(ownNote(user, lessonId, noteId)).returning(noteFields);
+  if (!note) throw new AuthError("Note not found", 404);
   return note;
 }
 
 export async function deleteNote(user: User, input: unknown) {
   const { lessonId, noteId } = validatedBody(input);
-  if (typeof noteId !== "string" || !noteId || noteId.length > 128) throw new AuthError("Choose a note", 400);
   await checkLesson(user, lessonId);
-  const [deleted] = await db.delete(notes).where(and(
-    eq(notes.id, noteId), eq(notes.lessonId, lessonId), eq(notes.userId, user.id),
-  )).returning({ id: notes.id });
+  const [deleted] = await db.delete(notes).where(ownNote(user, lessonId, noteId)).returning({ id: notes.id });
   if (!deleted) throw new AuthError("Note not found", 404);
   return { ok: true };
 }

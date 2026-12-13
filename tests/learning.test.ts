@@ -72,19 +72,37 @@ test("notes are private to one user and lesson, even from staff who can open the
   await assert.rejects(learning.deleteNote(instructor, removal), { status: 404 });
   await assert.rejects(learning.deleteNote(learner, { ...removal, lessonId: "published2" }), { status: 404 });
   assert.deepEqual(await load(), [note]);
+  const edit = { ...removal, bodyMd: "Check chapter 5" };
+  await assert.rejects(learning.editNote(instructor, edit), { status: 404 });
+  await assert.rejects(learning.editNote(learner, { ...edit, lessonId: "published2" }), { status: 404 });
+  await assert.rejects(learning.editNote(learner, { ...edit, bodyMd: "" }), { status: 400 });
+  await learning.editNote(learner, edit);
+  assert.deepEqual(await load(), [{ ...note, bodyMd: edit.bodyMd }]);
   await learning.deleteNote(learner, removal);
   assert.deepEqual(await load(), []);
 });
 
-test("expired and missing individual grants cannot expose lessons, notes or progress", async () => {
+test("signed-in users can learn in published open courses, including with an expired grant", async () => {
   const { db, schema } = await import("../src/db");
   await db.insert(schema.courses).values({ id: "open", slug: "open", title: "Open", certCode: "EX", status: "published", accessMode: "open" });
   await db.insert(schema.modules).values({ id: "m", courseId: "open", title: "Open" });
   await db.insert(schema.lessons).values({ id: "l", moduleId: "m", title: "Open", kind: "article", content: {} });
   await db.insert(schema.accessGrants).values({ id: "expired", courseId: "open", userId: learner.id, source: "admin", expiresAt: 1 });
-  assert.equal(await learning.classroom(learner, "open"), null);
-  await assert.rejects(learning.addNote(peer, { lessonId: "l", bodyMd: "private" }), { status: 403 });
-  await assert.rejects(learning.saveProgress(learner, { lessonId: "l", status: "started" }), { status: 403 });
+  assert.equal((await learning.classroom(learner, "open"))?.lesson?.id, "l");
+  const note = await learning.addNote(peer, { lessonId: "l", bodyMd: "private" });
+  await learning.saveProgress(learner, { lessonId: "l", status: "started" });
+  assert.deepEqual((await learning.classroom(peer, "open"))?.notes, [note]);
+  const view = await learning.classroom(learner, "open");
+  assert.equal(view?.outline[0].status, "started");
+  assert.deepEqual(view?.notes, []);
+});
+
+test("expired grants on provisioned courses block lessons, notes and progress", async () => {
+  const { db, schema } = await import("../src/db");
+  await db.insert(schema.accessGrants).values({ id: "past", courseId: "published", userId: peer.id, source: "admin", expiresAt: 1 });
+  assert.equal(await learning.classroom(peer, "published"), null);
+  await assert.rejects(learning.addNote(peer, { lessonId: "published2", bodyMd: "private" }), { status: 403 });
+  await assert.rejects(learning.saveProgress(peer, { lessonId: "published2", status: "started" }), { status: 403 });
 });
 
 test("completing the last unfinished lesson leaves a reviewable course", async () => {

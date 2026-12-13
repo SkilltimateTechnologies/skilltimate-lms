@@ -93,3 +93,36 @@ test("open courses need no grant, unpublished courses hide exams even with a gra
   await assert.rejects(api.startAttempt(learner, "practice"), { status: 404 });
   await db.update(s.courses).set({ status: "published", accessMode: "provisioned" });
 });
+
+test("unlinked exams are not an access bypass", async () => {
+  await db.update(s.exams).set({ courseId: null });
+  await assert.rejects(api.startAttempt(other, "practice"), { status: 404 });
+  assert.equal((await api.listExamsForUser(learner)).exams.length, 0);
+  await db.update(s.exams).set({ courseId: "c" });
+});
+
+test("staff creates pool and CSV drafts, publishes, learner gets only assigned exam", async () => {
+  const { upsertPool, upsertQuestion, upsertExam, importQuestionsCsv } = await import("@/services/studio");
+  const staff = { id: "staff", role: "instructor" };
+  const setup = { certCode: "C", domainCode: "B", title: "Basics" };
+  await assert.rejects(upsertPool(learner, setup), { status: 403 });
+  const { id: poolId } = await upsertPool(staff, setup);
+  const input = { title: "Basics", courseId: "c", certCode: "C", mode: "practice", status: "published", blueprint: [{ poolId, count:1 }], durationMinutes: 45, passScaled: 800 };
+  await assert.rejects(upsertExam(staff, input), { status: 422 });
+  const { questionRows } = await import("@/app/api/studio/questions/import/csv");
+  const rows = questionRows('type,question,options,answer,explanation\nsingle_choice,"One, two, then?",Three;Four,A,"One more, not two"\nmulti_choice,Vowels?,A;B;E,"a,c",Two vowels');
+  assert.throws(() => questionRows("true_false,Water is wet,,maybe,"), /true or false/);
+  assert.throws(() => questionRows("single_choice|Test|One;Two|c|"), /choice/);
+  const result = await importQuestionsCsv(staff, poolId, rows);
+  assert.equal(result.imported,2);
+  const row = await db.query.questions.findFirst({ where: eq(s.questions.poolId,poolId) });
+  assert.equal(row?.status,"draft");
+  assert.equal(row?.stemMd,"One, two, then?");
+  await upsertQuestion(staff, { id:row!.id, poolId, type:row!.type, stemMd:row!.stemMd, options:row!.options, answer:row!.answer, status:"live" });
+  const exam = await upsertExam(staff, input);
+  await assert.rejects(api.startAttempt(other,exam.id), { status:404 });
+  const { attemptId } = await api.startAttempt(learner,exam.id);
+  const state = await api.getRunnerState(learner,attemptId);
+  await api.saveResponse(learner,attemptId,state.questions[0].questionId,{ choice:"a" });
+  assert.equal((await api.submitAttempt(learner,attemptId)).scaled,1000);
+});

@@ -33,6 +33,12 @@ export function videoSrc(source: VideoSource, position: number, origin?: string)
   return url.href;
 }
 
+export function subscription(source: VideoSource) {
+  if (source.provider === "YouTube") return { event: "listening", id: 1 };
+  if (source.provider === "Vimeo") return { method: "addEventListener", value: "timeupdate" };
+  return { context: "player.js", version: "3.0", method: "addEventListener", value: "timeupdate", listener: "lesson" };
+}
+
 export function playbackSeconds(source: VideoSource, frame: Window | null, event: Pick<MessageEvent, "source" | "origin" | "data">) {
   if (!frame || event.source !== frame || event.origin !== new URL(source.embedUrl).origin) return null;
   let message = event.data;

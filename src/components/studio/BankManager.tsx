@@ -1,289 +1,168 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Plus, Upload, X } from "lucide-react";
+import Editor, { post } from "@/app/studio/bank/Editor";
+import type { schema } from "@/db";
 
-type Pool = { id: string; certCode: string; domainCode: string; title: string };
-type Question = { id: string; poolId: string; type: string; stemMd: string; options: any; answer: any; explanationMd: string; status: string; stats: { attempts: number; correct: number } | null };
+type Pool = typeof schema.questionPools.$inferSelect;
+type Question = typeof schema.questions.$inferSelect;
+type Course = { id: string; title: string; certCode: string };
+type Item = { id: string; text: string };
+const types: Record<string,string> = { single_choice: "One correct choice", multi_choice: "Multiple correct choices", true_false: "True or false", fill_blank: "Fill in the blank", drag_order: "Put in order", drag_match: "Match pairs" };
+const template = `type,question,options,answer,explanation
+single_choice,Which is even?,Three;Four;Five,b,Four is divisible by two.
+multi_choice,Select the vowels.,A;B;E,"a,c",A and E are vowels.
+true_false,Three is even.,,false,Three is odd.
+fill_blank,Two plus two is ___.,Type a number,"4,four",Two pairs make four.`;
 
-const TYPES = ["single_choice", "multi_choice", "true_false", "fill_blank", "drag_order", "drag_match"] as const;
-
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Request failed");
-  return data;
+function QuestionEditor({ q, pool, close, done }: { q?: Question; pool: Pool; close: () => void; done: (text: string) => void }) {
+  const [type, setType] = useState(q?.type ?? "single_choice");
+  const [rows,setRows] = useState(() => {
+    const options = (q?.options.choices ?? []) as Item[];
+    const selected = (q?.answer.choices ?? [q?.answer.choice]) as string[];
+    return options.length ? options.map(o => ({ text:o.text, correct:selected.includes(o.id) })) : [{ text:"", correct:false }, { text:"", correct:false }];
+  });
+  const order = (q?.answer.order ?? []) as string[];
+  const items = (q?.options.items ?? []) as Item[];
+  const right = (q?.options.right ?? []) as Item[];
+  const pairs = (q?.answer.pairs ?? {}) as Record<string,string>;
+  const [matches,setMatches] = useState(() => {
+    const left = (q?.options.left ?? []) as Item[];
+    return left.length ? left.map(o => ({ text:o.text, match:right.find(r => r.id === pairs[o.id])?.text ?? "" })) : [{ text:"", match:"" },{ text:"", match:"" }];
+  });
+  const single = type === "single_choice";
+  async function save(form: FormData) {
+    const field = (name: string) => String(form.get(name) ?? "").trim();
+    let options: Record<string,unknown> = {}, answer: Record<string,unknown> = {};
+    if (single || type === "multi_choice") {
+      const choices = rows.map((row,i) => ({ id:String.fromCharCode(i+97),text:row.text.trim() }));
+      const correct = choices.filter((_,i) => rows[i].correct).map(row => row.id);
+      if (choices.some(c => !c.text) || new Set(choices.map(c => c.text)).size !== choices.length) throw new Error("Give each choice different text.");
+      if (single ? correct.length !== 1 : correct.length < 2) throw new Error(single ? "Mark one correct answer." : "Mark at least two correct answers.");
+      options = single ? { choices } : { choices,select:correct.length };
+      answer = single ? { choice:correct[0] } : { choices:correct };
+    } else if (type === "true_false") answer = { value:field("value") === "true" };
+    else if (type === "fill_blank") {
+      const accept = field("accept").split("\n").map(v => v.trim()).filter(Boolean);
+      if (!accept.length) throw new Error("Enter at least one accepted answer.");
+      options = { placeholder:field("placeholder") }; answer = { accept };
+    } else if (type === "drag_order") {
+      const items = field("order").split("\n").map(v => v.trim()).filter(Boolean).map(text => ({ id:crypto.randomUUID(), text }));
+      if (new Set(items.map(i => i.text)).size !== items.length || items.length < 2) throw new Error("Enter at least two distinct steps, one per line.");
+      options = { items }; answer = { order:items.map(o => o.id) };
+    } else {
+      const left = matches.map(o => ({ id:crypto.randomUUID(),text:o.text.trim() }));
+      const right = matches.map(o => ({ id:crypto.randomUUID(),text:o.match.trim() }));
+      if ([left,right].some(list => list.some(o => !o.text) || new Set(list.map(o => o.text)).size !== list.length)) throw new Error("Each item and match must be unique and not blank.");
+      options = { left, right }; answer = { pairs:Object.fromEntries(left.map((l,i) => [l.id,right[i].id])) };
+    }
+    if (!field("question")) throw new Error("Enter a question.");
+    const result = await post("questions", { id:q?.id, type, poolId:pool.id, stemMd:field("question"), options, answer, explanationMd:field("explanation"), status:field("status") });
+    done(result.versioned ? "New version saved. The old question is retired." : "Question saved.");
+  }
+  return <Editor title={q ? "Edit question" : "New question"} action="Save question" close={close} save={save}>
+    <p className="mut">{pool.certCode} · {pool.title}</p>
+    <label>Question type<select className="input" value={type} disabled={!!q} onChange={e => {
+      setType(e.target.value); setRows(rows.map(row => ({ ...row,correct:false })));
+    }}>{Object.entries(types).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    <label>Question<textarea name="question" className="input" required defaultValue={q?.stemMd} /></label>
+    {(single || type === "multi_choice") && <fieldset><legend>{single ? "Mark the correct choice" : "Mark all correct choices"}</legend>
+      {rows.map((row,i) => <div className="author-choice" key={i}>
+        <input type={single ? "radio" : "checkbox"} name="correct" checked={row.correct} aria-label={`Choice ${i+1} is correct`}
+          onChange={e => setRows(rows.map((r,n) => ({ ...r,correct:i === n ? e.target.checked : !single && r.correct })))} />
+        <input className="input" aria-label={`Choice ${i+1}`} placeholder={`Choice ${i+1}`} required value={row.text} onChange={e => setRows(rows.map((r,n) => i === n ? { ...r,text:e.target.value } : r))} />
+        <button className="btn ghost small" type="button" aria-label={`Remove choice ${i+1}`} disabled={rows.length <= 2} onClick={() => setRows(rows.filter((_,n) => i !== n))}><X size={16} /></button>
+      </div>)}
+      <button className="btn ghost small" type="button" disabled={rows.length >= 26} onClick={() => setRows([...rows,{ text:"",correct:false }])}>Add choice</button>
+    </fieldset>}
+    {type === "true_false" && <label>Correct answer<select name="value" className="input" required defaultValue={q ? String(q.answer.value) : ""}><option value="">Choose an answer</option><option value="true">True</option><option value="false">False</option></select></label>}
+    {type === "fill_blank" && <><label>Accepted answers, one per line<textarea className="input" name="accept" required defaultValue={(q?.answer.accept as string[])?.join("\n")} /></label>
+      <label>Hint in the answer box (optional)<input className="input" name="placeholder" defaultValue={String(q?.options.placeholder ?? "")} /></label></>}
+    {type === "drag_order" && <label>Steps in correct order, one per line<textarea className="input" name="order" required defaultValue={order.map(id => items.find(o => o.id === id)?.text).join("\n")} /><small>Students see shuffled steps.</small></label>}
+    {type === "drag_match" && <fieldset><legend>Enter each item beside its correct match</legend>
+      {matches.map((row,i) => <div className="author-choice" key={i}>
+        <input className="input" required aria-label={`Item ${i+1}`} placeholder="Item" value={row.text} onChange={e => setMatches(matches.map((r,n) => i === n ? { ...r,text:e.target.value } : r))} />
+        <input className="input" required aria-label={`Match ${i+1}`} placeholder="Match" value={row.match} onChange={e => setMatches(matches.map((r,n) => i === n ? { ...r,match:e.target.value } : r))} />
+        <button className="btn ghost small" type="button" aria-label={`Remove pair ${i+1}`} disabled={matches.length <= 2} onClick={() => setMatches(matches.filter((_,n) => i !== n))}><X size={16} /></button>
+      </div>)}<button type="button" className="btn ghost small" onClick={() => setMatches([...matches,{ text:"",match:"" }])}>Add pair</button>
+    </fieldset>}
+    <label>Explanation for the score report (optional)<textarea name="explanation" className="input" defaultValue={q?.explanationMd} /></label>
+    <label>Status<select className="input" name="status" defaultValue={q?.status ?? "live"}><option value="draft">Draft</option><option value="review">In review</option><option value="live">Live</option><option value="retired">Retired</option></select>
+      <small>Only live questions appear in new exams.</small></label>
+  </Editor>;
 }
 
-export default function BankManager({ pools, questions }: { pools: Pool[]; questions: Question[] }) {
+export default function BankManager({ pools, questions, courses }: { pools: Pool[]; questions: Question[]; courses: Course[] }) {
   const router = useRouter();
-  const [activePool, setActivePool] = useState(pools[0]?.id ?? "");
-  const [drawer, setDrawer] = useState<null | { q?: Question }>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [toast, setToast] = useState<{ text: string; err?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // pool form
-  const [pCert, setPCert] = useState("AZ-900");
-  const [pDomain, setPDomain] = useState("");
-  const [pTitle, setPTitle] = useState("");
-
-  // question form
-  const [qType, setQType] = useState<(typeof TYPES)[number]>("single_choice");
-  const [stem, setStem] = useState("");
-  const [choicesText, setChoicesText] = useState("");
-  const [answerText, setAnswerText] = useState("");
-  const [pairsLeft, setPairsLeft] = useState("");
-  const [pairsRight, setPairsRight] = useState("");
-  const [explanation, setExplanation] = useState("");
-  const [qStatus, setQStatus] = useState("live");
-
-  // CSV import
-  const [csv, setCsv] = useState("");
-
-  const visible = useMemo(() => questions.filter((q) => q.poolId === activePool), [questions, activePool]);
-
-  function openQuestion(q?: Question) {
-    setDrawer({ q });
-    if (!q) {
-      setQType("single_choice"); setStem(""); setChoicesText(""); setAnswerText(""); setPairsLeft(""); setPairsRight(""); setExplanation(""); setQStatus("live");
-      return;
-    }
-    setQType(q.type as never);
-    setStem(q.stemMd);
-    setExplanation(q.explanationMd);
-    setQStatus(q.status);
-    if (q.type === "single_choice" || q.type === "multi_choice") {
-      setChoicesText((q.options.choices as { text: string }[]).map((c) => c.text).join("\n"));
-      setAnswerText(q.type === "single_choice" ? q.answer.choice : (q.answer.choices as string[]).join(","));
-    } else if (q.type === "true_false") {
-      setAnswerText(String(q.answer.value));
-    } else if (q.type === "fill_blank") {
-      setChoicesText(q.options.placeholder ?? "");
-      setAnswerText((q.answer.accept as string[]).join(","));
-    } else if (q.type === "drag_order") {
-      setChoicesText((q.options.items as { text: string }[]).map((c) => c.text).join("\n"));
-      setAnswerText((q.answer.order as string[]).join(","));
-    } else if (q.type === "drag_match") {
-      setPairsLeft((q.options.left as { text: string }[]).map((c) => c.text).join("\n"));
-      setPairsRight((q.options.right as { text: string }[]).map((c) => c.text).join("\n"));
-      setAnswerText(Object.entries(q.answer.pairs as Record<string, string>).map(([l, r]) => `${l}:${r}`).join(","));
-    }
+  const [poolId, setPool] = useState(pools[0]?.id ?? "");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [panel,setPanel] = useState<"pool" | "question" | "csv" | Question | null>(null);
+  const [message,setMessage] = useState("");
+  const [csv,setCsv] = useState("");
+  const [fileError,setFileError] = useState("");
+  const pool = pools.find(p => p.id === poolId);
+  const group = questions.filter(q => q.poolId === poolId);
+  const visible = group.filter(q => (!status || q.status === status) && q.stemMd.toLowerCase().includes(search.toLowerCase().trim()));
+  function close() { setPanel(null); setFileError(""); }
+  function done(text:string) { close(); setMessage(text); setSearch(""); setStatus(""); router.refresh(); }
+  async function create(form:FormData) {
+    const course = courses.find(c => c.id === form.get("course"));
+    if (!course) throw new Error("Choose a course.");
+    const title = String(form.get("title")).trim(), domainCode = String(form.get("code")).trim();
+    if (!title || !domainCode) throw new Error("Enter a name and topic code.");
+    const data = await post("pools", { title,domainCode,certCode:course.certCode });
+    setPool(data.id); done(`Created ${title}. Add questions or import a CSV.`);
   }
-
-  function build(): { options: Record<string, unknown>; answer: Record<string, unknown> } {
-    const ids = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i));
-    if (qType === "single_choice" || qType === "multi_choice") {
-      const lines = choicesText.split("\n").map((s) => s.trim()).filter(Boolean);
-      const choices = lines.map((text, i) => ({ id: ids(lines.length)[i], text }));
-      return qType === "single_choice"
-        ? { options: { choices }, answer: { choice: answerText.trim().toLowerCase() } }
-        : { options: { choices, select: answerText.split(",").length }, answer: { choices: answerText.split(",").map((s) => s.trim().toLowerCase()) } };
-    }
-    if (qType === "true_false") return { options: {}, answer: { value: answerText.trim().toLowerCase() === "true" } };
-    if (qType === "fill_blank") return { options: { placeholder: choicesText.trim() }, answer: { accept: answerText.split(",").map((s) => s.trim()) } };
-    if (qType === "drag_order") {
-      const lines = choicesText.split("\n").map((s) => s.trim()).filter(Boolean);
-      const items = lines.map((text, i) => ({ id: `i${i + 1}`, text }));
-      return { options: { items }, answer: { order: answerText.split(",").map((s) => s.trim()) } };
-    }
-    // drag_match
-    const l = pairsLeft.split("\n").map((s) => s.trim()).filter(Boolean).map((text, i) => ({ id: `l${i + 1}`, text }));
-    const r = pairsRight.split("\n").map((s) => s.trim()).filter(Boolean).map((text, i) => ({ id: `r${i + 1}`, text }));
-    const pairs: Record<string, string> = {};
-    for (const kv of answerText.split(",").map((s) => s.trim()).filter(Boolean)) {
-      const [lk, rk] = kv.split(":").map((s) => s.trim());
-      pairs[lk] = rk;
-    }
-    return { options: { left: l, right: r }, answer: { pairs } };
-  }
-
-  async function saveQuestion() {
-    if (!stem.trim() || !activePool) return;
-    setBusy(true);
-    try {
-      const { options, answer } = build();
-      const res = await post("/api/studio/questions", {
-        id: drawer?.q?.id, poolId: activePool, type: qType, stemMd: stem, options, answer, explanationMd: explanation, status: qStatus,
-      });
-      setDrawer(null);
-      setToast({ text: res.versioned ? "Question versioned — old copy retired" : "Question saved" });
+  async function upload() {
+    if (!csv.trim()) throw new Error("Choose a CSV file or paste rows.");
+    const result = await post("questions/import", { poolId,csv });
+    if (result.errors?.length) {
       router.refresh();
-    } catch (e) { setToast({ text: (e as Error).message, err: true }); }
-    setBusy(false);
+      if (result.imported) setCsv("");
+      throw new Error(`${result.imported} saved as drafts. ${result.errors.join(" ")}`);
+    }
+    setCsv(""); done(`Imported ${result.imported} as drafts. Review each question and set its status to Live.`); setStatus("draft");
   }
-
-  async function createPool(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      const res = await post("/api/studio/pools", { certCode: pCert.trim().toUpperCase(), domainCode: pDomain.trim(), title: pTitle.trim() });
-      setActivePool(res.id);
-      setPDomain(""); setPTitle("");
-      router.refresh();
-    } catch (e2) { setToast({ text: (e2 as Error).message, err: true }); }
-  }
-
-  async function runImport() {
-    setBusy(true);
-    try {
-      const res = await post("/api/studio/questions/import", { poolId: activePool, csv });
-      setToast({ text: `${res.imported} imported as drafts${res.errors.length ? ` · ${res.errors.length} line(s) skipped` : ""}` });
-      setCsv(""); setImportOpen(false);
-      router.refresh();
-    } catch (e) { setToast({ text: (e as Error).message, err: true }); }
-    setBusy(false);
-  }
-
-  const answerHelp: Record<string, string> = {
-    single_choice: "Answer = the letter of the correct choice, e.g. b",
-    multi_choice: "Answer = correct letters comma-separated, e.g. a,c",
-    true_false: "Answer = true or false",
-    fill_blank: "Options box = input placeholder · Answer = accepted answers comma-separated",
-    drag_order: "Items get ids i1,i2,… in the order typed. Answer = correct id order, e.g. i2,i1,i3",
-    drag_match: "Left/right get ids l1…,r1…. Answer = pairs like l1:r2,l2:r1",
-  };
-
-  return (
-    <>
-      <div className="main-head">
-        <h1>Question bank</h1>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="btn ghost small" onClick={() => setImportOpen(true)} disabled={!activePool}>Import CSV</button>
-          <button className="btn small" onClick={() => openQuestion()} disabled={!activePool}>+ Question</button>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
-        {pools.map((p) => (
-          <button key={p.id} className={`btn ghost small${p.id === activePool ? "" : ""}`}
-            style={p.id === activePool ? { borderColor: "var(--accent)", color: "var(--accent-bright)" } : {}}
-            onClick={() => setActivePool(p.id)}>
-            {p.certCode} · {p.domainCode} {p.title}
-          </button>
-        ))}
-      </div>
-
-      <div className="tbl-wrap" style={{ marginBottom: 24 }}>
-        <table className="tbl">
-          <thead><tr><th>Stem</th><th>Type</th><th>Status</th><th>p-value</th><th aria-label="Actions" /></tr></thead>
-          <tbody>
-            {visible.map((q) => (
-              <tr key={q.id}>
-                <td style={{ maxWidth: 420 }}><b>{q.stemMd.slice(0, 110)}{q.stemMd.length > 110 ? "…" : ""}</b></td>
-                <td className="mono" style={{ fontSize: "0.75rem" }}>{q.type}</td>
-                <td>{q.status === "live" ? <span className="tag ok">live</span> : <span className="tag warn">{q.status}</span>}</td>
-                <td className="mono">{q.stats && q.stats.attempts > 0 ? (q.stats.correct / q.stats.attempts).toFixed(2) : "—"}</td>
-                <td><button className="btn ghost small" onClick={() => openQuestion(q)}>Edit</button></td>
-              </tr>
-            ))}
-            {visible.length === 0 && <tr><td colSpan={5} className="mut">No questions in this pool yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      <form onSubmit={createPool} className="panel" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <div className="field" style={{ margin: 0, width: 120 }}>
-          <label htmlFor="pc">Cert</label>
-          <input id="pc" className="input mono" value={pCert} onChange={(e) => setPCert(e.target.value)} required />
-        </div>
-        <div className="field" style={{ margin: 0, width: 90 }}>
-          <label htmlFor="pd">Domain</label>
-          <input id="pd" className="input mono" placeholder="D1" value={pDomain} onChange={(e) => setPDomain(e.target.value)} required />
-        </div>
-        <div className="field" style={{ margin: 0, flex: "1 1 220px" }}>
-          <label htmlFor="pt">Pool title</label>
-          <input id="pt" className="input" placeholder="Describe cloud concepts" value={pTitle} onChange={(e) => setPTitle(e.target.value)} required />
-        </div>
-        <button className="btn ghost">Add pool</button>
-      </form>
-
-      {drawer && (
-        <>
-          <div className="drawer-veil" onClick={() => setDrawer(null)} />
-          <div className="drawer" role="dialog" aria-label="Question editor">
-            <h2>{drawer.q ? "Edit question" : "New question"}</h2>
-            <div className="field">
-              <label htmlFor="qt">Type</label>
-              <select id="qt" className="input" value={qType} onChange={(e) => setQType(e.target.value as never)} disabled={Boolean(drawer.q)}>
-                {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="qs">Question stem (Markdown)</label>
-              <textarea id="qs" className="input" style={{ minHeight: 110 }} value={stem} onChange={(e) => setStem(e.target.value)} />
-            </div>
-            {(qType === "single_choice" || qType === "multi_choice" || qType === "drag_order") && (
-              <div className="field">
-                <label htmlFor="qc">{qType === "drag_order" ? "Items — one per line" : "Choices — one per line (auto-lettered a, b, c…)"}</label>
-                <textarea id="qc" className="input" style={{ minHeight: 110 }} value={choicesText} onChange={(e) => setChoicesText(e.target.value)} />
-              </div>
-            )}
-            {qType === "fill_blank" && (
-              <div className="field">
-                <label htmlFor="qp">Input placeholder</label>
-                <input id="qp" className="input" value={choicesText} onChange={(e) => setChoicesText(e.target.value)} />
-              </div>
-            )}
-            {qType === "drag_match" && (
-              <>
-                <div className="field">
-                  <label htmlFor="ql">Left column — one per line (ids l1, l2…)</label>
-                  <textarea id="ql" className="input" value={pairsLeft} onChange={(e) => setPairsLeft(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="qr">Right column — one per line (ids r1, r2…)</label>
-                  <textarea id="qr" className="input" value={pairsRight} onChange={(e) => setPairsRight(e.target.value)} />
-                </div>
-              </>
-            )}
-            <div className="field">
-              <label htmlFor="qa">Answer</label>
-              <input id="qa" className="input mono" value={answerText} onChange={(e) => setAnswerText(e.target.value)} />
-              <span className="hint">{answerHelp[qType]}</span>
-            </div>
-            <div className="field">
-              <label htmlFor="qe">Explanation (shown after answering / in the report)</label>
-              <textarea id="qe" className="input" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="qst">Status</label>
-              <select id="qst" className="input" value={qStatus} onChange={(e) => setQStatus(e.target.value)}>
-                <option value="draft">draft</option>
-                <option value="review">review</option>
-                <option value="live">live</option>
-                <option value="retired">retired</option>
-              </select>
-              <span className="hint">Editing a live question retires the original and creates a fresh version — past attempts keep their history.</span>
-            </div>
-            <div className="drawer-actions">
-              <button className={`btn${busy ? " loading" : ""}`} onClick={saveQuestion} disabled={busy || !stem.trim()}>Save question</button>
-              <button className="btn ghost" onClick={() => setDrawer(null)}>Cancel</button>
-            </div>
-          </div>
-        </>
-      )}
-
-      {importOpen && (
-        <>
-          <div className="drawer-veil" onClick={() => setImportOpen(false)} />
-          <div className="drawer" role="dialog" aria-label="CSV import">
-            <h2>Import questions</h2>
-            <p className="mut" style={{ fontSize: "0.85rem" }}>
-              One question per line, pipe-separated:<br />
-              <code style={{ fontSize: "0.75rem" }}>type|stem|choiceA;choiceB;choiceC|answer|explanation</code><br />
-              Types: single_choice (answer = letter), multi_choice (a,c), true_false (true/false), fill_blank (choices column = placeholder, answer = accepted,values). Imports land as <b>drafts</b> for review.
-            </p>
-            <div className="field">
-              <label htmlFor="ic">CSV lines</label>
-              <textarea id="ic" className="input mono" style={{ minHeight: 220, fontSize: "0.8rem" }} value={csv} onChange={(e) => setCsv(e.target.value)} />
-            </div>
-            <div className="drawer-actions">
-              <button className={`btn${busy ? " loading" : ""}`} onClick={runImport} disabled={busy || !csv.trim()}>Import into this pool</button>
-              <button className="btn ghost" onClick={() => setImportOpen(false)}>Cancel</button>
-            </div>
-          </div>
-        </>
-      )}
-      {toast && <div className={`toast${toast.err ? " err" : ""}`} role="status">{toast.text}</div>}
-    </>
-  );
+  return <div className="author-page">
+    <div className="main-head"><h1>Question bank</h1><div className="author-select">
+      <button className="btn ghost" disabled={!courses.length} onClick={() => setPanel("pool")}>New pool</button>
+      {pool && <><button className="btn ghost" onClick={() => setPanel("csv")}><Upload size={16} />Import CSV</button>
+        <button className="btn" onClick={() => setPanel("question")}><Plus size={18} />New question</button></>}
+    </div></div>
+    {message && <p role="status">{message}</p>}
+    {!courses.length ? <p className="panel"><Link href="/studio/courses">Create a course</Link> before adding a question pool.</p> : !pools.length ? <p className="panel">Create a pool to group questions by topic. Use the same pool for practice and timed mocks.</p> : null}
+    {pools.length > 0 && <div className="author-tools"><label>Question pool<select className="input" value={poolId} onChange={e => { setPool(e.target.value); setMessage(""); setSearch(""); setStatus(""); }}>
+      {pools.map(p => <option key={p.id} value={p.id}>{p.certCode} · {p.domainCode} · {p.title}</option>)}</select></label>
+      <label>Find a question<input type="search" className="input" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search question text" /></label>
+      <label>Status<select className="input" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="review">In review</option><option value="retired">Retired</option></select></label>
+    </div>}
+    {pool && <><div className="author-end"><p className="mut">{group.filter(q => q.status === "live").length} live out of {group.length} in this pool</p><Link href="/studio/exams">Build an exam</Link></div>
+      {visible.length ? <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Question</th><th>Type</th><th>Status</th><th>Results</th><th>Actions</th></tr></thead>
+        <tbody>{visible.map(q => <tr key={q.id}><td><b>{q.stemMd.slice(0,140)}{q.stemMd.length > 140 && "…"}</b></td><td>{types[q.type]}</td>
+          <td><span className={`tag ${q.status === "live" ? "ok" : "warn"}`}>{q.status}</span></td><td>{q.stats?.attempts ? `${q.stats.correct}/${q.stats.attempts} correct` : "Not attempted"}</td>
+          <td><button className="btn ghost small" aria-label={`Edit ${q.stemMd.slice(0,60)}`} onClick={() => setPanel(q)}>Edit</button></td></tr>)}</tbody>
+      </table></div> : <p className="panel">{group.length ? "No matches. Try a different search or status." : "Add your first question or import a CSV into this pool."}</p>}
+    </>}
+    {panel === "pool" && <Editor title="New question pool" action="Create pool" close={close} save={create}>
+      <label>Course<select name="course" className="input" required defaultValue={courses.find(c => c.certCode === pool?.certCode)?.id}>{courses.map(c => <option key={c.id} value={c.id}>{c.title} ({c.certCode})</option>)}</select><small>Courses with the same code can share questions.</small></label>
+      <label>Pool name<input className="input" name="title" placeholder="Cloud concepts" required /></label>
+      <label>Topic code<input className="input" name="code" placeholder="D1" required /></label>
+    </Editor>}
+    {panel === "csv" && pool && <Editor title="Import questions" action="Import as drafts" close={close} save={upload}>
+      <p>Import into <b>{pool.title}</b>. <a download="question-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`}>Download CSV template</a></p>
+      <p className="mut">Use the template for single choice, multiple choice, true or false and fill in the blank. Separate options with semicolons. Use letters for correct choices, such as b or “a,c”.</p>
+      <label>Choose CSV file<input className="input" type="file" accept=".csv,.txt,text/csv" onChange={async e => {
+        const file = e.target.files?.[0]; if (!file) return;
+        setFileError(""); setCsv("");
+        if (file.size > 2000000) return setFileError("Choose a file smaller than 2 MB.");
+        try { setCsv(await file.text()); } catch { setFileError("Could not read this file. Paste the rows instead."); }
+      }} /></label>
+      {fileError && <p role="alert">{fileError}</p>}
+      <label>CSV rows<textarea className="input" rows={8} value={csv} onChange={e => setCsv(e.target.value)} placeholder={template} required /></label>
+    </Editor>}
+    {pool && panel && (panel === "question" || typeof panel === "object") && <QuestionEditor pool={pool} q={panel === "question" ? undefined : panel} close={close} done={done} />}
+  </div>;
 }

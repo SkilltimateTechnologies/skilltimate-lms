@@ -5,7 +5,7 @@ import { test } from "node:test";
 import LessonView from "../src/components/players/LessonView";
 import type { Classroom } from "../src/services/learning";
 import { parseVideo } from "../src/lib/video";
-import { videoSrc, playbackSeconds, resourceUrl, matchingModules } from "../src/components/players/lesson";
+import { videoSrc, playbackSeconds, subscription, resourceUrl, matchingModules } from "../src/components/players/lesson";
 
 const yt = parseVideo("https://youtu.be/abcdefghijk")!;
 const vimeo = parseVideo("https://vimeo.com/123/abc")!;
@@ -18,6 +18,12 @@ test("resume URLs preserve Vimeo privacy hashes and use only validated embed hos
   assert.equal(url.searchParams.get("origin"), "https://learn.example.test");
   assert.equal(url.searchParams.get("start"), "38");
   assert.equal(videoSrc(vimeo, 0), vimeo.embedUrl);
+});
+
+test("player subscriptions request time updates rather than loading third-party scripts", () => {
+  assert.deepEqual(subscription(yt), { event: "listening", id: 1 });
+  assert.deepEqual(subscription(vimeo), { method: "addEventListener", value: "timeupdate" });
+  assert.deepEqual(subscription(gumlet), { context: "player.js", version: "3.0", method: "addEventListener", value: "timeupdate", listener: "lesson" });
 });
 
 test("bookmarks accept bounded time messages only from the active frame and exact provider origin", () => {
@@ -64,7 +70,7 @@ function render(kind: string, content: Record<string, unknown>, status = "publis
 test("student classroom puts the selected lesson, safe materials, notes and outline together", () => {
   const html = render("video", { url: "https://youtu.be/abcdefghijk", transcript: "Spoken words", description: "Overview",
     resources: [{ title: "Handout", url: "https://example.test/book" }, { title: "invalid", url: "javascript:alert(1)" }] });
-  for (const text of ["Networking", "Search lessons", "Routing", "Previous", "Complete", "Spoken words", "Handout", "My notes", "Save note",
+  for (const text of ["Networking", "Search lessons", "Routing", "Previous", "Complete", "Spoken words", "Handout", "My notes", "Save note", "Edit note",
     "youtube-nocookie.com/embed/abcdefghijk", "/learn/exams", "/learn/networking/three", "&lt;script&gt;"]) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /<script>|javascript:|Draft preview/);
 });
@@ -73,7 +79,7 @@ test("draft previews show a way back to Studio, invalid providers and PDFs never
   const html = render("video", { url: "https://evil.example.test/embed/1" }, "draft");
   assert.match(html, /Draft preview/);
   assert.match(html, /studio\/courses\/c/);
-  assert.doesNotMatch(html, /<iframe/);
+  assert.doesNotMatch(html, /<iframe|>Details<|Complete and continue/);
   const pdf = render("pdf", { url: "https://example.test/lesson.pdf" });
   assert.match(pdf, /Open PDF/);
   assert.doesNotMatch(pdf, /<iframe/);

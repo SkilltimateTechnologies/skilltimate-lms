@@ -27,7 +27,7 @@ export default function RedeemCode() {
         <p className="mut" style={{ margin: 0, fontSize: "0.85rem" }}>Codes come from your college batch or from Skilltimate directly.</p>
       </div>
       <div style={{ display: "flex", gap: 8, marginLeft: "auto", flexWrap: "wrap" }}>
-        <input className="input" style={{ width: 190, textTransform: "uppercase", fontFamily: "var(--font-mono)" }} placeholder="AZ900-XXXX" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Access code" />
+        <input className="input" style={{ width: 190, textTransform: "uppercase", fontFamily: "var(--font-mono)" }} placeholder="Access code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Access code" />
         <button className={`btn${busy ? " loading" : ""}`} disabled={busy || !code.trim()}>Redeem</button>
       </div>
       {msg && <p role="status" style={{ width: "100%", margin: 0, fontSize: "0.85rem", color: msg.err ? "var(--danger)" : "var(--ok)" }}>{msg.text}</p>}

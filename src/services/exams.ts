@@ -53,12 +53,11 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-// A published standalone exam is available to any signed-in user. Linked
-// exams inherit course visibility, even when accessed via an old attempt URL.
+// Exam access follows course visibility, including when using an old attempt URL.
 function visibleExam(user: SessionUser) {
   const staff = user.role === "admin" || user.role === "instructor";
   return and(eq(schema.exams.status, "published"), sql`(
-    ${schema.exams.courseId} IS NULL OR EXISTS (
+    EXISTS (
       SELECT 1 FROM courses c WHERE c.id = ${schema.exams.courseId} AND c.status = 'published'
       AND (c.access_mode = 'open' OR ${staff ? 1 : 0} OR EXISTS (
         SELECT 1 FROM access_grants g WHERE g.course_id = c.id AND g.user_id = ${user.id}

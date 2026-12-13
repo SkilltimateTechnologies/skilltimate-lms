@@ -1,123 +1,79 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { CheckCircle2, ChevronLeft, Flag } from "lucide-react";
+import { AuthError, requireUser } from "@/lib/session";
 import { getResult } from "@/services/exams";
 import { md } from "@/lib/md";
 import PassBurst from "@/components/PassBurst";
-import { XP_RULES } from "@/services/game";
+import StartExam from "@/components/StartExam";
+import "../../exams/exams.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Score report" };
 
-function AnswerText({ type, options, value }: { type: string; options: any; value: any }) {
-  if (value == null) return <span className="faint">— unanswered</span>;
-  const choiceText = (id: string) => (options.choices as { id: string; text: string }[])?.find((c) => c.id === id)?.text ?? id;
-  switch (type) {
-    case "single_choice": return <span>{choiceText(value.choice)}</span>;
-    case "multi_choice": return <span>{(value.choices as string[]).map(choiceText).join(" · ")}</span>;
-    case "true_false": return <span>{value.value ? "True" : "False"}</span>;
-    case "fill_blank": return <span className="mono">{value.text || value.accept?.join(", ")}</span>;
-    case "drag_order": {
-      const byId = new Map((options.items as { id: string; text: string }[]).map((i) => [i.id, i.text]));
-      return <span>{(value.order as string[]).map((id) => byId.get(id)).join(" → ")}</span>;
-    }
-    case "drag_match": {
-      const left = new Map((options.left as { id: string; text: string }[]).map((i) => [i.id, i.text]));
-      const right = new Map((options.right as { id: string; text: string }[]).map((i) => [i.id, i.text]));
-      return <span>{Object.entries(value.pairs as Record<string, string>).map(([l, r]) => `${left.get(l)} → ${right.get(r)}`).join(" · ")}</span>;
-    }
-    default: return <span className="mono">{JSON.stringify(value)}</span>;
+type Review = Awaited<ReturnType<typeof getResult>>["review"][number];
+function describe(q: Review, value: Record<string, unknown> | null) {
+  if (!value) return "Not answered";
+  const list = (name: string) => (q.options[name] ?? []) as { id: string; text: string }[];
+  const text = (name: string, id: unknown) => list(name).find(item => item.id === id)?.text || "No selection";
+  switch (q.type) {
+    case "single_choice": return text("choices", value.choice);
+    case "multi_choice": return Array.isArray(value.choices) && value.choices.length ? value.choices.map(v => text("choices",v)).join("; ") : "Not answered";
+    case "drag_order": return Array.isArray(value.order) ? value.order.map((v,i) => `${i+1}. ${text("items",v)}`).join("\n") : "Not answered";
+    case "drag_match": return list("left").map(l => `${l.text}: ${text("right", (value.pairs as Record<string,string>)?.[l.id])}`).join("\n");
+    case "true_false": return value.value ? "True" : "False";
+    case "fill_blank": return Array.isArray(value.accept) ? value.accept.join(" or ") : String(value.text ?? "").trim() || "Not answered";
   }
 }
 
-export default async function ResultPage({ params }: { params: Promise<{ attemptId: string }> }) {
+export default async function ResultPage({ params, searchParams }: { params: Promise<{ attemptId: string }>; searchParams: Promise<{ show?: string }> }) {
   const { attemptId } = await params;
+  const { show } = await searchParams;
   const session = await requireUser();
-  const { attempt, exam, review, trend } = await getResult(session.user, attemptId);
-  const pass = Boolean(attempt.passed);
-  const correct = review.filter((r) => r.isCorrect).length;
-
-  return (
-    <>
-      <div className="main-head">
-        <div>
-          <p className="faint" style={{ margin: 0, fontSize: "0.8rem" }}><Link href="/learn/exams" className="mut">Mock exams</Link> · {exam.certCode}</p>
-          <h1 style={{ marginTop: 4 }}>{exam.title}</h1>
-        </div>
+  const data = await getResult(session.user, attemptId).catch(error => {
+    if (error instanceof AuthError && error.status === 409) redirect(`/exam/${attemptId}`);
+    if (error instanceof AuthError) return null;
+    throw error;
+  });
+  if (!data) return <div className="panel"><h1>Report unavailable</h1><p>Check that you’re signed in with the account you used for this exam.</p><Link className="btn" href="/learn/exams">Back to exams</Link></div>;
+  const { attempt, exam, review, trend } = data;
+  const correct = attempt.rawScore ?? 0;
+  const skipped = review.filter(q => describe(q,q.response) === "Not answered").length;
+  const topics = [...(attempt.domainScores ?? [])].sort((a,b) => a.correct/a.total - b.correct/b.total);
+  const timed = exam.mode === "simulation";
+  const filter = show === "missed" || show === "flagged" ? show : "all";
+  const questions = review.filter(q => filter === "all" || (filter === "missed" ? !q.isCorrect : q.isFlagged));
+  const when = (ms: number) => new Date(ms).toLocaleString("en-GB", { dateStyle:"medium", timeStyle:"short" });
+  return <div className="exam-page">
+    <Link className="exam-back" href="/learn/exams"><ChevronLeft size={16} />All exams</Link>
+    <div className="main-head"><h1>{exam.title}</h1></div>
+    <section className="panel exam-outcome">
+      <div><h2 data-pass={!!attempt.passed}>{attempt.passed ? <><CheckCircle2 />Passed</> : "Below pass mark"} · {attempt.scaledScore}/1000</h2>
+        <p>{correct} correct, {review.length-correct-skipped} incorrect, {skipped} skipped. Pass mark: {exam.passScaled}/1000.</p>
+        <div className="exam-facts"><span>{timed ? "Timed mock" : "Practice"}</span><span>{attempt.status === "auto_submitted" ? "Time expired. Saved answers submitted" : "Submitted"} {when(attempt.submittedAt ?? attempt.startedAt)}</span></div>
       </div>
-
-      {pass && <PassBurst xpNote={`+${XP_RULES.attempt + XP_RULES.pass} XP — ${XP_RULES.attempt} for the attempt, ${XP_RULES.pass} pass bonus`} />}
-      {!pass && <p className="xp-note quiet">+{XP_RULES.attempt} XP for the attempt — every mock counts.</p>}
-      <div className={`verdict ${pass ? "pass" : "fail"}`}>
-        <div>
-          <span className="scaled">{attempt.scaledScore}</span>
-          <span className="mut mono">/1000</span>
-        </div>
-        <div style={{ minWidth: 0 }}>
-          {pass ? <span className="tag ok">PASS · at or above {exam.passScaled}</span> : <span className="tag danger">BELOW {exam.passScaled}</span>}
-          <p className="mut" style={{ margin: "8px 0 0", fontSize: "0.9rem" }}>
-            {correct} of {review.length} correct · {attempt.status === "auto_submitted" ? "auto-submitted when time ended" : "submitted"} ·{" "}
-            {new Date(attempt.submittedAt ?? attempt.startedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-          </p>
-        </div>
-        {trend.length > 1 && (
-          <div style={{ marginLeft: "auto", minWidth: "min(260px, 100%)" }}>
-            <p className="faint" style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 4px" }}>Score trend — this exam</p>
-            <div className="trend">
-              {trend.map((t, i) => (
-                <div key={t.id} className={`bar${i === trend.length - 1 ? " latest" : ""}`} style={{ height: `${Math.max(6, (t.scaled / 1000) * 100)}%` }}>
-                  <span>{t.scaled}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {attempt.domainScores && attempt.domainScores.length > 0 && (
-        <div className="panel" style={{ marginBottom: 24 }}>
-          <h3 style={{ marginTop: 0 }}>Performance by domain</h3>
-          {attempt.domainScores.map((d) => {
-            const pct = d.total ? Math.round((100 * d.correct) / d.total) : 0;
-            return (
-              <div className={`dbar${pct < 60 ? " low" : ""}`} key={d.domainCode}>
-                <div className="dl"><span>{d.title}</span><b>{d.correct}/{d.total}</b></div>
-                <div className="track"><i className="fill" style={{ width: `${pct}%` }} /></div>
-              </div>
-            );
-          })}
-          <p className="faint" style={{ margin: 0, fontSize: "0.8rem" }}>Domains under 60% are highlighted — revise those modules before your next sitting.</p>
-        </div>
-      )}
-
-      <h2 style={{ fontSize: "1.25rem" }}>Full review</h2>
-      {review.map((r) => (
-        <div className="rev" key={r.position}>
-          <div className="rh">
-            <span className="n mono">Q{r.position + 1}</span>
-            {r.isCorrect ? <span className="tag ok">correct</span> : <span className="tag danger">{r.response == null ? "unanswered" : "incorrect"}</span>}
-            <span className="faint mono" style={{ fontSize: "0.72rem" }}>{r.type.replace("_", " ")}</span>
-          </div>
-          <div className="stem" style={{ fontSize: "0.98rem" }} dangerouslySetInnerHTML={{ __html: md(r.stemMd) }} />
-          <p style={{ margin: "0 0 6px", fontSize: "0.9rem" }}>
-            <span className="faint">Your answer · </span>
-            <AnswerText type={r.type} options={r.options} value={r.response} />
-          </p>
-          {!r.isCorrect && (
-            <p style={{ margin: "0 0 6px", fontSize: "0.9rem" }}>
-              <span className="faint">Correct answer · </span>
-              <span style={{ color: "var(--ok)" }}><AnswerText type={r.type} options={r.options} value={r.answer} /></span>
-            </p>
-          )}
-          {r.explanationMd && (
-            <div className="mut" style={{ fontSize: "0.9rem", borderTop: "1px solid var(--line-soft)", paddingTop: 10, marginTop: 10 }}
-              dangerouslySetInnerHTML={{ __html: md(r.explanationMd) }} />
-          )}
-        </div>
-      ))}
-      <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
-        <Link href="/learn/exams" className="btn">Take another mock</Link>
-        <Link href="/learn" className="btn ghost">Dashboard</Link>
-      </div>
-    </>
-  );
+      <StartExam examId={exam.id} resume={false} timed={timed} label={timed ? "Retake timed mock" : "Practice again"} />
+    </section>
+    {attempt.passed && <PassBurst />}
+    {topics.length > 0 && <section className="exam-group panel"><h2>Results by topic</h2>
+      {topics[0].correct < topics[0].total && <p className="mut">Start your review with <b>{topics[0].title}</b>. You missed {topics[0].total-topics[0].correct} of {topics[0].total} questions there.</p>}
+      {topics.map((d,i) => <div className="exam-topic" key={i}><span>{d.title}</span><progress max={d.total} value={d.correct} aria-label={d.title} /><b>{d.correct}/{d.total}</b></div>)}
+    </section>}
+    {trend.length > 1 && <details className="exam-group panel"><summary>Compare attempts ({trend.length})</summary>
+      {trend.slice().reverse().map(t => <Link key={t.id} className="exam-topic" aria-current={t.id === attemptId ? "page" : undefined} href={`/learn/results/${t.id}`}><span>{when(t.at)}{t.id === attemptId && " (this report)"}</span><progress max={1000} value={t.scaled} aria-label="Score" /><b>{t.scaled}</b></Link>)}
+    </details>}
+    <section className="exam-group" id="review"><h2>Answer review</h2>
+      <nav aria-label="Review filters" className="exam-filters">{([ ["all","All",review.length], ["missed","Missed",review.length-correct], ["flagged","Flagged",review.filter(q => q.isFlagged).length] ] as const).map(([key,label,n]) =>
+        <Link key={key} className={`btn small ${filter === key ? "" : "ghost"}`} href={`?show=${key}#review`} aria-current={filter === key ? "page" : undefined}>{label} ({n})</Link>)}</nav>
+      {!questions.length && <p className="mut">{filter === "flagged" ? "You didn’t flag any questions." : "You got every question right."}</p>}
+      <div className="panel exam-rows">{questions.map(q => <article className="exam-answer" key={q.position}>
+        <div className="exam-facts"><strong>Question {q.position+1}</strong><b data-pass={q.isCorrect}>{q.isCorrect ? "Correct" : !q.response ? "Skipped" : "Incorrect"}</b>{q.isFlagged && <Flag aria-label="Flagged" size={16} />}</div>
+        <div className="exam-prose" dangerouslySetInnerHTML={{ __html: md(q.stemMd) }} />
+        <dl><dt>Your answer</dt><dd>{describe(q, q.response)}</dd>
+          {(!q.isCorrect || q.type === "fill_blank") && <><dt>{q.type === "fill_blank" ? "Accepted answers" : "Correct answer"}</dt><dd>{describe(q, q.answer)}</dd></>}
+        </dl>
+        {q.explanationMd && <div className="exam-explain"><strong>Explanation</strong><div dangerouslySetInnerHTML={{ __html: md(q.explanationMd) }} /></div>}
+      </article>)}</div>
+    </section>
+  </div>;
 }

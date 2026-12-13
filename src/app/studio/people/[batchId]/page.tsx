@@ -39,7 +39,7 @@ export default async function GradebookPage({ params }: { params: Promise<{ batc
                     <td className="mono">{mine.length}</td>
                     <td className="mono">{best !== null ? `${best}/1000` : "—"}</td>
                     <td>{latest ? `${exams.find((e) => e.id === latest.examId)?.certCode ?? ""} · ${latest.scaledScore}` : "—"}</td>
-                    <td>{best !== null && best >= 700 ? <span className="tag ok">exam-ready</span> : mine.length > 0 ? <span className="tag warn">preparing</span> : <span className="faint">not started</span>}</td>
+                    <td>{mine.some(a=>a.passed) ? <span className="tag ok">exam-ready</span> : mine.length > 0 ? <span className="tag warn">preparing</span> : <span className="faint">not started</span>}</td>
                   </tr>
                 );
               })}

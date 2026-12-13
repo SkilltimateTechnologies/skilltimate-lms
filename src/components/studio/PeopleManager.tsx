@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 type U = { id: string; name: string; email: string; role: string };
 type Batch = { id: string; name: string; orgName: string | null };
 type Course = { id: string; title: string; certCode: string };
-type Grant = { userId: string; courseId: string };
+import type {Enrollment} from '@/services/roster';
+import { Search, Users, Check } from 'lucide-react';
 type Member = { batchId: string; userId: string };
 
 async function post(url: string, body: unknown) {
@@ -16,188 +17,37 @@ async function post(url: string, body: unknown) {
   return data;
 }
 
-export default function PeopleManager({ users, batches, courses, grants, members }: { users: U[]; batches: Batch[]; courses: Course[]; grants: Grant[]; members: Member[] }) {
-  const router = useRouter();
-  const [toast, setToast] = useState<{ text: string; err?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const [batchName, setBatchName] = useState("");
-  const [org, setOrg] = useState("");
-
-  const [provBatch, setProvBatch] = useState(batches[0]?.id ?? "");
-  const [provCsv, setProvCsv] = useState("");
-  const [provCourses, setProvCourses] = useState<string[]>([]);
-  const [provPass, setProvPass] = useState("");
-
-  const [invCode, setInvCode] = useState("");
-  const [invCourses, setInvCourses] = useState<string[]>([]);
-  const [invMax, setInvMax] = useState(100);
-
-  const [grantUser, setGrantUser] = useState("");
-  const [grantCourse, setGrantCourse] = useState(courses[0]?.id ?? "");
-
-  async function createBatch(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      const res = await post("/api/studio/batches", { name: batchName.trim(), orgName: org.trim() || undefined });
-      setBatchName(""); setOrg(""); setProvBatch(res.id);
-      setToast({ text: "Batch created" });
-      router.refresh();
-    } catch (err) { setToast({ text: (err as Error).message, err: true }); }
-  }
-
-  async function provision() {
-    setBusy(true);
-    try {
-      const res = await post("/api/studio/provision", { batchId: provBatch, csv: provCsv, courseIds: provCourses, tempPassword: provPass });
-      setToast({ text: `${res.created} account(s) created · ${res.enrolled} grant(s)${res.errors.length ? ` · ${res.errors.length} line(s) skipped` : ""}` });
-      setProvCsv("");
-      router.refresh();
-    } catch (err) { setToast({ text: (err as Error).message, err: true }); }
-    setBusy(false);
-  }
-
-  async function createInvite(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await post("/api/studio/invites", { code: invCode, courseIds: invCourses, maxUses: invMax });
-      setToast({ text: `Invite ${invCode.toUpperCase()} created` });
-      setInvCode("");
-      router.refresh();
-    } catch (err) { setToast({ text: (err as Error).message, err: true }); }
-  }
-
-  async function grant(e: React.FormEvent) {
-    e.preventDefault();
-    try {
-      await post("/api/studio/grants", { userId: grantUser, courseId: grantCourse });
-      setToast({ text: "Access granted" });
-      router.refresh();
-    } catch (err) { setToast({ text: (err as Error).message, err: true }); }
-  }
-
-  function toggle(list: string[], set: (v: string[]) => void, id: string) {
-    set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  }
-
-  return (
-    <>
-      <div className="main-head"><h1>People</h1></div>
-      <div className="panel-grid" style={{ marginBottom: 24 }}>
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Batches</h3>
-          {batches.map((b) => (
-            <p key={b.id} style={{ margin: "0 0 8px", display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <span><b>{b.name}</b>{b.orgName ? <span className="mut"> · {b.orgName}</span> : null}
-                <span className="faint mono" style={{ fontSize: "0.75rem" }}> · {members.filter((m) => m.batchId === b.id).length} members</span></span>
-              <Link href={`/studio/people/${b.id}`}>Gradebook →</Link>
-            </p>
-          ))}
-          {batches.length === 0 && <p className="mut" style={{ margin: 0 }}>No batches yet.</p>}
-          <form onSubmit={createBatch} style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-            <input className="input" style={{ flex: "1 1 140px" }} placeholder="Batch name" value={batchName} onChange={(e) => setBatchName(e.target.value)} required />
-            <input className="input" style={{ flex: "1 1 140px" }} placeholder="College (optional)" value={org} onChange={(e) => setOrg(e.target.value)} />
-            <button className="btn ghost small" disabled={!batchName.trim()}>Create</button>
-          </form>
-        </div>
-
-        <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Invite codes</h3>
-          <form onSubmit={createInvite}>
-            <div className="field">
-              <label htmlFor="ivc">Code</label>
-              <input id="ivc" className="input mono" style={{ textTransform: "uppercase" }} placeholder="AZ900-SPRING" value={invCode} onChange={(e) => setInvCode(e.target.value)} required />
-            </div>
-            <div className="field">
-              <label>Unlocks</label>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {courses.map((c) => (
-                  <button type="button" key={c.id} className="btn ghost small"
-                    style={invCourses.includes(c.id) ? { borderColor: "var(--accent)", color: "var(--accent-bright)" } : {}}
-                    onClick={() => toggle(invCourses, setInvCourses, c.id)}>
-                    {c.certCode}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="ivm">Max uses</label>
-              <input id="ivm" type="number" min={1} className="input mono" value={invMax} onChange={(e) => setInvMax(Number(e.target.value))} />
-            </div>
-            <button className="btn small" disabled={!invCode.trim() || invCourses.length === 0}>Create invite</button>
-          </form>
-        </div>
-      </div>
-
-      <div className="panel" style={{ marginBottom: 24 }}>
-        <h3 style={{ marginTop: 0 }}>Provision a batch from CSV</h3>
-        <p className="mut" style={{ fontSize: "0.85rem" }}>One student per line as <code>name,email</code>. Accounts are created with the temporary password below (existing accounts are simply enrolled). Share the password with the batch — students should change it after first sign-in.</p>
-        <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor="pvb">Batch</label>
-            <select id="pvb" className="input" value={provBatch} onChange={(e) => setProvBatch(e.target.value)}>
-              {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </div>
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor="pvp">Temp password (≥8 chars)</label>
-            <input id="pvp" className="input mono" value={provPass} onChange={(e) => setProvPass(e.target.value)} />
-          </div>
-          <div className="field" style={{ margin: 0 }}>
-            <label>Grant courses</label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {courses.map((c) => (
-                <button type="button" key={c.id} className="btn ghost small"
-                  style={provCourses.includes(c.id) ? { borderColor: "var(--accent)", color: "var(--accent-bright)" } : {}}
-                  onClick={() => toggle(provCourses, setProvCourses, c.id)}>
-                  {c.certCode}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="field" style={{ marginTop: 12 }}>
-          <label htmlFor="pvc">Students CSV</label>
-          <textarea id="pvc" className="input mono" style={{ minHeight: 130, fontSize: "0.82rem" }} placeholder={"Ananya Rao,ananya@college.edu\nRahul Verma,rahul@college.edu"} value={provCsv} onChange={(e) => setProvCsv(e.target.value)} />
-        </div>
-        <button className={`btn${busy ? " loading" : ""}`} disabled={busy || !provBatch || !provCsv.trim() || provPass.length < 8} onClick={provision}>
-          Provision students
-        </button>
-      </div>
-
-      <div className="panel" style={{ marginBottom: 24 }}>
-        <h3 style={{ marginTop: 0 }}>Grant a single student access</h3>
-        <form onSubmit={grant} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <select className="input" style={{ flex: "2 1 240px", minWidth: 0 }} value={grantUser} onChange={(e) => setGrantUser(e.target.value)} required>
-            <option value="" disabled>Choose student…</option>
-            {users.filter((u) => u.role === "student").map((u) => <option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}
-          </select>
-          <select className="input" style={{ flex: "1 1 160px", minWidth: 0 }} value={grantCourse} onChange={(e) => setGrantCourse(e.target.value)}>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.certCode}</option>)}
-          </select>
-          <button className="btn ghost" disabled={!grantUser}>Grant</button>
-        </form>
-      </div>
-
-      <h2 style={{ fontSize: "1.2rem" }}>All users</h2>
-      <div className="tbl-wrap">
-        <table className="tbl">
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Courses</th></tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td><b>{u.name}</b></td>
-                <td>{u.email}</td>
-                <td>{u.role === "student" ? u.role : <span className="tag">{u.role}</span>}</td>
-                <td className="mono" style={{ fontSize: "0.78rem" }}>
-                  {grants.filter((g) => g.userId === u.id).map((g) => courses.find((c) => c.id === g.courseId)?.certCode).filter(Boolean).join(", ") || "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {toast && <div className={`toast${toast.err ? " err" : ""}`} role="status">{toast.text}</div>}
-    </>
-  );
+type Invite={id:string;code:string;courseIds:string[];usedCount:number;maxUses:number;expiresAt:number|null};
+export default function PeopleManager({users,batches,courses,grants,members,invites}:{users:U[];batches:Batch[];courses:Course[];grants:Enrollment[];members:Member[];invites:Invite[]}){
+ const router=useRouter();const [tab,select]=useState('Students');const [q,query]=useState('');const [course,filter]=useState('');
+ const [busy,setBusy]=useState(false);const [msg,note]=useState('');const [error,warn]=useState('');const [chosen,choose]=useState<string[]>([]);
+ const [batch,setBatch]=useState(batches[0]?.id||'');
+ const students=users.filter(u=>u.role==='student');
+ const shown=students.filter(u=>(u.name+' '+u.email).toLowerCase().includes(q.toLowerCase().trim())&&(!course||grants.some(g=>g.userId===u.id&&g.courseId===course)));
+ const label=(id:string)=>courses.find(c=>c.id===id)?.title??'Unavailable course';
+ function change(next:string){select(next);choose([]);note('');warn('')}
+ async function submit(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));warn('');note('');setBusy(true);
+  try{
+   if(tab==='Give access'){await post('/api/studio/grants',data);note('Course access granted.')}
+   if(tab==='Invite codes'){await post('/api/studio/invites',{...data,courseIds:chosen,maxUses:Number(data.maxUses)});note('Invite code created. Share it only with the intended students.');choose([])}
+   if(tab==='Batches'){
+    if(data.name){const r=await post('/api/studio/batches',data);setBatch(r.id);note('Batch created.')}
+    else {const r=await post('/api/studio/provision',{...data,courseIds:chosen,batchId:batch});note(`${r.enrolled} new course grants.`);if(r.errors.length){warn(`${r.errors.length} skipped. ${r.errors.slice(0,5).join(' ')}`);router.refresh();return}}
+   }
+   form.reset();router.refresh();
+  }catch(e){warn((e as Error).message)}finally{setBusy(false)}
+ }
+ const choices=<fieldset className="field" style={{border:0,padding:0,marginInline:0}}><legend>Courses</legend><div className="row">{courses.map(c=><button type="button" key={c.id} className="btn ghost small" aria-pressed={chosen.includes(c.id)} onClick={()=>choose(chosen.includes(c.id)?chosen.filter(x=>x!==c.id):[...chosen,c.id])}>{chosen.includes(c.id)&&<Check size={16}/>}{c.title}</button>)}{!courses.length&&<Link href="/studio/courses?new=1">Create your first course</Link>}</div></fieldset>;
+ return <><div className="main-head"><h1>People</h1></div>
+ <div className="row" style={{marginBottom:24}}>{['Students','Give access','Invite codes','Batches'].map(t=><button key={t} disabled={busy} className="btn small ghost" aria-pressed={t===tab} onClick={()=>change(t)}>{t}</button>)}</div>
+ {msg&&<p role="status" className="tag ok">{msg}</p>}{error&&<p role="alert">{error}</p>}
+ {tab==='Students'&&<><div className="row" style={{marginBottom:18}}><Search size={19}/><input className="input" type="search" value={q} aria-label="Search students" placeholder="Find by name or email" onChange={e=>query(e.target.value)}/><select aria-label="Filter by course" className="input" value={course} onChange={e=>filter(e.target.value)}><option value="">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></div>
+ {!shown.length?<p className="mut">{students.length?'No matching students.':'Share an invite code with students after they create an account.'}</p>:<div className="lined">{shown.map(u=>{const list=grants.filter(g=>g.userId===u.id&&(!course||g.courseId===course));return <article className="studentline" key={u.id}><div><strong>{u.name}</strong><small>{u.email}</small></div><div>{!list.length&&<small>No assigned courses</small>}{list.map(g=><div className="enrol" key={g.courseId}><span>{label(g.courseId)}<small>{g.completed} of {g.total} lessons complete</small><progress value={g.completed} max={g.total||1} aria-label="Lesson progress"/></span><small>{g.best===null?'No exams submitted':`Best: ${g.best}/1000 · ${g.attempts} submitted`}</small></div>)}</div></article>})}</div>}
+ <h2 className="subhead">Staff</h2>{users.filter(u=>u.role!=='student').map(u=><div key={u.id} className="itemline"><Users size={20}/><span><strong>{u.name}</strong><small>{u.email}</small></span><span className="tag">{u.role}</span></div>)}</>}
+ {tab==='Give access'&&<form className="panel" style={{maxWidth:690}} onSubmit={submit}><h2>Give a student access</h2><p>Choose a registered student. For a whole class, create an invite code instead.</p><label className="field">Student<select name="userId" defaultValue="" className="input" required><option disabled value="">Select a student</option>{students.map(u=><option value={u.id} key={u.id}>{u.name} ({u.email})</option>)}</select></label><label className="field">Course<select name="courseId" className="input" required>{courses.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}</select></label><button className="btn" disabled={busy||!courses.length||!students.length}>Give access</button></form>}
+ {tab==='Invite codes'&&<div className="split"><form className="panel" onSubmit={submit}><h2>Create an invite</h2><p>Students enter this code under My learning to join the courses you select.</p><label className="field">Access code<input name="code" className="input" required minLength={4} maxLength={64} placeholder="e.g. AI-FOUNDATIONS-26"/></label>{choices}<label className="field">Number of places<input className="input" type="number" min={1} max={100000} defaultValue={50} name="maxUses" required/></label><button className="btn" disabled={!chosen.length||busy}>Create invite</button></form><div><h2>Issued codes</h2>{!invites.length&&<p>No codes yet.</p>}{invites.map(i=><div className="itemline" key={i.id}><span><strong>{i.code}</strong><small>{i.courseIds.map(label).join(', ')}</small></span><span className="tag">{i.usedCount}/{i.maxUses} used</span></div>)}</div></div>}
+ {tab==='Batches'&&<div className="split"><div><h2>Batches</h2><p>Group students by college or training cohort.</p><form className="row" onSubmit={submit}><input name="name" placeholder="Batch name" aria-label="Batch name" required className="input"/><input name="orgName" aria-label="College" placeholder="College (optional)" className="input"/><button disabled={busy} className="btn">Create batch</button></form>{batches.map(b=><Link className="itemline" key={b.id} href={'/studio/people/'+b.id}><span><strong>{b.name}</strong><small>{b.orgName} · {members.filter(m=>m.batchId===b.id).length} members</small></span>Gradebook</Link>)}</div>
+ {batches.length>0&&<form className="panel" onSubmit={submit}><h2>Enroll registered students</h2><p>Paste names and emails from a spreadsheet. New students should create their own account first.</p><label className="field">Batch<select className="input" value={batch} onChange={e=>setBatch(e.target.value)}>{batches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>{choices}<label className="field">One student per row<textarea name="csv" placeholder="Name,email" className="input" required/></label><button className="btn" disabled={!chosen.length||busy}>Enroll students</button></form>}</div>}
+ </>
 }

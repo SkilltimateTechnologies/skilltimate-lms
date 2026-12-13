@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CircleCheck } from "lucide-react";
 import type { VideoSource } from "@/lib/video";
 import type { Classroom } from "@/services/learning";
-import { playbackSeconds, videoSrc } from "./lesson";
+import { playbackSeconds, subscription, videoSrc } from "./lesson";
 import Outline from "./Outline";
 
 type Props = {
@@ -46,11 +46,9 @@ export default function CourseBar({ outline, base, index, preview, video, origin
     if (!video || !iframe || preview || done) return;
     const target = new URL(video.embedUrl).origin;
     // Best-effort iframe events only. No provider script runs in the notes page.
+    const message = JSON.stringify(subscription(video));
     const listen = () => {
-      const message = video.provider === "YouTube" ? { event: "listening", id: 1 } :
-        video.provider === "Vimeo" ? { method: "addEventListener", value: "timeupdate" } :
-        { context: "player.js", version: "0.0.11", method: "addEventListener", value: "timeupdate", listener: "lesson" };
-      iframe.contentWindow?.postMessage(JSON.stringify(message), target);
+      if (!iframe.contentDocument) iframe.contentWindow?.postMessage(message, target);
     };
     const receive = (event: MessageEvent) => {
       const seconds = playbackSeconds(video, iframe.contentWindow, event);
@@ -67,11 +65,14 @@ export default function CourseBar({ outline, base, index, preview, video, origin
     iframe.addEventListener("load", listen);
     window.addEventListener("pagehide", bookmark);
     const timer = window.setInterval(bookmark, 10000);
-    if (iframe.contentWindow && iframe.src) listen();
+    // The iframe may load before hydration, or finish initializing after its load event.
+    listen();
+    const retry = window.setTimeout(listen, 2500);
     return () => {
       window.removeEventListener("message", receive);
       iframe.removeEventListener("load", listen);
       window.removeEventListener("pagehide", bookmark);
+      window.clearTimeout(retry);
       window.clearInterval(timer);
     };
   }, [current.id, done, preview, start, video]);

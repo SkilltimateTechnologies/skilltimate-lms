@@ -28,4 +28,13 @@ test('publishing gates access, updates preserve completion and invite use is ato
  const [p]=await db.select().from(s.lessonProgress);assert.equal(p.status,'completed');assert.equal(p.position,20);
  const [my]=await myCourses(user);assert.equal(my.completed,1);assert.equal(my.totalLessons,1);
  await assert.rejects(()=>markProgress(user,'l','started',-2));
+ const staff={id:'a',role:'admin'};
+ const {upsertExam,grantCourse,createInvite}=await import('../src/services/studio');
+ await assert.rejects(()=>upsertExam(staff,{title:'Test',certCode:'EX',mode:'simulation',durationMinutes:10,blueprint:[]}));
+ await assert.rejects(()=>grantCourse(staff,'a','missing-course'));
+ await assert.rejects(()=>createInvite(staff,{code:'bad',maxUses:-5,courseIds:['c']}));
+ const {roster}=await import('../src/services/roster');
+ const report=await roster(staff);
+ assert.equal(report[0].completed,1);assert.equal(report[0].total,1);
+ await assert.rejects(()=>roster(user));
 });

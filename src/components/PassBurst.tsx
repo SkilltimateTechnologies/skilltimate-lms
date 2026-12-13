@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 /* One tasteful burst on exam pass. Respects prefers-reduced-motion. */
-export default function PassBurst({ xpNote }: { xpNote: string }) {
+export default function PassBurst() {
   const [pieces, setPieces] = useState<{ left: number; delay: number; hue: number; drift: number; spin: number }[]>([]);
 
   useEffect(() => {
@@ -20,9 +20,8 @@ export default function PassBurst({ xpNote }: { xpNote: string }) {
 
   return (
     <>
-      <p className="xp-note">{xpNote}</p>
       {pieces.length > 0 && (
-        <div className="confetti" aria-hidden="true">
+        <div className="exam-confetti" aria-hidden="true">
           {pieces.map((p, i) => (
             <i key={i} style={{
               left: `${p.left}%`,
