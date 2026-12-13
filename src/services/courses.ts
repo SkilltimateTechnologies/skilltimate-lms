@@ -26,6 +26,7 @@ export async function courseBySlug(slug: string) {
   const modIds = mods.map((m) => m.id);
   const ls = modIds.length
     ? await db.query.lessons.findMany({
+        columns: { id: true, moduleId: true, title: true },
         where: inArray(schema.lessons.moduleId, modIds),
         orderBy: [asc(schema.lessons.position)],
       })

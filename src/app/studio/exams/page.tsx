@@ -9,11 +9,26 @@ export const metadata = { title: "Exams · Studio" };
 export default async function ExamsAdminPage() {
   await requireRole("admin", "instructor");
   const [pools, exams, courses, counts] = await Promise.all([
-    db.query.questionPools.findMany({ orderBy: [asc(schema.questionPools.certCode), asc(schema.questionPools.domainCode)] }),
+    db.query.questionPools.findMany({
+      orderBy: [asc(schema.questionPools.certCode), asc(schema.questionPools.domainCode)],
+    }),
     db.query.exams.findMany({ orderBy: [desc(schema.exams.createdAt)] }),
-    db.query.courses.findMany({ columns: { id: true, title: true, certCode: true, status: true }, orderBy: [asc(schema.courses.title)] }),
-    db.select({ poolId: schema.questions.poolId, n: count() }).from(schema.questions).where(eq(schema.questions.status,"live")).groupBy(schema.questions.poolId),
+    db.query.courses.findMany({
+      columns: { id: true, title: true, certCode: true, status: true },
+      orderBy: [asc(schema.courses.title)],
+    }),
+    db
+      .select({ poolId: schema.questions.poolId, n: count() })
+      .from(schema.questions)
+      .where(eq(schema.questions.status, "live"))
+      .groupBy(schema.questions.poolId),
   ]);
-  const live = new Map(counts.map(c => [c.poolId, c.n]));
-  return <ExamManager pools={pools.map(p => ({ ...p, live: live.get(p.id) ?? 0 }))} exams={exams} courses={courses} />;
+  const live = new Map(counts.map((c) => [c.poolId, c.n]));
+  return (
+    <ExamManager
+      pools={pools.map((p) => ({ ...p, live: live.get(p.id) ?? 0 }))}
+      exams={exams}
+      courses={courses}
+    />
+  );
 }
