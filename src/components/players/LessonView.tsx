@@ -35,10 +35,12 @@ function Resources({ items }: { items: unknown }) {
 export default function LessonView({
   data,
   projects = [],
+  trackDraft = false,
   origin,
 }: {
   data: Classroom;
   projects?: Project[];
+  trackDraft?: boolean;
   origin?: string;
 }) {
   const { course, lesson, outline, notes } = data;
@@ -112,7 +114,7 @@ export default function LessonView({
           base={base}
           outline={outline}
           index={outline.findIndex((l) => l.id === lesson.id)}
-          preview={preview}
+          preview={preview && !trackDraft}
           video={video}
           origin={origin}
           materials={

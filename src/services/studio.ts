@@ -216,6 +216,22 @@ export async function importQuestionsCsv(
 }
 
 /* ─── Exams ─── */
+// Admin test papers must not lock course, mode or scoring rules in the authoring UI.
+export async function hasGradedAudience(examId: string) {
+  const a = schema.examAttempts;
+  const [attempt] = await db
+    .select({ id: a.id })
+    .from(a)
+    .where(
+      and(
+        eq(a.examId, examId),
+        sql`coalesce(json_extract(${a.questionSet}, '$[0].adminPreview'), 0) = 0`,
+      ),
+    )
+    .limit(1);
+  return !!attempt;
+}
+
 export async function upsertExam(
   user: SessionUser,
   input: {
@@ -373,9 +389,7 @@ export async function upsertExam(
       existing.mode !== fields.mode ||
       existing.passScaled !== pass
     ) {
-      const used = await db.query.examAttempts.findFirst({
-        where: eq(schema.examAttempts.examId, id),
-      });
+      const used = await hasGradedAudience(id);
       need(
         !used,
         "Students have attempted this exam. Create a new exam to change its course, mode or pass mark.",
@@ -401,35 +415,125 @@ export async function listPeople(user: SessionUser) {
   return { users, grants, batches: bs, members };
 }
 
-type BatchDetails={name:string;orgName?:string | null};
-export function createBatch(user:SessionUser,input:BatchDetails){return saveBatch(user,input,null)}
-export async function updateBatch(user:SessionUser,input:BatchDetails & {id:string}){
- assertStaff(user);need(typeof input?.id==='string'&&input.id.trim(),'Choose a batch.');return saveBatch(user,input,input.id);
+type BatchDetails = { name: string; orgName?: string | null };
+export function createBatch(user: SessionUser, input: BatchDetails) {
+  return saveBatch(user, input, null);
 }
-async function saveBatch(user:SessionUser,input:BatchDetails,id:string|null){
- assertStaff(user);
- need(typeof input?.name==='string' && input.name.trim() && input.name.trim().length<=160,'Enter a batch name up to 160 characters.');
- need(input.orgName==null || (typeof input.orgName==='string'&&input.orgName.trim().length<=160),'Enter a college up to 160 characters.');
- const name=input.name.trim(),orgName=input.orgName?.trim()||null;
- const key=id??randomUUID();const b=schema.batches;
- return db.transaction(async tx=>{
-  const matches=await tx.select({id:b.id}).from(b).where(and(sql`lower(trim(${b.name})) = lower(${name})`,sql`lower(trim(coalesce(${b.orgName}, ''))) = lower(${orgName??''})`));
-  if(matches.some(row=>row.id!==id))throw new AuthError('That batch already exists. Choose another name or college.',409);
-  if(id===null)await tx.insert(b).values({id:key,name,orgName});
-  else {const [row]=await tx.update(b).set({name,orgName}).where(eq(b.id,id)).returning({id:b.id});if(!row)throw new AuthError('Batch not found.',404)}
-  await tx.insert(schema.activityLog).values({id:randomUUID(),userId:user.id,action:id===null?'create':'update',entity:'batch',entityId:key,detail:name});return {id:key};
- });
+export async function updateBatch(
+  user: SessionUser,
+  input: BatchDetails & { id: string },
+) {
+  assertStaff(user);
+  need(typeof input?.id === "string" && input.id.trim(), "Choose a batch.");
+  return saveBatch(user, input, input.id);
 }
-export async function assignUnbatchedStudent(user:SessionUser,input:{id:string;userId:string}){
- assertStaff(user);need(typeof input?.id==='string'&&input.id.trim()&&typeof input.userId==='string'&&input.userId.trim(),'Choose a student and a batch.');
- const {id,userId}=input;const {batches,batchMembers,user:users}=schema;
- return db.transaction(async tx=>{
-  if(!(await tx.query.batches.findFirst({where:eq(batches.id,id),columns:{id:true}})))throw new AuthError('Batch not found.',404);
-  if(!(await tx.query.user.findFirst({where:and(eq(users.id,userId),eq(users.role,'student')),columns:{id:true}})))throw new AuthError('Student not found.',404);
-  if(await tx.query.batchMembers.findFirst({where:eq(batchMembers.userId,userId)}))throw new AuthError('This student already has a batch. Refresh to see the current list.',409);
-  await tx.insert(batchMembers).values({id:randomUUID(),batchId:id,userId});
-  await tx.insert(schema.activityLog).values({id:randomUUID(),userId:user.id,action:'assign',entity:'batch',entityId:id,detail:userId});return {id};
- });
+async function saveBatch(
+  user: SessionUser,
+  input: BatchDetails,
+  id: string | null,
+) {
+  assertStaff(user);
+  need(
+    typeof input?.name === "string" &&
+      input.name.trim() &&
+      input.name.trim().length <= 160,
+    "Enter a batch name up to 160 characters.",
+  );
+  need(
+    input.orgName == null ||
+      (typeof input.orgName === "string" && input.orgName.trim().length <= 160),
+    "Enter a college up to 160 characters.",
+  );
+  const name = input.name.trim(),
+    orgName = input.orgName?.trim() || null;
+  const key = id ?? randomUUID();
+  const b = schema.batches;
+  return db.transaction(async (tx) => {
+    const matches = await tx
+      .select({ id: b.id })
+      .from(b)
+      .where(
+        and(
+          sql`lower(trim(${b.name})) = lower(${name})`,
+          sql`lower(trim(coalesce(${b.orgName}, ''))) = lower(${orgName ?? ""})`,
+        ),
+      );
+    if (matches.some((row) => row.id !== id))
+      throw new AuthError(
+        "That batch already exists. Choose another name or college.",
+        409,
+      );
+    if (id === null) await tx.insert(b).values({ id: key, name, orgName });
+    else {
+      const [row] = await tx
+        .update(b)
+        .set({ name, orgName })
+        .where(eq(b.id, id))
+        .returning({ id: b.id });
+      if (!row) throw new AuthError("Batch not found.", 404);
+    }
+    await tx.insert(schema.activityLog).values({
+      id: randomUUID(),
+      userId: user.id,
+      action: id === null ? "create" : "update",
+      entity: "batch",
+      entityId: key,
+      detail: name,
+    });
+    return { id: key };
+  });
+}
+export async function assignUnbatchedStudent(
+  user: SessionUser,
+  input: { id: string; userId: string },
+) {
+  assertStaff(user);
+  need(
+    typeof input?.id === "string" &&
+      input.id.trim() &&
+      typeof input.userId === "string" &&
+      input.userId.trim(),
+    "Choose a student and a batch.",
+  );
+  const { id, userId } = input;
+  const { batches, batchMembers, user: users } = schema;
+  return db.transaction(async (tx) => {
+    if (
+      !(await tx.query.batches.findFirst({
+        where: eq(batches.id, id),
+        columns: { id: true },
+      }))
+    )
+      throw new AuthError("Batch not found.", 404);
+    if (
+      !(await tx.query.user.findFirst({
+        where: and(eq(users.id, userId), eq(users.role, "student")),
+        columns: { id: true },
+      }))
+    )
+      throw new AuthError("Student not found.", 404);
+    if (
+      await tx.query.batchMembers.findFirst({
+        where: eq(batchMembers.userId, userId),
+      })
+    )
+      throw new AuthError(
+        "This student already has a batch. Refresh to see the current list.",
+        409,
+      );
+    await tx
+      .insert(batchMembers)
+      .values({ id: randomUUID(), batchId: id, userId });
+    await tx.insert(schema.activityLog).values({
+      id: randomUUID(),
+      userId: user.id,
+      action: "assign",
+      entity: "batch",
+      entityId: id,
+      detail: userId,
+    });
+    return { id };
+  });
 }
 
 /** CSV: name,email — enrol existing students without shared passwords. */
@@ -530,55 +634,7 @@ export async function provisionBatch(
   return { created, enrolled, errors };
 }
 
-export async function grantCourse(
-  user: SessionUser,
-  targetUserId: string,
-  courseId: string,
-) {
-  assertStaff(user);
-  need(
-    typeof targetUserId === "string" && typeof courseId === "string",
-    "Choose a student and course.",
-  );
-  need(
-    await db.query.courses.findFirst({
-      where: eq(schema.courses.id, courseId),
-    }),
-    "Course not found.",
-  );
-  need(
-    await db.query.user.findFirst({
-      where: and(
-        eq(schema.user.id, targetUserId),
-        eq(schema.user.role, "student"),
-      ),
-    }),
-    "Student not found.",
-  );
-  const existing = await db.query.accessGrants.findFirst({
-    where: and(
-      eq(schema.accessGrants.userId, targetUserId),
-      eq(schema.accessGrants.courseId, courseId),
-    ),
-  });
-  if (existing) {
-    await db
-      .update(schema.accessGrants)
-      .set({ expiresAt: null, grantedBy: user.id })
-      .where(eq(schema.accessGrants.id, existing.id));
-    return { id: existing.id };
-  }
-  const id = randomUUID();
-  await db.insert(schema.accessGrants).values({
-    id,
-    userId: targetUserId,
-    courseId,
-    source: "admin",
-    grantedBy: user.id,
-  });
-  await log(user.id, "grant", "access", id, `${targetUserId} → ${courseId}`);
-  return { id };
-}
+export { grantCourse } from "./course-grants";
 
 export async function createInvite(
   user: SessionUser,

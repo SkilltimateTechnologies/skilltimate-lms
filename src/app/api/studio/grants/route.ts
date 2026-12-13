@@ -1,3 +1,5 @@
 import { route } from "../../_helpers";
-import { grantCourse } from "@/services/studio";
-export const POST = route((user, body) => grantCourse(user, body.userId, body.courseId), { roles: ["admin", "instructor"] });
+import { grantOptions, grantAccess } from "@/services/course-grants";
+const staff = { roles: ["admin", "instructor"] };
+export const GET = route(grantOptions, staff);
+export const POST = route(grantAccess, staff);

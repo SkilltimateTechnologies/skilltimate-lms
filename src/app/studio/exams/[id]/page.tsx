@@ -2,6 +2,7 @@ import { asc, desc, eq, ne } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireRole } from "@/lib/session";
+import { hasGradedAudience } from "@/services/studio";
 import ExamBuilder from "@/components/studio/ExamBuilder";
 import "./builder.css";
 
@@ -47,12 +48,7 @@ export default async function ExamPage({
       where: ne(schema.questions.status, "retired"),
       orderBy: [desc(schema.questions.createdAt), asc(schema.questions.id)],
     }),
-    current
-      ? db.query.examAttempts.findFirst({
-          columns: { id: true },
-          where: eq(schema.examAttempts.examId, id),
-        })
-      : null,
+    current ? hasGradedAudience(id) : false,
     db.query.batches.findMany({
       columns: { id: true, name: true, orgName: true },
       orderBy: [asc(schema.batches.name), asc(schema.batches.id)],

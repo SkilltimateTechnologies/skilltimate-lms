@@ -1,4 +1,5 @@
 "use client";
+import GiveAccess from "./GiveAccess";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -195,6 +196,7 @@ export default function CurriculumEditor({
             >
               <Pencil size={18} />
             </button>
+            <GiveAccess courseId={course.id} courseTitle={course.title} />
             <a
               className="btn ghost small"
               href={url}

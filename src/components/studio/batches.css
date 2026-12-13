@@ -1,0 +1,66 @@
+.batch-directory .itemline {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.batch-directory .itemline small {
+  display: block;
+  color: #535366;
+}
+.batch-link {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  min-height: 44px;
+  color: inherit;
+}
+.batch-link:hover {
+  color: inherit;
+}
+.batch-link > span:last-child {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.batch-pending {
+  padding: 8px 18px;
+  border-radius: 16px;
+  background: var(--butter, #fff7ba);
+  margin: 16px 0;
+}
+.batch-pending summary {
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  line-height: 1.5;
+  padding: 10px 0;
+}
+.batch-pending .itemline {
+  flex-wrap: wrap;
+}
+.batch-pending .itemline span:has(strong) {
+  flex-basis: 185px;
+}
+.batch-pending .btn {
+  min-height: 44px;
+}
+@media (max-width: 520px) {
+  .batch-link {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+  .batch-link > span:last-child {
+    font-size: 0.85rem;
+  }
+  .batch-pending .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media print {
+  .main-head .edit-symbol {
+    display: none;
+  }
+}

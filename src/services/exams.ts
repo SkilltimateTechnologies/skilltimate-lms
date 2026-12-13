@@ -59,14 +59,19 @@ function shuffle<T>(arr: T[]): T[] {
 // Recheck the same audience on list, start, resume, answers, submission and report URLs.
 // An exam assignment never creates a course grant. Legacy exams remain course-gated.
 function visibleExam(user: SessionUser) {
-  const staff = user.role === "admin" || user.role === "instructor";
   const e = schema.exams;
+  if (user.role === "admin") {
+    return and(
+      inArray(e.status, ["published", "draft"]),
+      sql`EXISTS (SELECT 1 FROM courses c WHERE c.id = ${e.courseId} AND c.status IN ('published','draft'))`,
+    );
+  }
   return and(
     eq(e.status, "published"),
     sql`EXISTS (
       SELECT 1 FROM courses c WHERE c.id = ${e.courseId} AND c.status = 'published'
       AND (
-        ${staff ? 1 : 0} OR ${e.audience} = 'everyone'
+        ${user.role === "instructor" ? 1 : 0} OR ${e.audience} = 'everyone'
         OR (${e.audience} = 'batch' AND EXISTS (
           SELECT 1 FROM batch_members bm WHERE bm.batch_id = ${e.batchId} AND bm.user_id = ${user.id}
         ))
@@ -83,6 +88,7 @@ type Exam = typeof schema.exams.$inferSelect;
 type Question = typeof schema.questions.$inferSelect;
 type Slot = {
   qid: string;
+  adminPreview?: boolean;
   optionOrder?: string[];
   rules?: Pick<Exam, "mode" | "durationMinutes" | "passScaled">;
 };
@@ -147,7 +153,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
     const exam = await tx.query.exams.findFirst({
       where: and(eq(schema.exams.id, examId), visibleExam(user)),
     });
-    if (!exam || exam.status !== "published") throw new AuthError("Exam not found", 404);
+    if (!exam) throw new AuthError("Exam not found", 404);
 
     // Resume an open attempt instead of forking a second paper
     const open = await tx.query.examAttempts.findFirst({
@@ -201,6 +207,8 @@ export async function startAttempt(user: SessionUser, examId: string) {
     const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
 
     const durationMinutes = examMinutes(exam.durationMinutes);
+    // Freeze the preview flag on the paper so a later automatic submission also skips item stats.
+    if (user.role === "admin") ordered[0].adminPreview = true;
     ordered[0].rules = {
       mode: exam.mode,
       passScaled: exam.passScaled,
@@ -445,6 +453,7 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
       };
       domain[key].total++;
       if (ok) domain[key].correct++;
+      if ((attempt.questionSet[0] as Slot)?.adminPreview) continue;
       // rolling item stats
       const stats = q.stats || { attempts: 0, correct: 0 };
       await tx

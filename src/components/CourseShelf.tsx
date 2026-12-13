@@ -53,7 +53,7 @@ export function CourseTile({
         index={index}
         href={url}
         title={c.title}
-        description={`${c.certCode} · ${c.level || c.language}`}
+        description={`${c.status === "draft" ? "Draft preview · " : ""}${c.certCode} · ${c.level || c.language}`}
         detail={`${completed} of ${totalLessons} lessons complete · ${progress}%`}
         action={
           state === 3
@@ -68,7 +68,9 @@ export function CourseTile({
     <article className="course-tile featured">
       <div className="course-face tone-3">
         <div className="tile-main">
-          <span className="kind">{c.level || c.certCode}</span>
+          <span className="kind">
+            {c.status === "draft" ? "Draft preview" : c.level || c.certCode}
+          </span>
           <h2>
             <Link prefetch={false} href={url}>
               {c.title}

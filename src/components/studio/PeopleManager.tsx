@@ -1,4 +1,7 @@
 "use client";
+import BatchEditor from "./BatchEditor";
+import "./batches.css";
+import GiveAccess from "./GiveAccess";
 import Editor from "@/app/studio/bank/Editor";
 import { useState } from "react";
 import Link from "next/link";
@@ -48,8 +51,10 @@ export default function PeopleManager({
   const [tab, select] = useState(startOnBatches ? "Batches" : "Students");
   const [q, query] = useState("");
   const [course, filter] = useState("");
-  const [panel, open] = useState<"access" | "batch" | "enroll" | null>(null);
+  const [panel, open] = useState<"assign" | "enroll" | null>(null);
+  const [placing, place] = useState<U | null>(null);
   function dismiss() {
+    place(null);
     open(null);
     choose([]);
   }
@@ -58,6 +63,11 @@ export default function PeopleManager({
   const [chosen, choose] = useState<string[]>([]);
   const [batch, setBatch] = useState(batches[0]?.id || "");
   const students = users.filter((u) => u.role === "student");
+  const assigned = new Set(members.map((m) => m.userId));
+  const unassigned = students.filter((s) => !assigned.has(s.id));
+  const sortedBatches = [...batches].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
   const shown = students.filter(
     (u) =>
       (u.name + " " + u.email).toLowerCase().includes(q.toLowerCase().trim()) &&
@@ -77,14 +87,13 @@ export default function PeopleManager({
     warn("");
     note("");
     switch (panel) {
-      case "access":
-        await post("/api/studio/grants", data);
-        note("Course access granted.");
-        break;
-      case "batch": {
-        const result = await post("/api/studio/batches", data);
-        setBatch(result.id);
-        note("Batch created.");
+      case "assign": {
+        if (!placing) throw new Error("Choose a student.");
+        await post("/api/studio/batches/assign", {
+          id: data.id,
+          userId: placing.id,
+        });
+        note("Student assigned.");
         break;
       }
       case "enroll": {
@@ -210,16 +219,16 @@ export default function PeopleManager({
             {t === "Info requests" ? ` (${requests.length})` : ""}
           </button>
         ))}
-        {tab === "Students" && (
-          <button className="btn small" onClick={() => open("access")}>
-            Give access
-          </button>
-        )}
+        {tab === "Students" && <GiveAccess initialCourse={course} />}
         {tab === "Batches" && (
           <>
-            <button className="btn small" onClick={() => open("batch")}>
-              New batch
-            </button>
+            <BatchEditor
+              onSaved={(id) => {
+                setBatch(id);
+                warn("");
+                note("Batch created.");
+              }}
+            />
             {batches.length > 0 && (
               <button className="btn small" onClick={() => open("enroll")}>
                 Enroll students
@@ -387,84 +396,99 @@ export default function PeopleManager({
             ))}
         </>
       )}
-      {panel === "access" && (
+      {panel === "assign" && placing && (
         <Editor
-          title="Give a student access"
-          action="Grant access"
+          title="Assign batch"
+          action="Assign batch"
           close={dismiss}
           save={submit}
-          disabled={!courses.length || !students.length}
         >
           <p>
-            {!students.length
-              ? "Add a student before assigning access."
-              : !courses.length
-                ? "Create a course first."
-                : "Choose a student and the course they should be able to open."}
+            <strong>{placing.name}</strong>
+            <br />
+            {placing.email}
           </p>
-          <label className="field">
-            Student
-            <select name="userId" defaultValue="" className="input" required>
+          <label>
+            Batch
+            <select className="input" name="id" required defaultValue="">
               <option disabled value="">
-                Select a student
+                Choose a batch
               </option>
-              {students.map((u) => (
-                <option value={u.id} key={u.id}>
-                  {u.name} ({u.email})
+              {sortedBatches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {b.orgName ? ` · ${b.orgName}` : ""}
                 </option>
               ))}
             </select>
           </label>
-          <label className="field">
-            Course
-            <select name="courseId" className="input" required>
-              {courses.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Editor>
-      )}
-      {panel === "batch" && (
-        <Editor
-          title="New batch"
-          action="Create batch"
-          close={dismiss}
-          save={submit}
-        >
-          <label>
-            Batch name
-            <input name="name" className="input" required />
-          </label>
-          <label>
-            College (optional)
-            <input name="orgName" className="input" />
-          </label>
+          <p className="mut">
+            The student can take exams assigned to this batch. Course access
+            won’t change.
+          </p>
         </Editor>
       )}
       {tab === "Batches" && (
-        <div>
+        <section className="batch-directory">
           <h2>Batches</h2>
-          <p>Group students by college or training cohort.</p>
-          {batches.map((b) => (
-            <Link
-              className="itemline"
-              key={b.id}
-              href={"/studio/people/" + b.id}
-            >
-              <span>
-                <strong>{b.name}</strong>
-                <small>
-                  {b.orgName} ·{" "}
-                  {members.filter((m) => m.batchId === b.id).length} members
-                </small>
-              </span>
-              Gradebook
-            </Link>
-          ))}
-        </div>
+          <p className="mut">
+            {students.length} {students.length === 1 ? "student" : "students"} ·{" "}
+            {students.length - unassigned.length} assigned · {unassigned.length}{" "}
+            unassigned
+          </p>
+          {unassigned.length > 0 && (
+            <details className="batch-pending" open={unassigned.length <= 5}>
+              <summary>Unassigned students ({unassigned.length})</summary>
+              {!batches.length && <p>Create a batch to assign students.</p>}
+              {unassigned.map((u) => (
+                <div key={u.id} className="itemline">
+                  <span>
+                    <strong>{u.name}</strong>
+                    <small>{u.email}</small>
+                  </span>
+                  {batches.length > 0 && (
+                    <button
+                      className="btn small"
+                      onClick={() => {
+                        place(u);
+                        open("assign");
+                      }}
+                    >
+                      Assign batch
+                    </button>
+                  )}
+                </div>
+              ))}
+            </details>
+          )}
+          {sortedBatches.map((b) => {
+            const count = members.filter((m) => m.batchId === b.id).length;
+            return (
+              <div key={b.id} className="itemline batch-row">
+                <Link
+                  href={"/studio/people/" + encodeURIComponent(b.id)}
+                  className="batch-link"
+                >
+                  <span>
+                    <strong>{b.name}</strong>
+                    <small>
+                      {b.orgName ? `${b.orgName} · ` : ""}
+                      {count} {count === 1 ? "member" : "members"}
+                    </small>
+                  </span>
+                  <span>Gradebook</span>
+                </Link>
+                <BatchEditor
+                  batch={b}
+                  onSaved={() => {
+                    warn("");
+                    note("Batch updated.");
+                  }}
+                />
+              </div>
+            );
+          })}
+        </section>
       )}
       {panel === "enroll" && (
         <Editor

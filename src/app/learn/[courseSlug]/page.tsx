@@ -23,6 +23,7 @@ export default async function CoursePage({
   return (
     <LessonView
       projects={await listProjects(user, data.course.id)}
+      trackDraft={user.role === "admin"}
       data={data}
       origin={origin}
     />

@@ -1,0 +1,195 @@
+.course-grant-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  pointer-events: none;
+}
+.course-grant-actions button {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.course-list-card .give-access.btn::after {
+  content: none;
+}
+.course-list-card .give-access.btn:focus-visible {
+  outline: 3px solid #6046c6;
+  outline-offset: 3px;
+}
+.give-access.btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.grant-notice {
+  pointer-events: none;
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #d6f9e5;
+  color: #123029;
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: 0 6px 28px #19152b26;
+  z-index: 2000;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+.grant-notice svg {
+  flex-shrink: 0;
+}
+.grant-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.grant-body .input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.grant-body select:disabled {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--cloud, #f7f7fa);
+  -webkit-text-fill-color: var(--ink);
+}
+.grant-body .grant-tip {
+  margin: -4px 0 20px;
+  color: #52516a;
+}
+.grant-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+}
+.grant-body .grant-modes label {
+  position: relative;
+  margin: 0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 15px;
+  cursor: pointer;
+  background: #f7f7fa;
+  border: 2px solid transparent;
+  color: var(--ink);
+  font-size: 0.89rem;
+  line-height: 1.22;
+  min-height: 80px;
+  padding: 10px 4px;
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .grant-modes label:hover {
+    background: #def3ff;
+  }
+}
+.grant-modes label:has(:checked) {
+  background: #eae3ff;
+  border-color: var(--ink);
+}
+.grant-modes label:has(:focus-visible) {
+  outline: 3px solid #6543c0;
+  outline-offset: 2px;
+}
+.grant-modes input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.grant-roster {
+  max-height: min(38dvh, 340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  padding: 4px;
+}
+.grant-body :is(.grant-roster, .grant-review) label {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  cursor: pointer;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.grant-body :is(.grant-roster, .grant-review) input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: #43278b;
+  margin: 0;
+}
+.grant-roster label {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+@media (hover: hover) {
+  .grant-roster label:hover {
+    background: #def3ff;
+  }
+}
+.grant-roster label:has(:checked) {
+  background: #eae3ff;
+}
+.grant-roster small {
+  display: block;
+  color: #524f69;
+  font-size: 0.86rem;
+  font-weight: 450;
+  margin-top: 3px;
+}
+.grant-roster p {
+  padding: 14px;
+}
+.grant-review {
+  border-radius: 16px;
+  padding: 18px;
+  background: #def3ff;
+}
+.grant-review strong {
+  font-size: 1.08rem;
+}
+.grant-review p {
+  margin: 5px 0 12px;
+}
+.grant-review label {
+  border-top: 1px solid #b7d7ec;
+  padding-top: 12px;
+  font-size: 0.94rem;
+}
+@media (max-width: 480px) {
+  .grant-body .grant-modes label {
+    font-size: 0.8rem;
+  }
+  .grant-modes {
+    gap: 5px;
+  }
+  .grant-review {
+    padding: 14px;
+  }
+}
+@container course-grid (max-width:385px) {
+  .course-grant-actions {
+    gap: 7px;
+  }
+  .course-list-card .give-access.btn {
+    padding-inline: 12px;
+  }
+  .course-list-card .give-access.btn svg {
+    display: none;
+  }
+}

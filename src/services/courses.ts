@@ -87,7 +87,9 @@ export async function myCourses(user: SessionUser) {
     )
     .where(
       and(
-        eq(courses.status, "published"),
+        user.role === "admin"
+          ? inArray(courses.status, ["published", "draft"])
+          : eq(courses.status, "published"),
         staff(user)
           ? undefined
           : or(eq(courses.accessMode, "open"), sql`${grants.id} is not null`),

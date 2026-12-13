@@ -1,3 +1,4 @@
+import GiveAccess from "./studio/GiveAccess";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import ShelfEdit from "./studio/ShelfEdit";
@@ -58,6 +59,11 @@ export function CourseCard({
       </p>
       {studio?.kind === "exam" ? (
         studio.controls
+      ) : studio?.kind === "course" ? (
+        <div className="course-grant-actions">
+          <ShelfEdit {...studio} title={title} />
+          <GiveAccess courseId={studio.id} courseTitle={title} />
+        </div>
       ) : studio ? (
         <ShelfEdit {...studio} title={title} />
       ) : (

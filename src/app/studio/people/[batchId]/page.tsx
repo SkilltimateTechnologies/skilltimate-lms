@@ -1,3 +1,4 @@
+import BatchEditor from "@/components/studio/BatchEditor";
 import ReportBrand from "@/components/ReportBrand";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -29,12 +30,20 @@ export default async function GradebookPage({
       <div className="main-head">
         <div>
           <p className="faint" style={{ margin: 0, fontSize: "0.8rem" }}>
-            <Link className="mut" href="/studio/people">
-              People
+            <Link className="mut" href="/studio/people?tab=batches">
+              Batches
             </Link>{" "}
             · gradebook
           </p>
-          <h1 style={{ marginTop: 4 }}>{batch.name}</h1>
+          <div className="row">
+            <h1 style={{ margin: 0, overflowWrap: "anywhere" }}>
+              {batch.name}
+            </h1>
+            <BatchEditor
+              batch={{ id: batch.id, name: batch.name, orgName: batch.orgName }}
+            />
+          </div>
+          {batch.orgName && <small>{batch.orgName}</small>}
         </div>
       </div>
       {users.length === 0 ? (

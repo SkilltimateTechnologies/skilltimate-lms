@@ -49,6 +49,7 @@ export default function ExamCards({
               <span className="kind">
                 {timed ? <Timer size={16} /> : <PenLine size={16} />}
                 {timed ? "Mock exam" : "Practice"}
+                {e.status === "draft" && " · Draft preview"}
               </span>
               <h3>{e.title}</h3>
               <div className="tile-facts">
