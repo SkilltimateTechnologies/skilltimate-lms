@@ -73,24 +73,19 @@
   color: var(--mut);
   font-size: 0.9rem;
 }
-.paper-mode,
 .paper-clock {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
   padding: 4px 13px;
   border-radius: 99px;
-  background: var(--lilac);
-  color: #433087;
-  font-size: 0.9rem;
-}
-.paper-save svg {
-  color: #086349;
-}
-.paper-clock {
+
   background: var(--butter);
   color: #593705;
   font-size: 1rem;
+}
+.paper-save svg {
+  color: #086349;
 }
 .paper-clock[data-low="true"] {
   background: var(--pink);
@@ -187,7 +182,7 @@
   margin: 0 0 4px;
   font-size: 0.94rem;
 }
-/* The swatch follows the row, never the answer key or the check result. */
+/* Only selection changes the fill; correctness stays in the feedback area. */
 .paper-shell
   fieldset
   > :where(.paper-option, .paper-match, .paper-order, .paper-blank) {
@@ -198,15 +193,6 @@
   border-radius: 16px;
   line-height: 1.45;
   font-weight: 600;
-}
-.paper-shell fieldset > :not(p, button):nth-child(4n + 3) {
-  background-color: var(--pink);
-}
-.paper-shell fieldset > :not(p, button):nth-child(4n + 4) {
-  background-color: var(--butter);
-}
-.paper-shell fieldset > :not(p, button):nth-child(4n + 5) {
-  background-color: var(--mint);
 }
 .paper-option {
   counter-increment: choice;
@@ -245,7 +231,8 @@
   border-color: #9183c7;
 }
 .paper-shell fieldset > .paper-option[data-selected="true"] {
-  border-color: var(--accent);
+  background: var(--lilac);
+  border-color: var(--grape);
 }
 .paper-option[data-selected="true"] .choice-key {
   background: var(--accent);
@@ -478,7 +465,6 @@
   .paper-stage h1 {
     font-size: 0.94rem;
   }
-  .paper-mode,
   .paper-clock {
     padding-inline: 9px;
     font-size: 0.82rem;

@@ -81,7 +81,12 @@ function complete(q: Question) {
 
 function clock(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(s / 60);
+  const prefix =
+    minutes >= 60
+      ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`
+      : minutes;
+  return `${prefix}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function Inputs({
@@ -254,12 +259,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const flagged = paper.filter((item) => item.isFlagged).length;
   const result = `/learn/results/${attempt.id}#completed`;
   const locked = !!busy || remaining <= 0;
-  const unlockAt = submissionOpensAt(attempt.startedAt);
+  const unlockAt = submissionOpensAt(attempt);
   const untilSubmit = remaining - (attempt.deadlineAt - unlockAt);
-  const waitMessage =
-    unlockAt >= attempt.deadlineAt
-      ? `Auto-submits in ${clock(remaining)}`
-      : `Submit in ${clock(untilSubmit)}`;
+  const waitMessage = `Submit in ${clock(untilSubmit)}`;
 
   const post = useCallback(
     async (route: string, body: object) => {
@@ -428,19 +430,15 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
               </>
             )}
           </span>
-          {practice && remaining > 3600000 ? (
-            <b className="paper-mode">Practice</b>
-          ) : (
-            <b
-              className="paper-clock"
-              role="timer"
-              aria-label={`${clock(remaining)} left`}
-              data-low={remaining <= 300000}
-            >
-              <Clock3 />
-              {clock(remaining)}
-            </b>
-          )}
+          <b
+            className="paper-clock"
+            role="timer"
+            aria-label={`${clock(remaining)} left`}
+            data-low={remaining <= 300000}
+          >
+            <Clock3 />
+            {clock(remaining)}
+          </b>
         </div>
         <progress value={answered} max={paper.length} aria-label={summary} />
         {message}
@@ -513,7 +511,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         </div>
         <p className="mut paper-hint">
           {practice
-            ? "Check your work as you go. See explanations after you submit."
+            ? "Check answers as you go. Saved answers submit automatically when time runs out."
             : "Saved answers are submitted automatically when time runs out."}
         </p>
       </main>
@@ -576,7 +574,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         </div>
         <p>
           {summary}
-          {!practice && ` · ${clock(remaining)} left`}
+          {` · ${clock(remaining)} left`}
         </p>
         <div className="paper-list">
           {paper.map((item, i) => (

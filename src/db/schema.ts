@@ -199,7 +199,12 @@ export const exams = sqliteTable("exams", {
   title: text("title").notNull(),
   certCode: text("cert_code").notNull(),
   mode: text("mode").notNull(), // practice | simulation
-  blueprint: text("blueprint", { mode: "json" }).notNull().$type<{ poolId: string; count: number }[]>(),
+  // Older exams draw a count from the pool. New exams pin the exact question IDs.
+  blueprint: text("blueprint", { mode: "json" }).notNull().$type<{
+    poolId: string;
+    count: number;
+    questionIds?: string[];
+  }[]>(),
   durationMinutes: integer("duration_minutes").notNull().default(45),
   passScaled: integer("pass_scaled").notNull().default(700),
   shuffleQuestions: integer("shuffle_questions", { mode: "boolean" }).notNull().default(true),

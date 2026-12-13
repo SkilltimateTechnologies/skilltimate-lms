@@ -1,5 +1,12 @@
 "use client";
-import { MIN_EXAM_MINUTES, mockMinutes } from "@/lib/exam-time";
+import {
+  DEFAULT_EXAM_MINUTES,
+  MAX_EXAM_MINUTES,
+  MIN_SUBMISSION_PERCENT,
+  examMinutes,
+  validDuration,
+  submissionDelayLabel,
+} from "@/lib/exam-time";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,6 +39,8 @@ export default function ExamManager({
       : null,
   );
   const [message, setMessage] = useState("");
+  const [minutes, setMinutes] = useState(String(DEFAULT_EXAM_MINUTES));
+  const duration = Number(minutes);
   const [mode, setMode] = useState("practice");
   const [courseId, setCourse] = useState(
     () =>
@@ -49,6 +58,9 @@ export default function ExamManager({
     .filter((r) => r.count > 0);
   const total = blueprint.reduce((n, b) => n + b.count, 0);
   function open(exam?: Exam) {
+    setMinutes(
+      String(exam ? examMinutes(exam.durationMinutes) : DEFAULT_EXAM_MINUTES),
+    );
     setMode(exam?.mode ?? "practice");
     setMessage("");
     setCourse(
@@ -84,7 +96,7 @@ export default function ExamManager({
       certCode: course.certCode,
       status,
       blueprint,
-      durationMinutes: mode === "simulation" ? Number(data.get("minutes")) : 45,
+      durationMinutes: duration,
       passScaled: Number(data.get("pass")),
     });
     dismiss();
@@ -150,9 +162,8 @@ export default function ExamManager({
                       : "Choose a course"}
                   </td>
                   <td>
-                    {e.mode === "practice"
-                      ? "Practice"
-                      : `Timed mock · ${mockMinutes(e.durationMinutes)} min`}
+                    {e.mode === "practice" ? "Practice" : "Timed mock"} ·{" "}
+                    {examMinutes(e.durationMinutes)} min
                   </td>
                   <td>
                     {e.blueprint.reduce((n, b) => n + b.count, 0)} questions
@@ -242,24 +253,25 @@ export default function ExamManager({
           </label>
           <p className="mut">
             {mode === "practice"
-              ? "Practice exam: students can check each answer. Practice closes after 24 hours."
-              : "Timed mock: answers submit when time runs out. Feedback appears only after submission."}
+              ? "Practice: students can check answers as they go."
+              : "Mock exam: students see feedback only after submission."}
           </p>
           <div className="author-fields">
-            {mode === "simulation" && (
-              <label>
-                Time limit (minutes) · minimum {MIN_EXAM_MINUTES}
-                <input
-                  className="input"
-                  type="number"
-                  name="minutes"
-                  min={MIN_EXAM_MINUTES}
-                  max={1440}
-                  defaultValue={mockMinutes(current?.durationMinutes ?? 45)}
-                  required
-                />
-              </label>
-            )}
+            <label>
+              Duration (minutes)
+              <input
+                className="input"
+                type="number"
+                name="minutes"
+                min={1}
+                max={MAX_EXAM_MINUTES}
+                step={1}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                aria-describedby="exam-time-hint"
+                required
+              />
+            </label>
             <label>
               Pass mark out of 1000
               <input
@@ -273,6 +285,18 @@ export default function ExamManager({
               />
             </label>
           </div>
+          <p className="mut" id="exam-time-hint" aria-live="polite">
+            {validDuration(duration) ? (
+              <>
+                Students can submit after{" "}
+                <strong>{submissionDelayLabel(duration)}</strong> (
+                {MIN_SUBMISSION_PERCENT}% of the duration). Saved answers submit
+                automatically when time runs out.
+              </>
+            ) : (
+              `Enter 1 to ${MAX_EXAM_MINUTES} whole minutes.`
+            )}
+          </p>
           <fieldset>
             <legend>Questions to draw ({total} of 500)</legend>
             <p className="mut">

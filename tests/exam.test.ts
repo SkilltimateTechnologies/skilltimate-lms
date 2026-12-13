@@ -293,37 +293,94 @@ test("question editor rejects invalid keys and broken pairs before publication",
   );
 });
 // Shift both ends of the fixture so grading tests preserve the original duration.
-async function allowSubmission(id:string){
- const {attempt}=await api.getRunnerState(learner,id);
- const duration=attempt.deadlineAt-attempt.startedAt;
- const startedAt=Date.now()-duration/2;
- await db.update(s.examAttempts).set({startedAt,deadlineAt:startedAt+duration}).where(eq(s.examAttempts.id,id));
+async function allowSubmission(id: string) {
+  const { attempt } = await api.getRunnerState(learner, id);
+  const duration = attempt.deadlineAt - attempt.startedAt;
+  const startedAt = Date.now() - duration / 2;
+  await db
+    .update(s.examAttempts)
+    .set({ startedAt, deadlineAt: startedAt + duration })
+    .where(eq(s.examAttempts.id, id));
 }
-for (const [mode, minutes, waitMs] of [["practice",45,810000],["simulation",17,306000]] as const) {
- test(`${mode}: 30% of the original duration controls submission after edits and resume`,async t=>{
-  const {upsertExam}=await import("@/services/studio");
-  const staff={id:"staff",role:"instructor"};
-  const input={title:mode,mode,courseId:"c",certCode:"C",status:"published",blueprint:[{poolId:"pool",count:1}],passScaled:850,durationMinutes:minutes};
-  for(const durationMinutes of [0,-1,1.5,1441])await assert.rejects(upsertExam(staff,{...input,durationMinutes}),{status:422});
+for (const [mode, minutes, waitMs] of [
+  ["practice", 45, 810000],
+  ["simulation", 17, 306000],
+] as const) {
+  test(`${mode}: 30% of the original duration controls submission after edits and resume`, async (t) => {
+    const { upsertExam } = await import("@/services/studio");
+    const staff = { id: "staff", role: "instructor" };
+    const input = {
+      title: mode,
+      mode,
+      courseId: "c",
+      certCode: "C",
+      status: "published",
+      blueprint: [{ poolId: "pool", count: 1 }],
+      passScaled: 850,
+      durationMinutes: minutes,
+    };
+    for (const durationMinutes of [0, -1, 1.5, 1441])
+      await assert.rejects(upsertExam(staff, { ...input, durationMinutes }), {
+        status: 422,
+      });
+    const { id } = await upsertExam(staff, input);
+    const { attemptId } = await api.startAttempt(learner, id);
+    const { attempt } = await api.getRunnerState(learner, attemptId);
+    assert.equal(attempt.deadlineAt - attempt.startedAt, minutes * 60000);
+    await upsertExam(staff, { ...input, id, durationMinutes: 1 });
+    const at = attempt.startedAt + waitMs;
+    let now = at - 1;
+    t.mock.method(Date, "now", () => now);
+    assert.equal((await api.startAttempt(learner, id)).attemptId, attemptId);
+    await assert.rejects(api.submitAttempt(learner, attemptId), {
+      status: 422,
+    });
+    assert.equal(
+      (await api.getRunnerState(learner, attemptId)).attempt.status,
+      "in_progress",
+    );
+    await assert.rejects(api.getResult(learner, attemptId), { status: 409 });
+    now = at;
+    await api.submitAttempt(learner, attemptId);
+    const result = await api.getResult(learner, attemptId);
+    assert.equal(result.attempt.status, "submitted");
+    assert.equal(result.attempt.submittedAt, at);
+    const next = await api.startAttempt(learner, id);
+    const retake = await api.getRunnerState(learner, next.attemptId);
+    assert.equal(retake.attempt.deadlineAt - now, 60000);
+    now += 60000;
+    assert.equal(
+      (await api.getResult(learner, next.attemptId)).attempt.status,
+      "auto_submitted",
+    );
+  });
+}
+
+test("hand-picked exams persist exact IDs across banks, edits and fresh attempts", async () => {
+  const {upsertExam} = await import("@/services/studio");
+  const staff = {id:"staff",role:"instructor"};
+  await db.insert(s.questionPools).values(["A","B","otherCourse"].map(id=>({id,domainCode:id,title:id,certCode:id==="otherCourse"?"X":"C"})));
+  await db.insert(s.questions).values(["A1","A2","A3","B1","B2","X1","draft"].map(id=>({id,poolId:id==="X1"?"otherCourse":id.startsWith("B")?"B":"A",status:id==="draft"?"draft":"live",type:"true_false",stemMd:id,options:{},answer:{value:true}})));
+  const pick=(poolId:string,...questionIds:string[])=>({poolId,count:questionIds.length,questionIds});
+  const input={title:"Chosen",courseId:"c",certCode:"C",status:"published",mode:"practice",durationMinutes:35,blueprint:[pick("A","A2"),pick("B","B1")]};
+  await assert.rejects(upsertExam(learner,input),{status:403});
   const {id}=await upsertExam(staff,input);
-  const {attemptId}=await api.startAttempt(learner,id);
-  const {attempt}=await api.getRunnerState(learner,attemptId);
-  assert.equal(attempt.deadlineAt-attempt.startedAt,minutes*60000);
-  await upsertExam(staff,{...input,id,durationMinutes:1});
-  const at=attempt.startedAt+waitMs;
-  let now=at-1;t.mock.method(Date,'now',()=>now);
-  assert.equal((await api.startAttempt(learner,id)).attemptId,attemptId);
-  await assert.rejects(api.submitAttempt(learner,attemptId),{status:422});
-  assert.equal((await api.getRunnerState(learner,attemptId)).attempt.status,'in_progress');
-  await assert.rejects(api.getResult(learner,attemptId),{status:409});
-  now=at;
-  await api.submitAttempt(learner,attemptId);
-  const result=await api.getResult(learner,attemptId);
-  assert.equal(result.attempt.status,'submitted');assert.equal(result.attempt.submittedAt,at);
-  const next=await api.startAttempt(learner,id);
-  const retake=await api.getRunnerState(learner,next.attemptId);
-  assert.equal(retake.attempt.deadlineAt-now,60000);
-  now+=60000;
-  assert.equal((await api.getResult(learner,next.attemptId)).attempt.status,'auto_submitted');
- });
-}
+  const saved=await db.query.exams.findFirst({where:eq(s.exams.id,id)});
+  assert.deepEqual(saved?.blueprint,input.blueprint);
+  const first=await api.startAttempt(learner,id);
+  const ids=async (attemptId:string)=>(await api.getRunnerState(learner,attemptId)).questions.map(q=>q.questionId).sort();
+  assert.deepEqual(await ids(first.attemptId),["A2","B1"]);
+  const edited=[pick("A","A3","A1")];
+  await upsertExam(staff,{...input,id,blueprint:edited});
+  assert.deepEqual(await ids((await api.startAttempt(learner,id)).attemptId),["A2","B1"]);
+  await allowSubmission(first.attemptId);await api.submitAttempt(learner,first.attemptId);
+  const second=await api.startAttempt(learner,id);assert.deepEqual(await ids(second.attemptId),["A1","A3"]);
+  for(const blueprint of [[pick("A","A1","A1")],[pick("A","B1")],[pick("A","draft")],[pick("A","absent")],[pick("otherCourse","X1")],[{...pick("A","A1"),count:2}],[pick("A","A2"),{poolId:"B",count:1}],[]]){
+    await assert.rejects(upsertExam(staff,{...input,id,blueprint}),{status:422});
+  }
+  assert.deepEqual((await db.query.exams.findFirst({where:eq(s.exams.id,id)}))?.blueprint,edited);
+  await db.update(s.questions).set({status:"retired"}).where(eq(s.questions.id,"A3"));
+  assert.deepEqual(await ids(second.attemptId),["A1","A3"]);
+  await allowSubmission(second.attemptId);await api.submitAttempt(learner,second.attemptId);
+  await assert.rejects(api.startAttempt(learner,id),{status:422});
+});

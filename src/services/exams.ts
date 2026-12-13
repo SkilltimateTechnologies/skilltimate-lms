@@ -1,4 +1,4 @@
-import {mockMinutes,submissionOpensAt,MIN_EXAM_MINUTES} from "@/lib/exam-time";
+import { examMinutes, submissionOpensAt, MIN_SUBMISSION_PERCENT } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -154,20 +154,30 @@ export async function startAttempt(user: SessionUser, examId: string) {
     });
     if (open) return { attemptId: open.id, resumed: true };
 
-    // Resolve blueprint → frozen randomized question set
+    // Resolve fixed selections or legacy random draws once, before freezing the attempt.
     const frozen: Slot[] = [];
     const seen = new Set<string>();
     for (const slot of exam.blueprint) {
       if (seen.has(slot.poolId) || !Number.isInteger(slot.count) || slot.count < 1)
         throw new AuthError("This exam needs an updated question list. Contact your instructor.", 422);
       seen.add(slot.poolId);
+      const selected = slot.questionIds;
+      if (selected !== undefined && (!Array.isArray(selected) || selected.length !== slot.count))
+        throw new AuthError("This exam needs an updated question list. Contact your instructor.", 422);
       const pool = await tx.query.questions.findMany({
         columns: { id: true, type: true, options: true },
-        where: and(eq(schema.questions.poolId, slot.poolId), eq(schema.questions.status, "live")),
+        where: and(
+          eq(schema.questions.poolId, slot.poolId),
+          eq(schema.questions.status, "live"),
+          selected ? inArray(schema.questions.id, selected) : undefined,
+        ),
       });
       if (pool.length < slot.count)
         throw new AuthError("Not enough live questions. Ask your instructor to update this exam.", 422);
-      const picked = (exam.shuffleQuestions ? shuffle(pool) : pool).slice(0, slot.count);
+      const byId = new Map(pool.map(q => [q.id, q]));
+      const picked = selected
+        ? selected.map(id => byId.get(id)!)
+        : (exam.shuffleQuestions ? shuffle(pool) : pool).slice(0, slot.count);
       for (const q of picked) {
         let optionOrder: string[] | undefined;
         if (exam.shuffleOptions && (q.type === "single_choice" || q.type === "multi_choice")) {
@@ -184,7 +194,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
     if (frozen.length === 0) throw new AuthError("Exam has no live questions", 409);
     const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
 
-    const durationMinutes = exam.mode === "simulation" ? mockMinutes(exam.durationMinutes) : exam.durationMinutes;
+    const durationMinutes = examMinutes(exam.durationMinutes);
     ordered[0].rules = {
       mode: exam.mode,
       passScaled: exam.passScaled,
@@ -198,8 +208,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
       userId: user.id,
       questionSet: ordered,
       startedAt,
-      deadlineAt:
-        exam.mode === "simulation" ? startedAt + durationMinutes * 60_000 : startedAt + 24 * 3600_000,
+      deadlineAt: startedAt + durationMinutes * 60_000,
     });
     await tx.insert(schema.attemptResponses).values(
       ordered.map((f, i) => ({
@@ -387,11 +396,10 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
 
     // Enforce inside the scoring transaction, before writing results or question stats.
-    // A pre-existing shorter attempt must still close at its original deadline.
-    const now=Date.now();
-    const auto=now>=attempt.deadlineAt;
-    if (!auto && now < submissionOpensAt(attempt.startedAt)) {
-      throw new AuthError(`You can submit ${MIN_EXAM_MINUTES} minutes after starting the exam.`,422);
+    const now = Date.now();
+    const auto = now >= attempt.deadlineAt;
+    if (!auto && now < submissionOpensAt(attempt)) {
+      throw new AuthError(`You can submit after ${MIN_SUBMISSION_PERCENT}% of the exam time has elapsed.`, 422);
     }
     const exam = (await tx.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
     const rules = (attempt.questionSet[0] as Slot)?.rules ?? exam;

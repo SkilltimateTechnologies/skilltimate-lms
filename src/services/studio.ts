@@ -1,4 +1,4 @@
-import { MIN_EXAM_MINUTES } from "@/lib/exam-time";
+import { MAX_EXAM_MINUTES, validDuration } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, asc, desc, eq, inArray, count } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -207,7 +207,7 @@ export async function upsertExam(
     certCode: string;
     mode: string;
     courseId?: string | null;
-    blueprint: { poolId: string; count: number }[];
+    blueprint: typeof schema.exams.$inferSelect.blueprint;
     durationMinutes: number;
     passScaled?: number;
     status?: string;
@@ -240,11 +240,8 @@ export async function upsertExam(
     "Choose a valid status.",
   );
   need(
-    Number.isInteger(input.durationMinutes) &&
-      input.durationMinutes >=
-        (input.mode === "practice" ? 0 : MIN_EXAM_MINUTES) &&
-      input.durationMinutes <= 1440,
-    `Use a mock time limit of ${MIN_EXAM_MINUTES} to 1440 minutes.`,
+    validDuration(input.durationMinutes),
+    `Enter an exam duration of 1 to ${MAX_EXAM_MINUTES} whole minutes.`,
   );
   const pass = input.passScaled ?? 700;
   need(
@@ -260,7 +257,7 @@ export async function upsertExam(
           Number.isInteger(b.count) &&
           b.count > 0,
       ),
-    "Select at least one pool with a positive question count.",
+    "Select at least one question for the exam.",
   );
   const ids = input.blueprint.map((b) => b.poolId);
   need(
@@ -268,6 +265,21 @@ export async function upsertExam(
       input.blueprint.reduce((n, b) => n + b.count, 0) <= 500,
     "Use each pool once and up to 500 questions.",
   );
+  const fixed = input.blueprint.some((b) => b.questionIds !== undefined);
+  if (fixed) {
+    need(input.blueprint.every(b => Array.isArray(b.questionIds) &&
+        b.questionIds.length === b.count && b.questionIds.every(id => typeof id === "string" && id.length > 0)),
+      "Check the selected questions and their counts.");
+    const selected = input.blueprint.flatMap(b => b.questionIds ?? []);
+    need(new Set(selected).size === selected.length, "Select each question only once.");
+    const live = await db.query.questions.findMany({
+      columns: {id:true,poolId:true},
+      where: and(inArray(schema.questions.id, selected),eq(schema.questions.status,"live")),
+    });
+    const membership = new Map(live.map(q=>[q.id,q.poolId]));
+    need(input.blueprint.every(b=>b.questionIds?.every(id=>membership.get(id)===b.poolId)),
+      "A selected question is unavailable or belongs to another bank. Refresh and check the selection.");
+  }
   const { questionPools: p, questions: q } = schema;
   const pools = await db
     .select({ id: p.id, available: count(q.id) })
@@ -292,7 +304,9 @@ export async function upsertExam(
     durationMinutes: input.durationMinutes,
     passScaled: pass,
     status: input.status ?? "draft",
-    blueprint: input.blueprint.map(({ poolId, count }) => ({ poolId, count })),
+    blueprint: input.blueprint.map(({ poolId, count, questionIds }) =>
+      questionIds ? { poolId, count, questionIds } : { poolId, count },
+    ),
   };
   if (input.id) {
     const existing = await db.query.exams.findFirst({

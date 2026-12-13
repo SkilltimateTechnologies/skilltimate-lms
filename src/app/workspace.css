@@ -628,7 +628,7 @@ body dialog.paper-dialog[open] {
 }
 .desk .auth-wrap {
   padding: 32px;
-  background: white;
+  background: linear-gradient(145deg, var(--sky), #eee9ff 52%, var(--mint));
   max-width: 530px;
   border-radius: 20px;
   margin: auto;

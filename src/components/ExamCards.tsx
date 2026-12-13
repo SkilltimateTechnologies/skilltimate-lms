@@ -1,4 +1,4 @@
-import { mockMinutes, MIN_EXAM_MINUTES } from "@/lib/exam-time";
+import { examMinutes, submissionDelayLabel } from "@/lib/exam-time";
 import Link from "next/link";
 import { Timer, PenLine, ClipboardList } from "lucide-react";
 import StartExam from "./StartExam";
@@ -27,6 +27,9 @@ export default function ExamCards({
         const timed = e.mode === "simulation";
         const mine = attempts.filter((a) => a.examId === e.id);
         const open = mine.find((a) => a.status === "in_progress");
+        const minutes = open
+          ? (open.deadlineAt - open.startedAt) / 60_000
+          : examMinutes(e.durationMinutes);
         const latest = mine.find((a) => a.status !== "in_progress");
         const scores = mine.flatMap((a) =>
           a.scaledScore === null ? [] : [a.scaledScore],
@@ -53,9 +56,7 @@ export default function ExamCards({
                   <ClipboardList />
                   {count} {count === 1 ? "question" : "questions"}
                 </span>
-                <span>
-                  {timed ? mockMinutes(e.durationMinutes) + " min" : "24 hours"}
-                </span>
+                <span>{minutes} min</span>
               </div>
               <p>
                 {open
@@ -67,10 +68,7 @@ export default function ExamCards({
                     " min left"
                   : latest
                     ? `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
-                    : timed &&
-                        mockMinutes(e.durationMinutes) === MIN_EXAM_MINUTES
-                      ? `Auto-submits after ${MIN_EXAM_MINUTES} minutes.`
-                      : `Submit after ${MIN_EXAM_MINUTES} minutes.${timed ? "" : " Check answers as you go."}`}
+                    : `Submit after ${submissionDelayLabel(minutes)}.${timed ? "" : " Check answers as you go."}`}
               </p>
               <img
                 className="pal"
