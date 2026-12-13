@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, uniqueIndex, index, blob } from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey();
 const now = () => integer("created_at").notNull().$defaultFn(() => Date.now());
@@ -125,6 +125,17 @@ export const courses = sqliteTable("courses", {
   position: integer("position").notNull().default(0),
   createdAt: now(),
 });
+
+export const courseProjects = sqliteTable("course_projects", {
+  id: id(),
+  courseId: text("course_id").notNull().references(() => courses.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  instructions: text("instructions").notNull(),
+  fileName: text("file_name").notNull(),
+  size: integer("size").notNull(),
+  archive: blob("archive", { mode: "buffer" }).notNull(),
+  createdAt: now(),
+}, (t) => [index("projects_by_course").on(t.courseId, t.createdAt)]);
 
 export const modules = sqliteTable("modules", {
   id: id(),
