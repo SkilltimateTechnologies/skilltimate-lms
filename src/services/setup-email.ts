@@ -44,10 +44,11 @@ export async function issueEmailCode(userId: string, purpose: CodePurpose) {
   const now = Date.now();
   const nonce = randomUUID();
   const code = String(randomInt(0, 1000000)).padStart(6, "0");
-  const { email, value } = await db.transaction(async (tx) => {
+  const { email, name, value } = await db.transaction(async (tx) => {
     const [student] = await tx
       .select({
         email: user.email,
+        name: user.name,
         hash: account.password,
         banned: user.banned,
       })
@@ -107,10 +108,10 @@ export async function issueEmailCode(userId: string, purpose: CodePurpose) {
       action: "setup_email",
       createdAt: now,
     });
-    return { email: student.email, value };
+    return { email: student.email, name: student.name, value };
   });
   try {
-    await sendSetupCode(email, code, purpose);
+    await sendSetupCode(email, code, purpose, name);
   } catch (e) {
     await db.delete(v).where(and(eq(v.id, id), eq(v.value, value)));
     throw e;

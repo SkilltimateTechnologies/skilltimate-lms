@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 /* Honest gamification: every number below is derived from real activity
@@ -18,8 +18,8 @@ function dayKey(ms: number) {
 
 export async function playerStats(userId: string) {
   const [progress, attempts] = await Promise.all([
-    db.query.lessonProgress.findMany({ where: and(eq(schema.lessonProgress.userId, userId), eq(schema.lessonProgress.status, "completed")) }),
-    db.query.examAttempts.findMany({ where: and(eq(schema.examAttempts.userId, userId), isNotNull(schema.examAttempts.submittedAt)) }),
+    db.query.lessonProgress.findMany({ columns: { completedAt: true }, where: and(eq(schema.lessonProgress.userId, userId), eq(schema.lessonProgress.status, "completed")) }),
+    db.query.examAttempts.findMany({ columns: { submittedAt: true, passed: true }, where: and(eq(schema.examAttempts.userId, userId), isNotNull(schema.examAttempts.submittedAt)) }),
   ]);
 
   const lessonsDone = progress.length;
@@ -55,29 +55,4 @@ export async function playerStats(userId: string) {
   }
 
   return { xp, level, intoLevel, levelSpan, nextLevelAt: ceil, maxLevel: level >= LEVELS.length, lessonsDone, attemptsDone, passes, streak, week };
-}
-
-/* Where should "Continue" take this user? Most recent lesson activity → that course's next incomplete lesson. */
-export async function continueTarget(userId: string) {
-  const recent = await db.query.lessonProgress.findMany({
-    where: eq(schema.lessonProgress.userId, userId),
-    orderBy: [desc(schema.lessonProgress.createdAt)],
-    limit: 1,
-  });
-  if (!recent.length) return null;
-  const lesson = await db.query.lessons.findFirst({ where: eq(schema.lessons.id, recent[0].lessonId) });
-  if (!lesson) return null;
-  const mod = await db.query.modules.findFirst({ where: eq(schema.modules.id, lesson.moduleId) });
-  if (!mod) return null;
-  const course = await db.query.courses.findFirst({ where: eq(schema.courses.id, mod.courseId) });
-  if (!course) return null;
-
-  const mods = await db.query.modules.findMany({ where: eq(schema.modules.courseId, course.id), orderBy: [schema.modules.position] });
-  const all = await db.query.lessons.findMany({ where: inArray(schema.lessons.moduleId, mods.map((m) => m.id)), orderBy: [schema.lessons.position] });
-  const ordered = mods.flatMap((m) => all.filter((l) => l.moduleId === m.id));
-  const done = new Set(
-    (await db.query.lessonProgress.findMany({ where: and(eq(schema.lessonProgress.userId, userId), eq(schema.lessonProgress.status, "completed")) })).map((p) => p.lessonId)
-  );
-  const next = ordered.find((l) => !done.has(l.id)) ?? ordered[ordered.length - 1];
-  return next ? { courseSlug: course.slug, courseTitle: course.title, lessonId: next.id, lessonTitle: next.title, allDone: ordered.every((l) => done.has(l.id)) } : null;
 }

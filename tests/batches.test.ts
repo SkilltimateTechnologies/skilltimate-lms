@@ -88,4 +88,60 @@ test("Editing a batch preserves members and exam links; only unassigned students
   );
   assert.equal((await db.query.batchMembers.findMany()).length, 2);
   assert.equal((await db.query.accessGrants.findMany()).length, 0);
+
+  const { listPeople, gradebook } = await import("../src/services/studio");
+  await assert.rejects(listPeople(student), { status: 403 });
+  await assert.rejects(gradebook(student, id), { status: 403 });
+  const people = await listPeople(admin);
+  assert.ok(!("grants" in people), "the roster already loads enrollments");
+  assert.deepEqual(Object.keys(people.users[0]).sort(), [
+    "email",
+    "id",
+    "name",
+    "role",
+  ]);
+  const attempt = {
+    userId: "s",
+    examId: "paper",
+    deadlineAt: 100,
+    questionSet: [],
+  };
+  await db.insert(s.examAttempts).values([
+    {
+      ...attempt,
+      id: "best",
+      startedAt: 1,
+      submittedAt: 2,
+      status: "submitted",
+      scaledScore: 900,
+      passed: true,
+    },
+    {
+      ...attempt,
+      id: "latest",
+      startedAt: 3,
+      submittedAt: 4,
+      status: "auto_submitted",
+      scaledScore: 0,
+      passed: false,
+    },
+    { ...attempt, id: "running", startedAt: 5 },
+  ]);
+  const rows = await gradebook(admin, id);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.find((r) => r.id === "s"),
+    {
+      id: "s",
+      name: "s",
+      email: "s@example.invalid",
+      attempts: 2,
+      best: 900,
+      latest: 0,
+      certCode: "LAB",
+      passed: 1,
+    },
+  );
+  assert.equal(rows.find((r) => r.id === "new")?.attempts, 0);
+  assert.deepEqual(await gradebook(admin, other.id), []);
 });

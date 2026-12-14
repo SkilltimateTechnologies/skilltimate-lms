@@ -404,15 +404,20 @@ export async function upsertExam(
 /* ─── People & batches ─── */
 export async function listPeople(user: SessionUser) {
   assertStaff(user);
-  const users = await db.query.user.findMany({
-    orderBy: [desc(schema.user.createdAt)],
-  });
-  const grants = await db.query.accessGrants.findMany();
-  const bs = await db.query.batches.findMany({
-    orderBy: [desc(schema.batches.createdAt)],
-  });
-  const members = await db.query.batchMembers.findMany();
-  return { users, grants, batches: bs, members };
+  const [users, batches, members] = await Promise.all([
+    db.query.user.findMany({
+      columns: { id: true, name: true, email: true, role: true },
+      orderBy: [desc(schema.user.createdAt)],
+    }),
+    db.query.batches.findMany({
+      columns: { id: true, name: true, orgName: true },
+      orderBy: [desc(schema.batches.createdAt)],
+    }),
+    db.query.batchMembers.findMany({
+      columns: { batchId: true, userId: true },
+    }),
+  ]);
+  return { users, batches, members };
 }
 
 type BatchDetails = { name: string; orgName?: string | null };
@@ -683,19 +688,28 @@ export async function createInvite(
 
 export async function gradebook(user: SessionUser, batchId: string) {
   assertStaff(user);
-  const members = await db.query.batchMembers.findMany({
-    where: eq(schema.batchMembers.batchId, batchId),
-  });
-  const userIds = members.map((m) => m.userId);
-  const users = userIds.length
-    ? await db.query.user.findMany({ where: inArray(schema.user.id, userIds) })
-    : [];
-  const attempts = userIds.length
-    ? await db.query.examAttempts.findMany({
-        where: inArray(schema.examAttempts.userId, userIds),
-        orderBy: [desc(schema.examAttempts.startedAt)],
-      })
-    : [];
-  const allExams = await db.query.exams.findMany();
-  return { users, attempts, exams: allExams };
+  // Rank only finished attempts and keep members who have never submitted.
+  return db.all<{
+    id: string;
+    name: string;
+    email: string;
+    attempts: number;
+    best: number | null;
+    latest: number | null;
+    certCode: string | null;
+    passed: number | null;
+  }>(sql`with ranked as (
+    select u.id, u.name, u.email, a.exam_id, a.scaled_score as latest,
+      count(a.id) over student as attempts,
+      max(a.scaled_score) over student as best,
+      max(a.passed) over student as passed,
+      row_number() over (partition by u.id order by a.started_at desc, a.id desc) as rank
+    from batch_members m join user u on u.id = m.user_id
+    left join exam_attempts a on a.user_id = u.id and a.status in ('submitted', 'auto_submitted')
+    where m.batch_id = ${batchId}
+    window student as (partition by u.id)
+  )
+  select r.id, r.name, r.email, r.attempts, r.best, r.latest, r.passed, e.cert_code as certCode
+  from ranked r left join exams e on e.id = r.exam_id
+  where r.rank = 1 order by r.name, r.id`);
 }

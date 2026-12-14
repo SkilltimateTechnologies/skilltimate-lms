@@ -418,31 +418,30 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     const exam = (await tx.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
     const rules = (attempt.questionSet[0] as Slot)?.rules ?? exam;
     const qids = attempt.questionSet.map((f) => f.qid);
-    const qs = await tx.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
+    const qs = await tx.query.questions.findMany({
+      columns: { id: true, poolId: true, type: true, answer: true },
+      where: inArray(schema.questions.id, qids),
+    });
     if (qs.length !== qids.length)
       throw new AuthError("A question is unavailable. Contact your instructor.", 422);
     const pools = await tx.query.questionPools.findMany({
+      columns: { id: true, domainCode: true, title: true },
       where: inArray(schema.questionPools.id, [...new Set(qs.map((q) => q.poolId))]),
     });
     const poolById = new Map(pools.map((p) => [p.id, p]));
     const responses = await tx.query.attemptResponses.findMany({
+      columns: { questionId: true, response: true },
       where: eq(schema.attemptResponses.attemptId, attemptId),
     });
     const respByQ = new Map(responses.map((r) => [r.questionId, r]));
 
-    let correct = 0;
+    const correctIds: string[] = [];
     const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> =
       Object.create(null);
     for (const q of qs) {
       const r = respByQ.get(q.id);
       const ok = scoreResponse(q, r?.response);
-      if (ok) correct++;
-      await tx
-        .update(schema.attemptResponses)
-        .set({ isCorrect: ok })
-        .where(
-          and(eq(schema.attemptResponses.attemptId, attemptId), eq(schema.attemptResponses.questionId, q.id)),
-        );
+      if (ok) correctIds.push(q.id);
       const pool = poolById.get(q.poolId);
       const key = q.poolId;
       domain[key] ??= {
@@ -453,14 +452,24 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
       };
       domain[key].total++;
       if (ok) domain[key].correct++;
-      if ((attempt.questionSet[0] as Slot)?.adminPreview) continue;
-      // rolling item stats
-      const stats = q.stats || { attempts: 0, correct: 0 };
-      await tx
-        .update(schema.questions)
-        .set({ stats: { attempts: stats.attempts + 1, correct: stats.correct + (ok ? 1 : 0) } })
-        .where(eq(schema.questions.id, q.id));
     }
+
+    // Keep the write transaction short even when a whole class submits together.
+    const { attemptResponses: answers, questions } = schema;
+    await tx.update(answers)
+      .set({ isCorrect: inArray(answers.questionId, correctIds) })
+      .where(eq(answers.attemptId, attemptId));
+    if (!(attempt.questionSet[0] as Slot)?.adminPreview) {
+      await tx.update(questions)
+        .set({
+          stats: sql`json_object(
+            'attempts', coalesce(json_extract(${questions.stats}, '$.attempts'), 0) + 1,
+            'correct', coalesce(json_extract(${questions.stats}, '$.correct'), 0) + (${inArray(questions.id, correctIds)})
+          )`,
+        })
+        .where(inArray(questions.id, qids));
+    }
+    const correct = correctIds.length;
     const total = qs.length;
     const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
     await tx
@@ -481,6 +490,7 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
 /* ─────────── deadline sweep (called opportunistically + by worker) ─────────── */
 export async function sweepOverdue(userId?: string) {
   const overdue = await db.query.examAttempts.findMany({
+    columns: { id: true, userId: true },
     where: and(
       userId ? eq(schema.examAttempts.userId, userId) : undefined,
       eq(schema.examAttempts.status, "in_progress"),
@@ -534,11 +544,19 @@ export async function getResult(user: SessionUser, attemptId: string) {
 
 export async function listExamsForUser(user: SessionUser) {
   await sweepOverdue(user.id);
-  const all = await db.query.exams.findMany({ where: visibleExam(user) });
-  const attempts = await db.query.examAttempts.findMany({
-    where: eq(schema.examAttempts.userId, user.id),
-    orderBy: [desc(schema.examAttempts.startedAt)],
-  });
-  const visible = new Set(all.map((e) => e.id));
-  return { exams: all, attempts: attempts.filter((a) => visible.has(a.examId)) };
+  const { exams: e, examAttempts: a } = schema;
+  const [exams, attempts] = await Promise.all([
+    db.select({
+      id: e.id, title: e.title, certCode: e.certCode, mode: e.mode, status: e.status,
+      durationMinutes: e.durationMinutes, passScaled: e.passScaled,
+      questionCount: sql<number>`(select coalesce(sum(json_extract(value, '$.count')), 0) from json_each(${e.blueprint}))`,
+    }).from(e).where(visibleExam(user)),
+    db.select({
+      id: a.id, examId: a.examId, status: a.status, startedAt: a.startedAt, deadlineAt: a.deadlineAt,
+      submittedAt: a.submittedAt, scaledScore: a.scaledScore, passed: a.passed,
+      questionCount: sql<number | null>`case when ${a.status} = 'in_progress' then json_array_length(${a.questionSet}) end`,
+    }).from(a).where(eq(a.userId, user.id)).orderBy(desc(a.startedAt)),
+  ]);
+  const visible = new Set(exams.map((e) => e.id));
+  return { exams, attempts: attempts.filter((a) => visible.has(a.examId)) };
 }

@@ -27,12 +27,7 @@ export default async function PeoplePage({
       startOnBatches={(await searchParams).tab === "batches"}
       emailStarter={mailReady()}
       canCreate={user.role === "admin"}
-      users={users.map(({ id, name, email, role }) => ({
-        id,
-        name,
-        email,
-        role,
-      }))}
+      users={users}
       courses={courses}
       batches={batches}
       members={members}

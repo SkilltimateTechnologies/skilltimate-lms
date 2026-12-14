@@ -28,7 +28,7 @@ test("Student activation and recovery require separate email proof; no staff res
     const email = "student@example.test";
     const student = (
       await auth.api.createUser({
-        body: { name: "Student", email, password: initial },
+        body: { name: "A&B<em> Student", email, password: initial },
       })
     ).user;
     const admin = (
@@ -43,6 +43,8 @@ test("Student activation and recovery require separate email proof; no staff res
     ).user;
     process.env.ZAVUDEV_API_KEY = secret();
     process.env.ZAVU_EMAIL_FROM = "test@example.test";
+    const sentMessages: { subject: string; text: string; htmlBody: string }[] =
+      [];
     let code = "",
       sent = 0;
     global.fetch = async (url, opts) => {
@@ -51,6 +53,7 @@ test("Student activation and recovery require separate email proof; no staff res
       assert.equal(data.to, email);
       assert.ok(!data.text.includes(initial));
       code = data.text.match(/\b\d{6}\b/)[0];
+      sentMessages.push(data);
       sent++;
       return Response.json(
         { message: { id: "test", channel: "email", status: "queued" } },
@@ -100,6 +103,21 @@ test("Student activation and recovery require separate email proof; no staff res
     assert.equal(sent, 2);
     await request(email, "recovery");
     assert.equal(sent, 2);
+    for (const [i, title] of [
+      "Verify your email",
+      "Reset your password",
+    ].entries()) {
+      const message = sentMessages[i];
+      assert.ok(
+        message.htmlBody?.includes(title),
+        "missing branded verification message",
+      );
+      assert.ok(message.htmlBody.includes(message.text.match(/\b\d{6}\b/)![0]));
+      assert.ok(message.htmlBody.includes("10 minutes"));
+      assert.ok(message.htmlBody.includes("Hi A&amp;B&lt;em&gt;,"));
+      assert.ok(!message.htmlBody.includes(initial));
+      assert.doesNotMatch(message.subject, /\d{6}/);
+    }
     const reset = {
       email,
       code,

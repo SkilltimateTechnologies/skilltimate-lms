@@ -8,6 +8,7 @@ export const metadata = { title: "Exams" };
 export default async function ExamsPage() {
   const { user } = await requireUser();
   const { exams, attempts } = await listExamsForUser(user);
+  const byId = new Map(exams.map((e) => [e.id, e]));
   const history = attempts.filter((a) => a.status !== "in_progress");
   const { active, available, finished } = groupExams(exams, attempts);
   return (
@@ -49,7 +50,7 @@ export default async function ExamsPage() {
           <h2>Score reports</h2>
           <div className="panel exam-rows">
             {history.map((a) => {
-              const e = exams.find((row) => row.id === a.examId)!;
+              const e = byId.get(a.examId)!;
               return (
                 <article className="exam-row" key={a.id}>
                   <div>

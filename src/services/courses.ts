@@ -6,14 +6,6 @@ import { randomUUID } from "crypto";
 
 type SessionUser = { id: string; role?: string | null };
 
-export async function publicCatalog() {
-  const list = await db.query.courses.findMany({
-    where: eq(schema.courses.status, "published"),
-    orderBy: [asc(schema.courses.position)],
-  });
-  return list;
-}
-
 export async function courseBySlug(slug: string) {
   const course = await db.query.courses.findFirst({
     where: eq(schema.courses.slug, slug),
@@ -187,20 +179,6 @@ export async function markProgress(
       },
     });
   return { ok: true };
-}
-
-export async function progressMap(userId: string, lessonIds: string[]) {
-  if (!lessonIds.length)
-    return new Map<string, { status: string; position: number }>();
-  const rows = await db.query.lessonProgress.findMany({
-    where: and(
-      eq(schema.lessonProgress.userId, userId),
-      inArray(schema.lessonProgress.lessonId, lessonIds),
-    ),
-  });
-  return new Map(
-    rows.map((r) => [r.lessonId, { status: r.status, position: r.position }]),
-  );
 }
 
 export async function redeemInvite(user: SessionUser, code: string) {

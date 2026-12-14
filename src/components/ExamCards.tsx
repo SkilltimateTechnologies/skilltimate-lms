@@ -12,6 +12,7 @@ export default function ExamCards({
   preview?: boolean;
 }) {
   const { exams, attempts } = data;
+  const byExam = Map.groupBy(attempts, (a) => a.examId);
   const samples = Array.from(
     new Set([
       exams.find((e) => e.mode === "practice"),
@@ -25,7 +26,7 @@ export default function ExamCards({
     <div className="try-grid">
       {(preview ? samples : exams).map((e) => {
         const timed = e.mode === "simulation";
-        const mine = attempts.filter((a) => a.examId === e.id);
+        const mine = byExam.get(e.id) ?? [];
         const open = mine.find((a) => a.status === "in_progress");
         const minutes = open
           ? (open.deadlineAt - open.startedAt) / 60_000
@@ -34,9 +35,7 @@ export default function ExamCards({
         const scores = mine.flatMap((a) =>
           a.scaledScore === null ? [] : [a.scaledScore],
         );
-        const count =
-          open?.questionSet.length ??
-          e.blueprint.reduce((sum, s) => sum + s.count, 0);
+        const count = open?.questionCount ?? e.questionCount;
         return (
           <article
             key={e.id}

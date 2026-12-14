@@ -412,3 +412,47 @@ test('Exam audience controls listings, direct links, reassignment and attempts w
  await upsertExam(staff,{...input,id,audience:'everyone',status:'draft'});assert.equal(await sees(other),false);
  await upsertExam(staff,{...input,id,audience:'course'});assert.equal(await sees(other),false);
 });
+
+test("500-question scoring writes in bulk, keeps prior stats and skips duplicate submissions", async (t) => {
+  const ids = Array.from({ length: 500 }, (_, i) => `bulk-${i}`);
+  await db.insert(s.questionPools).values({ id: "bulk", title: "Bulk", domainCode: "B", certCode: "C" });
+  await db.insert(s.questions).values(ids.map((id) => ({
+    id, poolId: "bulk", type: "true_false", stemMd: "True?", options: {}, answer: { value: true },
+    stats: { attempts: 4, correct: 2 },
+  })));
+  await db.insert(s.exams).values({
+    id: "bulk", title: "Large exam", certCode: "C", courseId: "c", audience: "everyone", mode: "practice",
+    blueprint: [{ poolId: "bulk", count: ids.length, questionIds: ids }],
+  });
+  const { attemptId } = await api.startAttempt(learner, "bulk");
+  const cards = await api.listExamsForUser(learner);
+  const card = cards.exams.find(e => e.id === "bulk")!;
+  const active = cards.attempts.find(a => a.id === attemptId)!;
+  assert.ok(!("questionSet" in active) && !("blueprint" in card), "cards must not load entire papers");
+  assert.equal(card.questionCount, 500);
+  assert.equal(active.questionCount, 500);
+  await api.saveResponse(learner, attemptId, ids[0], { value: true });
+  await api.saveResponse(learner, attemptId, ids[1], { value: false });
+  await allowSubmission(attemptId);
+  const begin = db.$client.transaction.bind(db.$client);
+  let writes = 0;
+  t.mock.method(db.$client, "transaction", async (...args: Parameters<typeof begin>) => {
+    const tx = await begin(...args);
+    const execute = tx.execute.bind(tx);
+    t.mock.method(tx, "execute", (stmt: { sql: string }) => {
+      if (/^update /i.test(stmt.sql)) writes++;
+      return execute(stmt);
+    });
+    return tx;
+  });
+  const result = await api.submitAttempt(learner, attemptId);
+  assert.equal(result.scaled, 2);
+  assert.equal((await api.submitAttempt(learner, attemptId)).alreadyScored, true);
+  const answers = await db.query.attemptResponses.findMany({ where: eq(s.attemptResponses.attemptId, attemptId) });
+  assert.deepEqual(answers.filter(a => a.isCorrect).map(a => a.questionId), [ids[0]]);
+  assert.equal(answers.filter(a => a.isCorrect === false).length, 499);
+  for (const q of await db.query.questions.findMany({ where: eq(s.questions.poolId, "bulk") })) {
+    assert.deepEqual(q.stats, { attempts: 5, correct: q.id === ids[0] ? 3 : 2 });
+  }
+  assert.equal(writes, 3, "one update each for answers, item statistics and the final score");
+});

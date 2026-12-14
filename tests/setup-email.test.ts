@@ -55,7 +55,11 @@ test("Email-gated setup: fail closed if a student omits email proof", async () =
       code = "",
       fail = false;
     process.env.ZAVUDEV_API_KEY = secret();
+    const { mailReady } = await import("@/services/zavu");
+    process.env.ZAVU_EMAIL_FROM = "sender-resource-id";
+    assert.equal(mailReady(), false, "a sender ID alone cannot deliver a code");
     process.env.ZAVU_EMAIL_FROM = "learn@example.test";
+    assert.equal(mailReady(), true);
     const original = global.fetch;
     global.fetch = async (input, opts) => {
       assert.equal(input, "https://api.zavu.dev/v2/messages");
@@ -66,6 +70,8 @@ test("Email-gated setup: fail closed if a student omits email proof", async () =
       assert.equal(payload.from, "learn@example.test");
       assert.equal(payload.to, student.email);
       assert.ok(!payload.text.includes(temp));
+      assert.ok(payload.htmlBody?.includes("Choose a new password"));
+      assert.ok(!payload.htmlBody.includes(temp));
       sent++;
       code = payload.text.match(/\b\d{6}\b/)[0];
       return fail

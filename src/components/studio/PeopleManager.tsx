@@ -73,14 +73,19 @@ export default function PeopleManager({
   const sortedBatches = [...batches].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { numeric: true }),
   );
+  const byStudent = new Map<string, Enrollment[]>();
+  for (const grant of grants) {
+    if (course && grant.courseId !== course) continue;
+    if (!byStudent.has(grant.userId)) byStudent.set(grant.userId, []);
+    byStudent.get(grant.userId)!.push(grant);
+  }
+  const search = q.trim().toLowerCase();
   const shown = students.filter(
     (u) =>
-      (u.name + " " + u.email).toLowerCase().includes(q.toLowerCase().trim()) &&
-      (!course ||
-        grants.some((g) => g.userId === u.id && g.courseId === course)),
+      (!course || byStudent.has(u.id)) &&
+      (u.name + " " + u.email).toLowerCase().includes(search),
   );
-  const label = (id: string) =>
-    courses.find((c) => c.id === id)?.title ?? "Unavailable course";
+  const titles = new Map(courses.map((c) => [c.id, c.title]));
   function change(next: string) {
     select(next);
     choose([]);
@@ -358,10 +363,7 @@ export default function PeopleManager({
           ) : (
             <div className="lined">
               {shown.map((u) => {
-                const list = grants.filter(
-                  (g) =>
-                    g.userId === u.id && (!course || g.courseId === course),
-                );
+                const list = byStudent.get(u.id) ?? [];
                 return (
                   <article className="studentline" key={u.id}>
                     <div className="student-identity">
@@ -386,7 +388,7 @@ export default function PeopleManager({
                       {list.map((g) => (
                         <div className="enrol" key={g.courseId}>
                           <span>
-                            {label(g.courseId)}
+                            {titles.get(g.courseId) ?? "Unavailable course"}
                             <small>
                               {g.completed} of {g.total} lessons complete
                             </small>

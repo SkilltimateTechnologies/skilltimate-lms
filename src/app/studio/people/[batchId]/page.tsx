@@ -21,7 +21,7 @@ export default async function GradebookPage({
     where: eq(schema.batches.id, batchId),
   });
   if (!batch) notFound();
-  const { users, attempts, exams } = await gradebook(session.user, batchId);
+  const users = await gradebook(session.user, batchId);
   return (
     <>
       <ReportBrand
@@ -66,17 +66,7 @@ export default async function GradebookPage({
             </thead>
             <tbody>
               {users.map((u) => {
-                const mine = attempts.filter(
-                  (a) => a.userId === u.id && a.status !== "in_progress",
-                );
-                const best = mine.reduce<number | null>(
-                  (m, a) =>
-                    a.scaledScore != null && (m === null || a.scaledScore > m)
-                      ? a.scaledScore
-                      : m,
-                  null,
-                );
-                const latest = mine[0];
+                const { attempts, best, latest } = u;
                 return (
                   <tr key={u.id}>
                     <td>
@@ -86,19 +76,19 @@ export default async function GradebookPage({
                         {u.email}
                       </span>
                     </td>
-                    <td className="mono">{mine.length}</td>
+                    <td className="mono">{attempts}</td>
                     <td className="mono">
                       {best !== null ? `${best}/1000` : "—"}
                     </td>
                     <td>
-                      {latest
-                        ? `${exams.find((e) => e.id === latest.examId)?.certCode ?? ""} · ${latest.scaledScore}`
+                      {latest !== null
+                        ? `${u.certCode ?? ""} · ${latest}`
                         : "—"}
                     </td>
                     <td>
-                      {mine.some((a) => a.passed) ? (
+                      {u.passed ? (
                         <span className="tag ok">exam-ready</span>
-                      ) : mine.length > 0 ? (
+                      ) : attempts > 0 ? (
                         <span className="tag warn">preparing</span>
                       ) : (
                         <span className="faint">not started</span>
