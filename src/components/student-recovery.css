@@ -14,9 +14,10 @@
   padding: 0 10px;
   cursor: pointer;
 }
-.sign-in .recovery-link.forgot {
-  margin: -15px -8px 2px auto;
+.sign-in form:has(.forgot) + .private-help {
+  margin-top: 10px;
 }
+.sign-in .recovery-link.forgot,
 .sign-in .recovery-link.back {
   margin: 10px auto 0;
 }

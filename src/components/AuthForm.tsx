@@ -123,6 +123,15 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
         </span>
         {change && <small>At least 8 characters</small>}
       </label>
+      {error && (
+        <p className="btn-err" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="btn" disabled={busy}>
+        {busy ? "Please wait…" : change ? "Change password" : "Sign in"}
+        <ArrowRight size={19} />
+      </button>
       {!change && (
         <button
           type="button"
@@ -138,15 +147,6 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
           Forgot password?
         </button>
       )}
-      {error && (
-        <p className="btn-err" role="alert">
-          {error}
-        </p>
-      )}
-      <button className="btn" disabled={busy}>
-        {busy ? "Please wait…" : change ? "Change password" : "Sign in"}
-        <ArrowRight size={19} />
-      </button>
     </form>
   );
 }
