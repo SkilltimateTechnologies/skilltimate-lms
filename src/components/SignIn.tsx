@@ -3,7 +3,13 @@ import Brand from "./Brand";
 import AuthForm from "./AuthForm";
 import { LockKeyhole, Sparkle, Orbit, Plus } from "lucide-react";
 import FirstPassword from "./FirstPassword";
-export default function SignIn({ setup = false }: { setup?: boolean }) {
+export default function SignIn({
+  setup = false,
+  verifyEmail = false,
+}: {
+  setup?: boolean;
+  verifyEmail?: boolean;
+}) {
   return (
     <main className="welcome">
       <div className="welcome-book">
@@ -28,7 +34,11 @@ export default function SignIn({ setup = false }: { setup?: boolean }) {
           <div>
             <Brand />
             <Suspense>
-              {setup ? <FirstPassword /> : <AuthForm mode="sign-in" />}
+              {setup ? (
+                <FirstPassword verifyEmail={verifyEmail} />
+              ) : (
+                <AuthForm mode="sign-in" />
+              )}
             </Suspense>
             <div className="private-help">
               <LockKeyhole size={17} />

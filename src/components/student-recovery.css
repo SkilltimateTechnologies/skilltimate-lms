@@ -1,0 +1,73 @@
+.sign-in .recovery-link {
+  background: none;
+  border: none;
+  color: #42378b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.94rem;
+  border-radius: 12px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.sign-in .recovery-link.forgot {
+  margin: -15px -8px 2px auto;
+}
+.sign-in .recovery-link.back {
+  margin: 10px auto 0;
+}
+.sign-in .recovery-link:disabled {
+  color: #4b5263;
+  cursor: default;
+}
+.sign-in .recovery-link:enabled:is(:hover, :focus-visible) {
+  background: #eae3ff;
+  color: #111114;
+}
+.student-recovery {
+  overflow-wrap: anywhere;
+}
+.student-recovery h1 {
+  font-size: 1.65rem;
+  line-height: 1.2;
+  margin: 0 0 10px;
+  letter-spacing: -0.035em;
+}
+.student-recovery > p:not(.btn-err) {
+  font-size: 0.96rem;
+  line-height: 1.45;
+  color: #52516a;
+  margin: 0 0 20px;
+}
+.recovery-code {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  background: #def3ff;
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  flex-wrap: wrap;
+}
+.sign-in .recovery-code .field {
+  flex: 1 1 100px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.recovery-code .recovery-link {
+  min-height: 52px;
+  flex: auto;
+}
+.sign-in:has(.student-recovery) .brand {
+  margin-bottom: 24px;
+}
+.sign-in:has(.student-recovery) .private-help {
+  display: none;
+}
+.sign-in:has(.student-recovery) {
+  min-width: 0;
+}

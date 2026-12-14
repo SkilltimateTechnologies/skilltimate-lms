@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { mailReady } from "@/services/zavu";
 import { route } from "../../_helpers";
 import { auth } from "@/lib/auth";
 import { AuthError } from "@/lib/session";
@@ -6,7 +8,10 @@ export const POST = route(
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email =
       typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = body?.password;
+    const password =
+      !body?.password && mailReady()
+        ? randomBytes(24).toString("base64url")
+        : body?.password;
     if (
       !name ||
       name.length > 96 ||

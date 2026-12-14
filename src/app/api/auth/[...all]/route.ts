@@ -1,3 +1,4 @@
+import { isStarter } from "@/lib/student-starter";
 import { auth } from "@/lib/auth";
 import { toNextJsHandler } from "better-auth/next-js";
 import { loginState } from "@/lib/session";
@@ -13,6 +14,32 @@ export function GET(req: Request) {
 }
 export async function POST(req: Request) {
   const path = new URL(req.url).pathname;
+  if (
+    path === "/api/auth/sign-in/email" ||
+    path === "/api/auth/change-password"
+  ) {
+    if (Number(req.headers.get("content-length")) > 16384)
+      return Response.json({ message: "Request too large." }, { status: 413 });
+    const fields = await req
+      .clone()
+      .json()
+      .catch(() => null);
+    if (path === "/api/auth/sign-in/email" && isStarter(fields?.password)) {
+      // This is a navigation hint, not a session. Do not look up or identify the account.
+      return Response.json(
+        {
+          code: "FIRST_LOGIN",
+          message: "Verify your student email to set a personal password.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (path === "/api/auth/change-password" && isStarter(fields?.newPassword))
+      return Response.json(
+        { message: "Choose a personal password." },
+        { status: 422 },
+      );
+  }
   if (path === "/api/auth/change-password") {
     const { session, pending } = await loginState();
     if (!session || pending)

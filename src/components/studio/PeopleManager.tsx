@@ -31,6 +31,7 @@ async function post(url: string, body: unknown) {
 export default function PeopleManager({
   startOnBatches,
   canCreate,
+  emailStarter,
   users,
   batches,
   courses,
@@ -40,6 +41,7 @@ export default function PeopleManager({
 }: {
   startOnBatches: boolean;
   canCreate: boolean;
+  emailStarter: boolean;
   users: U[];
   batches: Batch[];
   courses: Course[];
@@ -191,22 +193,32 @@ export default function PeopleManager({
                 autoComplete="off"
               />
             </label>
-            <label>
-              Initial password
-              <input
-                name="password"
-                className="input"
-                required
-                minLength={15}
-                maxLength={128}
-                type="password"
-                autoComplete="new-password"
-              />
-              <small>
-                Use 15 or more characters. Share privately and ask the student
-                to change it in Account.
-              </small>
-            </label>
+            {emailStarter ? (
+              <p>
+                Students use the school’s starter password and verify their
+                inbox to choose a personal password. No email is sent now.
+              </p>
+            ) : (
+              <>
+                {" "}
+                <label>
+                  Initial password
+                  <input
+                    name="password"
+                    className="input"
+                    required
+                    minLength={15}
+                    maxLength={128}
+                    type="password"
+                    autoComplete="new-password"
+                  />
+                  <small>
+                    Use 15 or more characters. Share privately and ask the
+                    student to change it in Account.
+                  </small>
+                </label>
+              </>
+            )}
           </Editor>
         )}
       </div>

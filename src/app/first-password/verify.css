@@ -1,0 +1,39 @@
+.setup-verification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 8px;
+  align-items: end;
+  background: #def3ff;
+  padding: 14px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+}
+.sign-in .setup-verification .field,
+.sign-in .setup-verification .btn {
+  margin: 0;
+  min-width: 0;
+}
+.sign-in .setup-verification .btn {
+  padding: 8px 14px;
+  background: #fff;
+  font-size: 0.9rem;
+}
+.sign-in .setup-verification .btn:disabled {
+  opacity: 1;
+  color: #545368;
+  cursor: default;
+}
+.sign-in .setup-verification .btn:not(:disabled):is(:hover, :focus-visible) {
+  background: #ffdf57;
+  color: #111114;
+}
+.setup-verification small {
+  grid-column: 1/-1;
+  line-height: 1.35;
+}
+@media (max-width: 370px) {
+  .setup-verification {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

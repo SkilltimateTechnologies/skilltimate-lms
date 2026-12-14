@@ -1,4 +1,5 @@
 "use client";
+import StudentRecovery from "./StudentRecovery";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
@@ -8,6 +9,8 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
+  const [step, setStep] = useState<"first" | "recovery" | null>(null);
+  const [address, setAddress] = useState("");
   const change = mode === "change";
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -26,6 +29,13 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
           })
         : await authClient.signIn.email({ email, password });
       if (r.error) {
+        if (!change && String(r.error.code) === "FIRST_LOGIN") {
+          setAddress(email);
+          setStep("first");
+          setShow(false);
+          setBusy(false);
+          return;
+        }
         setError(r.error.message || "Check the details and try again.");
         setBusy(false);
         return;
@@ -45,6 +55,18 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
       setBusy(false);
     }
   }
+  if (step)
+    return (
+      <StudentRecovery
+        purpose={step}
+        initialEmail={address}
+        back={() => {
+          setStep(null);
+          setError("");
+          setShow(false);
+        }}
+      />
+    );
   return (
     <form onSubmit={submit}>
       {!change && search.get("password") === "changed" && (
@@ -69,6 +91,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
           <input
             name="email"
             id="email"
+            defaultValue={address}
             className="input"
             type="email"
             required
@@ -100,6 +123,21 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
         </span>
         {change && <small>At least 8 characters</small>}
       </label>
+      {!change && (
+        <button
+          type="button"
+          className="recovery-link forgot"
+          disabled={busy}
+          onClick={(e) => {
+            setAddress(
+              String(new FormData(e.currentTarget.form!).get("email") ?? ""),
+            );
+            setStep("recovery");
+          }}
+        >
+          Forgot password?
+        </button>
+      )}
       {error && (
         <p className="btn-err" role="alert">
           {error}
