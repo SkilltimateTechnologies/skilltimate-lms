@@ -8,14 +8,12 @@ export default function SignIn({ setup = false }: { setup?: boolean }) {
     <main className="welcome">
       <div className="welcome-book">
         <div className="welcome-cover">
-          <div className="welcome-copy">
-            <h1>{setup ? "Welcome to Skilltimate!" : "Welcome back!"}</h1>
-            <p>
-              {setup
-                ? "One last step before your first lesson."
-                : "Sign in to Skilltimate Learn"}
-            </p>
-          </div>
+          {setup && (
+            <div className="welcome-copy">
+              <h1>Welcome to Skilltimate!</h1>
+              <p>One last step before your first lesson.</p>
+            </div>
+          )}
           <div className="friends" aria-hidden="true">
             <Orbit />
             <Sparkle fill="currentColor" />
