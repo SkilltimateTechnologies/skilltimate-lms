@@ -18,6 +18,12 @@ export const user = sqliteTable("user", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+// A credential starts out temporary. Only a completed student password change adds a row.
+export const studentPasswordSetup = sqliteTable("student_password_setup", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  completedAt: integer("completed_at").notNull(),
+});
+
 // Private contact details stay separate from authentication/session payloads.
 export const accountPhones = sqliteTable("account_phones", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),

@@ -18,6 +18,7 @@ type Props = {
   save: (data: FormData) => Promise<void>;
   disabled?: boolean;
   danger?: boolean;
+  hideCancel?: boolean;
   wide?: boolean;
   curriculum?: boolean;
 };
@@ -36,6 +37,7 @@ function Panel({
   children,
   disabled,
   danger,
+  hideCancel,
   wide,
   curriculum,
 }: Props) {
@@ -128,14 +130,16 @@ function Panel({
             </p>
           )}
           <div className="panel-controls">
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={busy}
-              onClick={close}
-            >
-              Cancel
-            </button>
+            {!hideCancel && (
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={busy}
+                onClick={close}
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
               className={danger ? "btn cr-danger" : "btn"}

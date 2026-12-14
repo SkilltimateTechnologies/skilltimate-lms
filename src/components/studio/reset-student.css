@@ -1,0 +1,51 @@
+.student-identity,
+.reset-student {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.student-identity span,
+.reset-student span {
+  min-width: 0;
+}
+.student-identity small,
+.reset-student small {
+  display: block;
+  margin-top: 3px;
+}
+.studentline .reset-key {
+  width: 44px;
+  height: 44px;
+  background: #eae3ff;
+  color: #37246b;
+}
+.studentline .reset-key:is(:hover, :focus-visible) {
+  background: #ffdf57;
+  color: #111114;
+}
+.reset-student {
+  justify-content: flex-start;
+  border-radius: 16px;
+  padding: 18px;
+  background: #def3ff;
+  margin-bottom: 20px;
+}
+.reset-student svg {
+  flex: none;
+}
+#one-time-password {
+  font: 600 1rem/1.5 monospace;
+  background: #d6f9e5;
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 380px) {
+  #one-time-password {
+    font-size: 14px;
+    padding-inline: 8px;
+  }
+}

@@ -1,11 +1,11 @@
-import { requireUser, AuthError } from "@/lib/session";
+import { apiSession, AuthError } from "@/lib/session";
 import { downloadProject } from "@/services/projects";
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user } = await requireUser();
+    const { user } = await apiSession();
     const { fileName, archive } = await downloadProject(
       user,
       (await params).id,

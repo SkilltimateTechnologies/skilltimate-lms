@@ -1,4 +1,6 @@
 "use client";
+import ResetStudentPassword from "./ResetStudentPassword";
+import { KeyRound } from "lucide-react";
 import BatchEditor from "./BatchEditor";
 import "./batches.css";
 import GiveAccess from "./GiveAccess";
@@ -51,6 +53,7 @@ export default function PeopleManager({
   const [tab, select] = useState(startOnBatches ? "Batches" : "Students");
   const [q, query] = useState("");
   const [course, filter] = useState("");
+  const [resetTarget, reset] = useState<U | null>(null);
   const [panel, open] = useState<"assign" | "enroll" | null>(null);
   const [placing, place] = useState<U | null>(null);
   function dismiss() {
@@ -349,9 +352,22 @@ export default function PeopleManager({
                 );
                 return (
                   <article className="studentline" key={u.id}>
-                    <div>
-                      <strong>{u.name}</strong>
-                      <small>{u.email}</small>
+                    <div className="student-identity">
+                      <span>
+                        <strong>{u.name}</strong>
+                        <small>{u.email}</small>
+                      </span>
+                      {canCreate && (
+                        <button
+                          type="button"
+                          className="edit-symbol reset-key"
+                          aria-label={`Reset password for ${u.name}`}
+                          title="Reset password"
+                          onClick={() => reset(u)}
+                        >
+                          <KeyRound size={18} />
+                        </button>
+                      )}
                     </div>
                     <div>
                       {!list.length && <small>No assigned courses</small>}
@@ -380,6 +396,12 @@ export default function PeopleManager({
                 );
               })}
             </div>
+          )}
+          {canCreate && resetTarget && (
+            <ResetStudentPassword
+              student={resetTarget}
+              close={() => reset(null)}
+            />
           )}
           <h2 className="subhead">Staff</h2>
           {users

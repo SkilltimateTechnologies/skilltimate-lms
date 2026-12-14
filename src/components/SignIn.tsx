@@ -2,14 +2,19 @@ import { Suspense } from "react";
 import Brand from "./Brand";
 import AuthForm from "./AuthForm";
 import { LockKeyhole, Sparkle, Orbit, Plus } from "lucide-react";
-export default function SignIn() {
+import FirstPassword from "./FirstPassword";
+export default function SignIn({ setup = false }: { setup?: boolean }) {
   return (
     <main className="welcome">
       <div className="welcome-book">
         <div className="welcome-cover">
           <div className="welcome-copy">
-            <h1>Welcome back!</h1>
-            <p>Sign in to Skilltimate Learn</p>
+            <h1>{setup ? "Welcome to Skilltimate!" : "Welcome back!"}</h1>
+            <p>
+              {setup
+                ? "One last step before your first lesson."
+                : "Sign in to Skilltimate Learn"}
+            </p>
           </div>
           <div className="friends" aria-hidden="true">
             <Orbit />
@@ -25,7 +30,7 @@ export default function SignIn() {
           <div>
             <Brand />
             <Suspense>
-              <AuthForm mode="sign-in" />
+              {setup ? <FirstPassword /> : <AuthForm mode="sign-in" />}
             </Suspense>
             <div className="private-help">
               <LockKeyhole size={17} />

@@ -29,6 +29,13 @@
       "when": 1797182326898,
       "tag": "0003_course_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797212700572,
+      "tag": "0004_student_password_setup",
+      "breakpoints": true
     }
   ]
 }

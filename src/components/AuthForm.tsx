@@ -47,6 +47,11 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   }
   return (
     <form onSubmit={submit}>
+      {!change && search.get("password") === "changed" && (
+        <p className="success" role="status">
+          Password saved. Sign in with your new password.
+        </p>
+      )}
       {change ? (
         <label className="field">
           Current password
