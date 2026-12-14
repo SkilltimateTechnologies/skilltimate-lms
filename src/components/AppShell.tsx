@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   House,
+  Ellipsis,
   BookOpen,
   NotebookPen,
   ChartNoAxesColumn,
@@ -36,20 +37,26 @@ const teacher = [
   ["/studio/people", "People", Users],
   ["/studio/reports", "Reports", Files],
 ] as const;
+const studioTabs = [teacher[0], teacher[1], teacher[3], teacher[4]];
+
 export default function AppShell({
-  who,
+  name,
   role,
-  area,
   children,
 }: {
-  who: string;
+  name: string;
   role: string;
-  area: "learn" | "studio";
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const studio = area === "studio";
+  const search = useSearchParams();
   const staff = ["admin", "instructor"].includes(role);
+  const studio =
+    staff &&
+    (pathname === "/account"
+      ? search.get("view") !== "learn"
+      : pathname === "/studio" || pathname.startsWith("/studio/"));
+  const accountHref = staff && !studio ? "/account?view=learn" : "/account";
   const links = studio ? teacher : learner;
   const selected = links
     .slice(1)
@@ -73,7 +80,6 @@ export default function AppShell({
   useEffect(() => {
     mobile.current?.close();
   }, [pathname]);
-  const name = who.split(" · ")[0];
   const home = studio ? "/studio" : "/learn";
   const change = staff ? (
     <Link className="viewSwap" href={studio ? "/learn" : "/studio"}>
@@ -101,7 +107,7 @@ export default function AppShell({
       ))}
       <div className="rail-foot" />
       <Link
-        href="/account"
+        href={accountHref}
         aria-current={active === "Account" ? "page" : undefined}
       >
         <Settings2 size={21} />
@@ -196,7 +202,7 @@ export default function AppShell({
           {change}
           <Link
             className="identity"
-            href="/account"
+            href={accountHref}
             aria-label="Account settings"
             aria-current={active === "Account" ? "page" : undefined}
           >
@@ -210,36 +216,58 @@ export default function AppShell({
           </Link>
         </div>
       </header>
-      {!studio && (
-        <nav className="learn-tabs" aria-label="Student navigation">
-          {learner.map(([url, label, Icon]) => (
-            <Link
-              href={url}
-              key={url}
-              aria-current={active === label ? "page" : undefined}
-              onClick={(e) => {
-                if (
-                  pathname === url &&
-                  !location.search &&
-                  !location.hash &&
-                  !e.metaKey &&
-                  !e.ctrlKey &&
-                  !e.shiftKey &&
-                  !e.altKey
-                ) {
-                  e.preventDefault();
-                  window.scrollTo(0, 0);
-                }
-              }}
-            >
-              <span>
-                <Icon size={22} aria-hidden="true" />
-              </span>
-              {label === "My notes" ? "Notes" : label}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <nav
+        className="learn-tabs"
+        aria-label={studio ? "Studio navigation" : "Student navigation"}
+      >
+        {(studio ? studioTabs : learner).map(([url, label, Icon]) => (
+          <Link
+            href={url}
+            key={url}
+            aria-current={active === label ? "page" : undefined}
+            onClick={(e) => {
+              if (
+                pathname === url &&
+                !location.search &&
+                !location.hash &&
+                !e.metaKey &&
+                !e.ctrlKey &&
+                !e.shiftKey &&
+                !e.altKey
+              ) {
+                e.preventDefault();
+                window.scrollTo(0, 0);
+              }
+            }}
+          >
+            <span>
+              <Icon size={22} aria-hidden="true" />
+            </span>
+            {label === "My notes"
+              ? "Notes"
+              : label === "Overview"
+                ? "Home"
+                : label}
+          </Link>
+        ))}
+        {studio && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-current={
+              active === "Question bank" || active === "Reports"
+                ? "true"
+                : undefined
+            }
+            onClick={() => mobile.current?.showModal()}
+          >
+            <span>
+              <Ellipsis size={22} aria-hidden="true" />
+            </span>
+            More
+          </button>
+        )}
+      </nav>
       <main className="main" id="content">
         {children}
       </main>

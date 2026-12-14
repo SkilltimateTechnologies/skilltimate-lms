@@ -9,7 +9,7 @@ import {
   UserRoundPlus,
   CheckCircle2,
 } from "lucide-react";
-import Editor from "@/app/studio/bank/Editor";
+import Editor from "@/app/(workspace)/studio/bank/Editor";
 import { save } from "./CurriculumForm";
 import type { GrantOptions } from "@/services/course-grants";
 import "./give-access.css";

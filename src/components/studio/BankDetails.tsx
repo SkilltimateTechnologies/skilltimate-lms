@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import DeleteEmpty, { removeEmpty } from "./DeleteEmpty";
 import { Plus } from "lucide-react";
-import Editor, { post } from "@/app/studio/bank/Editor";
+import Editor, { post } from "@/app/(workspace)/studio/bank/Editor";
 import type { schema } from "@/db";
 
 type Course = Pick<

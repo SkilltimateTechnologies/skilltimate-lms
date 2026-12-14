@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
-import Editor from "@/app/studio/bank/Editor";
+import Editor from "@/app/(workspace)/studio/bank/Editor";
 import { save } from "./CurriculumForm";
 
 type Batch = { id: string; name: string; orgName: string | null };

@@ -2,24 +2,36 @@
   display: none;
 }
 @media screen and (max-width: 880px) {
-  html:has(.learner-desk) {
+  html:has(.desk) {
     --tab-height: calc(70px + env(safe-area-inset-bottom, 0px));
-    scroll-padding-block: 68px calc(var(--tab-height) + 12px);
+    scroll-padding-block: calc(68px + env(safe-area-inset-top, 0px))
+      calc(var(--tab-height) + 12px);
+    overscroll-behavior-y: contain;
   }
-  .learner-desk .desk-top {
-    min-height: 58px;
+  .desk .desk-top {
+    padding-top: env(safe-area-inset-top, 0px);
+    min-height: calc(58px + env(safe-area-inset-top, 0px));
     gap: 6px;
   }
-  .learner-desk .identity {
+  .desk .phone-trigger {
+    margin-left: 0;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .desk .phone-nav > div {
+    padding-block: env(safe-area-inset-top, 0px)
+      env(safe-area-inset-bottom, 0px);
+  }
+  .desk .identity {
     min-width: 44px;
     min-height: 44px;
     justify-content: center;
   }
-  .learner-desk .identity[aria-current] img {
+  .desk .identity[aria-current] img {
     outline: 2px solid #5942ad;
     outline-offset: 1px;
   }
-  .learner-desk .main {
+  .desk .main {
     padding-bottom: calc(var(--tab-height) + 22px);
     margin-top: 14px;
   }
@@ -36,7 +48,7 @@
     border-top: 1px solid var(--line);
     box-shadow: 0 -4px 22px #21154408;
   }
-  .learn-tabs a {
+  .learn-tabs :is(a, button) {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -50,6 +62,8 @@
     overflow-wrap: anywhere;
     text-align: center;
     touch-action: manipulation;
+    padding: 0;
+    min-width: 0;
     border-radius: 14px;
   }
   .learn-tabs span {
@@ -59,25 +73,24 @@
     height: 31px;
     border-radius: 20px;
   }
-  .learn-tabs a[aria-current] {
+  .learn-tabs :is(a, button)[aria-current] {
     color: #392580;
     font-weight: 800;
   }
-  .learn-tabs a[aria-current] span {
+  .learn-tabs :is(a, button)[aria-current] span {
     background: #eae3ff;
   }
-  .learn-tabs a[aria-current] svg {
+  .learn-tabs :is(a, button)[aria-current] svg {
     stroke-width: 2.4;
   }
-  .learn-tabs a:active span {
+  .learn-tabs :is(a, button):active span {
     background: #ffdf57;
     color: var(--ink);
   }
-  .learn-tabs a:focus-visible {
+  .learn-tabs :is(a, button):focus-visible {
     outline-offset: -2px;
   }
-  .learner-desk
-    :is(input, select, textarea):not([type="checkbox"], [type="radio"]) {
+  .desk :is(input, select, textarea):not([type="checkbox"], [type="radio"]) {
     font-size: 1rem;
   }
   .learner-desk .shelf-title a,
@@ -98,17 +111,17 @@
   }
 }
 @media screen and (max-width: 730px) {
-  .learner-desk .desk-top {
+  .desk .desk-top {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
   }
-  .learner-desk .desk-top .brand {
+  .desk .desk-top .brand {
     justify-self: center;
     min-height: 44px;
     display: flex;
     align-items: center;
   }
-  .learner-desk .crumb,
+  .desk .crumb,
   .learner-desk .exam-select,
   .learner-desk .shelf-top p:empty {
     display: none;
@@ -215,7 +228,7 @@
   }
 }
 @media screen and (max-width: 370px) {
-  .learn-tabs a {
+  .learn-tabs :is(a, button) {
     font-size: 0.7rem;
   }
   .learner-desk .learning-counts > div {
@@ -238,10 +251,10 @@
   }
 }
 @media screen and (max-width: 880px) and (max-height: 480px) {
-  .learner-desk .desk-top {
+  .desk .desk-top {
     position: static;
   }
-  .learn-tabs a {
+  .learn-tabs :is(a, button) {
     flex-direction: row;
     min-height: 44px;
     gap: 5px;

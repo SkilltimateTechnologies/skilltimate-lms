@@ -6,6 +6,7 @@ import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   const search = useSearchParams();
+  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
@@ -14,9 +15,11 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   const change = mode === "change";
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setSaved(false);
     setBusy(true);
     setError("");
-    const form = new FormData(e.currentTarget);
+    const target = e.currentTarget;
+    const form = new FormData(target);
     const read = (key: string) => String(form.get(key) ?? "");
     const email = read("email").trim(),
       password = read("password");
@@ -40,15 +43,18 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
         setBusy(false);
         return;
       }
+      if (change) {
+        target.reset();
+        setShow(false);
+        setBusy(false);
+        setSaved(true);
+        return;
+      }
       const next = search.get("next") || "/";
       window.location.assign(
-        change
-          ? "/account?saved=1"
-          : /^\/(learn|exam|studio|courses|account)(\/[a-z0-9_-]+)*$/i.test(
-                next,
-              )
-            ? next
-            : "/",
+        /^\/(learn|exam|studio|courses|account)(\/[a-z0-9_-]+)*$/i.test(next)
+          ? next
+          : "/",
       );
     } catch {
       setError("Could not connect. Check your connection and try again.");
@@ -123,6 +129,11 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
         </span>
         {change && <small>At least 8 characters</small>}
       </label>
+      {saved && (
+        <p role="status" className="tag ok">
+          Password changed. Other sessions were signed out.
+        </p>
+      )}
       {error && (
         <p className="btn-err" role="alert">
           {error}

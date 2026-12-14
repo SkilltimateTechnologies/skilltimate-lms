@@ -6,7 +6,7 @@ import { questionLabels as types } from "@/lib/question-labels";
 import LiveStatus from "./LiveStatus";
 import { BankDetails } from "./BankDetails";
 import { ArrowLeft, Pencil, Plus, Upload, X, LibraryBig } from "lucide-react";
-import Editor, { post } from "@/app/studio/bank/Editor";
+import Editor, { post } from "@/app/(workspace)/studio/bank/Editor";
 import type { schema } from "@/db";
 
 type Pool = typeof schema.questionPools.$inferSelect;

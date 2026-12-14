@@ -37,3 +37,22 @@
   font-size: 1.25rem;
   margin: 0 0 16px;
 }
+@media screen and (max-width: 730px) {
+  .desk .auth-wrap {
+    padding: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-details {
+    margin-bottom: 18px;
+  }
+  .profile-details dl div {
+    padding-block: 11px;
+  }
+  .profile-details dl {
+    margin-top: 4px;
+  }
+  .desk .auth-card .account-security {
+    margin-bottom: 12px;
+    font-size: 1.1rem;
+  }
+}

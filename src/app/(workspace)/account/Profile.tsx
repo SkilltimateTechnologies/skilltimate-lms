@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Mail, UserRound, Phone } from "lucide-react";
 import Editor from "@/components/studio/StudioPanel";
-import "@/app/studio/bank/author.css";
+import "@/app/(workspace)/studio/bank/author.css";
 import type { readProfile } from "@/services/profile";
 export default function Profile({
   profile,

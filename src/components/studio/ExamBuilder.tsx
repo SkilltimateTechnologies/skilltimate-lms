@@ -11,7 +11,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Search, Check } from "lucide-react";
-import { post } from "@/app/studio/bank/Editor";
+import { post } from "@/app/(workspace)/studio/bank/Editor";
 import { questionLabels } from "@/lib/question-labels";
 import type { schema } from "@/db";
 

@@ -28,16 +28,16 @@ export async function apiSession(roles?: string[], setupOnly = false) {
     throw new AuthError("Forbidden", 403);
   return session;
 }
+// Page guards redirect even when a cached layout doesn't run. APIs use apiSession.
 export async function requireUser() {
   const s = await getSession();
-  if (!s) throw new AuthError("Sign in required", 401);
+  if (!s) redirect("/");
   return s;
 }
 
 export async function requireRole(...roles: string[]) {
   const s = await requireUser();
-  if (!roles.includes(s.user.role as string))
-    throw new AuthError("Forbidden", 403);
+  if (!roles.includes(s.user.role as string)) redirect("/learn");
   return s;
 }
 

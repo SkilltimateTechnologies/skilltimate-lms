@@ -4,7 +4,7 @@ import { KeyRound } from "lucide-react";
 import BatchEditor from "./BatchEditor";
 import "./batches.css";
 import GiveAccess from "./GiveAccess";
-import Editor from "@/app/studio/bank/Editor";
+import Editor from "@/app/(workspace)/studio/bank/Editor";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
