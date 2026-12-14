@@ -390,6 +390,9 @@
   border-radius: 20px;
   overflow: hidden;
 }
+.lc-room .lc-stage:has(> .lc-video) {
+  border-radius: 0 0 20px 20px;
+}
 .lc-room .lc-video {
   border-radius: 0;
 }

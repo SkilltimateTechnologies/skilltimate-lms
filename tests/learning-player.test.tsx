@@ -67,6 +67,17 @@ function render(kind: string, content: Record<string, unknown>, status = "publis
   return renderToStaticMarkup(<LessonView data={data} origin="https://learn.example.test" />);
 }
 
+test("Gumlet stays embedded without a provider link or empty Details tab", () => {
+  const url = gumlet.embedUrl;
+  const html = render("video", { url });
+  assert.ok(html.includes(`src="${url}`));
+  assert.ok(!html.includes("Open on Gumlet") && !html.includes(`href="${url}`));
+  assert.ok(!html.includes(">Details<") && html.includes("My notes"));
+  const materials = render("video", { url, description: "Overview", resources: [{ title: "Handout", url: "https://example.test/book" }] });
+  assert.ok(materials.includes(">Details<") && materials.includes("Overview") && materials.includes("Handout"));
+  assert.ok(!materials.includes("Open on Gumlet"));
+});
+
 test("student classroom puts the selected lesson, safe materials, notes and outline together", () => {
   const html = render("video", { url: "https://youtu.be/abcdefghijk", transcript: "Spoken words", description: "Overview",
     resources: [{ title: "Handout", url: "https://example.test/book" }, { title: "invalid", url: "javascript:alert(1)" }] });

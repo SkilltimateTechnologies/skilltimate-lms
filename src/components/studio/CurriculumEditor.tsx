@@ -352,18 +352,16 @@ export default function CurriculumEditor({
                       : l.kind === "pdf"
                         ? "PDF"
                         : l.kind;
+                  const meta = [kind === "Gumlet" ? "" : kind, clock(l.durationSeconds)]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <div className="cr-lesson" key={l.id}>
                       <button className="cr-name" onClick={edit}>
                         <Icon size={19} />
                         <span>
                           {l.title}
-                          <small>
-                            {kind}
-                            {l.durationSeconds
-                              ? ` · ${clock(l.durationSeconds)}`
-                              : ""}
-                          </small>
+                          {meta && <small>{meta}</small>}
                         </span>
                       </button>
                       <Tools

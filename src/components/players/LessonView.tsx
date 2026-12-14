@@ -52,15 +52,16 @@ export default function LessonView({
   const description = text(content.description);
   const article = text(content.bodyMd) || text(content.md);
   const base = `/learn/${encodeURIComponent(course.slug)}/`;
+  const showProviderLink = video && video.provider !== "Gumlet" && url;
   const details =
     kind === "video" &&
-    (video ||
+    (showProviderLink ||
       description ||
       (Array.isArray(content.resources) && content.resources.length)) ? (
       <>
         {description && <p className="lc-text">{description}</p>}
         <Resources items={content.resources} />
-        {video && url && (
+        {showProviderLink && (
           <a
             href={url}
             className="lc-link"
