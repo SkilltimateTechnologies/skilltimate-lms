@@ -1,3 +1,4 @@
+import { examDate } from "@/lib/exam-time";
 import { examGate } from "@/lib/exam-gate";
 import ReportBrand from "@/components/ReportBrand";
 import Link from "next/link";
@@ -48,12 +49,12 @@ export default async function ResultPage({
       </div>
     );
   const { attempt, exam, review, trend, resumeId } = data;
+  const { reviewAt } = data;
   const correct = attempt.rawScore ?? 0;
   const skipped = review.filter((q) => !q.response).length;
   const topics = [...(attempt.domainScores ?? [])].sort(
     (a, b) => a.correct / a.total - b.correct / b.total,
   );
-  const timed = exam.mode === "simulation";
   const filter = show === "missed" || show === "flagged" ? show : "all";
   const questions = review.filter(
     (q) =>
@@ -90,11 +91,16 @@ export default async function ResultPage({
             · {attempt.scaledScore}/1000
           </h2>
           <p>
-            {correct} correct, {review.length - correct - skipped} incorrect,{" "}
-            {skipped} skipped. Pass mark: {exam.passScaled}/1000.
+            {reviewAt ? (
+              `Your score is saved. Pass mark: ${exam.passScaled}/1000.`
+            ) : (
+              <>
+                {correct} correct, {review.length - correct - skipped}{" "}
+                incorrect, {skipped} skipped. Pass mark: {exam.passScaled}/1000.
+              </>
+            )}
           </p>
           <div className="exam-facts">
-            <span>{timed ? "Timed mock" : "Practice"}</span>
             <span>
               {attempt.status === "auto_submitted"
                 ? "Time expired. Saved answers submitted"
@@ -110,19 +116,21 @@ export default async function ResultPage({
             Resume attempt
           </Link>
         ) : (
-          <StartExam
-            examId={exam.id}
-            resume={false}
-            timed={timed}
-            label="Retake"
-          />
+          <StartExam examId={exam.id} resume={false} label="Retake" />
         )}
       </section>
-      {mode === "desktop" && (
+      {reviewAt ? (
         <p className="pdf-note">
-          Your score is saved. To download your answers and explanations, choose{" "}
-          <strong>Results → Download PDF</strong> in Learn.
+          Answers and explanations unlock in Results at {examDate(reviewAt)}{" "}
+          IST.
         </p>
+      ) : (
+        mode === "desktop" && (
+          <p className="pdf-note">
+            Your score is saved. To download your answers and explanations,
+            choose <strong>Results → Download PDF</strong> in Learn.
+          </p>
+        )
       )}
       {!show && <PassBurst fromExam />}
       {topics.length > 0 && (
@@ -169,84 +177,94 @@ export default async function ResultPage({
             ))}
         </details>
       )}
-      <section className="exam-group" id="review">
-        <h2>Answer review</h2>
-        <nav aria-label="Review filters" className="exam-filters">
-          {(
-            [
-              ["all", "All", review.length],
-              ["missed", "Missed", review.length - correct],
-              ["flagged", "Flagged", review.filter((q) => q.isFlagged).length],
-            ] as const
-          ).map(([key, label, n]) => (
-            <Link
-              key={key}
-              className={`btn small ${filter === key ? "" : "ghost"}`}
-              href={`?show=${key}#review`}
-              data-filter={key}
-              aria-current={filter === key ? "page" : undefined}
-            >
-              {label} ({n})
-            </Link>
-          ))}
-        </nav>
-        {!questions.length && (
-          <p className="mut">
-            {filter === "flagged"
-              ? "You didn’t flag any questions."
-              : "You got every question right."}
-          </p>
-        )}
-        <div className="panel exam-rows">
-          {questions.map((q) => (
-            <article
-              className="exam-answer"
-              data-result={
-                q.isCorrect ? "correct" : !q.response ? "skipped" : "incorrect"
-              }
-              key={q.position}
-            >
-              <div className="exam-facts">
-                <strong>Question {q.position + 1}</strong>
-                <b data-pass={q.isCorrect}>
-                  {q.isCorrect
-                    ? "Correct"
+      {!reviewAt && (
+        <section className="exam-group" id="review">
+          <h2>Answer review</h2>
+          <nav aria-label="Review filters" className="exam-filters">
+            {(
+              [
+                ["all", "All", review.length],
+                ["missed", "Missed", review.length - correct],
+                [
+                  "flagged",
+                  "Review later",
+                  review.filter((q) => q.isFlagged).length,
+                ],
+              ] as const
+            ).map(([key, label, n]) => (
+              <Link
+                key={key}
+                className={`btn small ${filter === key ? "" : "ghost"}`}
+                href={`?show=${key}#review`}
+                data-filter={key}
+                aria-current={filter === key ? "page" : undefined}
+              >
+                {label} ({n})
+              </Link>
+            ))}
+          </nav>
+          {!questions.length && (
+            <p className="mut">
+              {filter === "flagged"
+                ? "You didn’t mark any questions for review."
+                : "You got every question right."}
+            </p>
+          )}
+          <div className="panel exam-rows">
+            {questions.map((q) => (
+              <article
+                className="exam-answer"
+                data-result={
+                  q.isCorrect
+                    ? "correct"
                     : !q.response
-                      ? "Skipped"
-                      : "Incorrect"}
-                </b>
-                {q.isFlagged && <Flag aria-label="Flagged" size={16} />}
-              </div>
-              <div
-                className="exam-prose"
-                dangerouslySetInnerHTML={{ __html: md(q.stemMd) }}
-              />
-              <dl>
-                <dt>Your answer</dt>
-                <dd>{describe(q, q.response)}</dd>
-                {(!q.isCorrect || q.type === "fill_blank") && (
-                  <>
-                    <dt>
-                      {q.type === "fill_blank"
-                        ? "Accepted answers"
-                        : "Correct answer"}
-                    </dt>
-                    <dd>{describe(q, q.answer)}</dd>
-                  </>
-                )}
-              </dl>
-              {q.explanationMd && (
-                <div className="exam-explain">
-                  <strong>Explanation</strong>
-                  <div
-                    dangerouslySetInnerHTML={{ __html: md(q.explanationMd) }}
-                  />
+                      ? "skipped"
+                      : "incorrect"
+                }
+                key={q.position}
+              >
+                <div className="exam-facts">
+                  <strong>Question {q.position + 1}</strong>
+                  <b data-pass={q.isCorrect}>
+                    {q.isCorrect
+                      ? "Correct"
+                      : !q.response
+                        ? "Skipped"
+                        : "Incorrect"}
+                  </b>
+                  {q.isFlagged && <Flag aria-label="Review later" size={16} />}
                 </div>
-              )}
-            </article>
-          ))}
-        </div>
-      </section>
+                <div
+                  className="exam-prose"
+                  dangerouslySetInnerHTML={{ __html: md(q.stemMd) }}
+                />
+                <dl>
+                  <dt>Your answer</dt>
+                  <dd>{describe(q, q.response)}</dd>
+                  {(!q.isCorrect || q.type === "fill_blank") && (
+                    <>
+                      <dt>
+                        {q.type === "fill_blank"
+                          ? "Accepted answers"
+                          : "Correct answer"}
+                      </dt>
+                      <dd>{describe(q, q.answer)}</dd>
+                    </>
+                  )}
+                </dl>
+                {q.explanationMd && (
+                  <div className="exam-explain">
+                    <strong>Explanation</strong>
+                    <div
+                      dangerouslySetInnerHTML={{ __html: md(q.explanationMd) }}
+                    />
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

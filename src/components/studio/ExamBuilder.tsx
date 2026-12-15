@@ -2,10 +2,9 @@
 import {
   DEFAULT_EXAM_MINUTES,
   MAX_EXAM_MINUTES,
-  MIN_SUBMISSION_PERCENT,
-  examMinutes,
+  istField,
+  fromIST,
   validDuration,
-  submissionDelayLabel,
 } from "@/lib/exam-time";
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -65,6 +64,8 @@ export default function ExamBuilder({
     );
     return (
       courses.find((c) => c.certCode === requested?.certCode)?.id ??
+      courses.find((c) => c.status === "published" && codes.has(c.certCode))
+        ?.id ??
       courses.find((c) => codes.has(c.certCode))?.id ??
       courses[0]?.id ??
       ""
@@ -84,14 +85,16 @@ export default function ExamBuilder({
     : "/studio/bank";
   const [audience, setAudience] = useState(current?.audience ?? "everyone");
   const [batchId, setBatchId] = useState(current?.batchId ?? "");
-  const [mode, setMode] = useState(current?.mode ?? "practice");
-  const [status, setStatus] = useState(current?.status ?? "draft");
-  const [minutes, setMinutes] = useState(
-    String(
-      current ? examMinutes(current.durationMinutes) : DEFAULT_EXAM_MINUTES,
-    ),
-  );
-  const duration = Number(minutes);
+  const [status, setStatus] = useState(current?.status ?? "published");
+  const [start, setStart] = useState(istField(current?.startsAt)),
+    [end, setEnd] = useState(istField(current?.endsAt));
+  const startsAt = fromIST(start),
+    endsAt = fromIST(end);
+  const duration =
+    startsAt && endsAt
+      ? (endsAt - startsAt) / 60000
+      : current?.durationMinutes || DEFAULT_EXAM_MINUTES;
+  const fixed = locked && !!current?.startsAt;
   const [search, setSearch] = useState("");
   const [review, setReview] = useState(false);
   const [error, setError] = useState("");
@@ -159,16 +162,27 @@ export default function ExamBuilder({
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
-    if (!course) return setError("Choose a course.");
+    if (!course) return setError("Choose a course under Course and access.");
+    if (status === "published" && course.status !== "published")
+      return setError(
+        "Choose a published course under Course and access, or save a draft.",
+      );
     if (audience === "batch" && !batches.some((b) => b.id === batchId))
       return setError("Select a batch before saving.");
     if (!total)
       return setError("Select at least one live question before saving.");
     if (unavailable.length)
       return setError("Remove unavailable questions before saving.");
+    if (
+      (status === "published" || start || end) &&
+      (!startsAt || !endsAt || !validDuration(duration))
+    )
+      return setError(
+        "Choose a start and a later end time, up to 24 hours apart.",
+      );
     const data = new FormData(e.currentTarget);
     const title = String(data.get("title") ?? "").trim();
-    if (!title) return setError("Enter an exam title.");
+    if (!title) return setError("Enter an exam name.");
     const grouped = new Map<string, string[]>();
     for (const id of picked) {
       const poolId = index.get(id)!.poolId;
@@ -193,11 +207,12 @@ export default function ExamBuilder({
         audience,
         batchId: audience === "batch" ? batchId : null,
         certCode: course.certCode,
-        mode,
         status,
         blueprint,
+        startsAt,
+        endsAt,
         durationMinutes: duration,
-        passScaled: locked ? current?.passScaled : Number(data.get("pass")),
+        passScaled: current?.passScaled ?? 700,
       });
       window.location.replace(
         "/studio/exams?saved=" + encodeURIComponent(result.id),
@@ -233,7 +248,13 @@ export default function ExamBuilder({
             className="btn"
             disabled={busy || !course || (audience === "batch" && !batchId)}
           >
-            {busy ? "Saving…" : "Save exam"}
+            {busy
+              ? "Saving…"
+              : status === "published"
+                ? "Save schedule"
+                : status === "draft"
+                  ? "Save draft"
+                  : "Save changes"}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
@@ -245,7 +266,7 @@ export default function ExamBuilder({
           disabled={busy}
         >
           <label>
-            Exam title
+            Exam name
             <input
               name="title"
               required
@@ -255,173 +276,37 @@ export default function ExamBuilder({
             />
           </label>
           <label>
-            Course
-            <select
-              required
-              className="input"
-              value={courseId}
-              disabled={locked || picked.size > 0}
-              onChange={(e) => changeCourse(e.target.value)}
-            >
-              <option value="">Choose a course</option>
-              {courseId && !course && (
-                <option disabled value={courseId}>
-                  Choose another course
-                </option>
-              )}
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title} ({c.certCode})
-                  {c.status !== "published" ? ` (${c.status})` : ""}
-                </option>
-              ))}
-            </select>
-            <small>
-              {locked
-                ? "Students have started this exam. Course, mode and pass mark are locked."
-                : picked.size
-                  ? "Clear your selections to change course."
-                  : "The course and exam must both be published."}
-            </small>
-          </label>
-          <label>
-            Assign to
-            <select
-              className="input"
-              name="audience"
-              value={audience}
-              onChange={(e) => setAudience(e.target.value)}
-              aria-describedby="audience-hint"
-            >
-              <option value="everyone">Everyone</option>
-              <option value="batch">Specific batch</option>
-              <option value="course">Students with course access</option>
-            </select>
-          </label>
-          {audience === "batch" &&
-            (batches.length ? (
-              <label>
-                Batch
-                <select
-                  className="input"
-                  name="batchId"
-                  value={batchId}
-                  required
-                  onChange={(e) => setBatchId(e.target.value)}
-                >
-                  <option value="">Choose a batch</option>
-                  {batches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                      {b.orgName ? ` · ${b.orgName}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <p className="mut">
-                No batches yet.{" "}
-                <Link
-                  href="/studio/people?tab=batches"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Create a batch in People
-                </Link>
-                , then{" "}
-                <button
-                  className="refresh-batches"
-                  type="button"
-                  onClick={() => router.refresh()}
-                >
-                  refresh batches
-                </button>
-                .
-              </p>
-            ))}
-          <p className="mut" id="audience-hint">
-            {audience === "course"
-              ? "Only students who can open this course can take the exam."
-              : audience === "everyone"
-                ? "All signed-in students can take this exam. The course stays locked for unenrolled students."
-                : "Only current members of this batch can take the exam. Course access is unchanged."}
-            {(locked && audience !== current?.audience) ||
-            (locked && audience === "batch" && batchId !== current?.batchId)
-              ? " Students removed from the audience lose access to attempts and reports."
-              : ""}
-          </p>
-          <label className="mock-choice">
+            Starts at · IST
             <input
-              type="checkbox"
-              role="switch"
-              disabled={locked}
-              checked={mode === "simulation"}
-              onChange={(e) =>
-                setMode(e.target.checked ? "simulation" : "practice")
-              }
-            />
-            <span>Mark as mock exam</span>
-          </label>
-          <p className="mut">
-            {mode === "practice"
-              ? "Practice: students can check answers as they go."
-              : "Mock exam: students see feedback only after submission."}
-          </p>
-          <div className="author-fields">
-            <label>
-              Duration (minutes)
-              <input
-                className="input"
-                type="number"
-                name="minutes"
-                min={1}
-                max={MAX_EXAM_MINUTES}
-                step={1}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-                aria-describedby="exam-time-hint"
-                required
-              />
-            </label>
-            <label>
-              Pass mark out of 1000
-              <input
-                type="number"
-                className="input"
-                name="pass"
-                disabled={locked}
-                min={1}
-                max={1000}
-                defaultValue={current?.passScaled ?? 700}
-                required
-              />
-            </label>
-          </div>
-          <p className="mut" id="exam-time-hint" aria-live="polite">
-            {validDuration(duration) ? (
-              <>
-                Students can submit after{" "}
-                <strong>{submissionDelayLabel(duration)}</strong> (
-                {MIN_SUBMISSION_PERCENT}% of the duration). Saved answers submit
-                automatically when time runs out.
-              </>
-            ) : (
-              `Enter 1 to ${MAX_EXAM_MINUTES} whole minutes.`
-            )}
-          </p>
-          <label>
-            Status
-            <select
-              name="status"
               className="input"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
-            </select>
+              type="datetime-local"
+              name="startsAt"
+              value={start}
+              disabled={fixed}
+              required={status === "published" || !!end}
+              onChange={(e) => {
+                const next = e.target.value;
+                setStart(next);
+                const at = fromIST(next);
+                if (at && !end) setEnd(istField(at + duration * 60000));
+              }}
+            />
           </label>
+          <label>
+            Ends at · IST
+            <input
+              className="input"
+              type="datetime-local"
+              name="endsAt"
+              value={end}
+              disabled={fixed}
+              required={status === "published" || !!start}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+          {fixed && (
+            <small>Students have started. This schedule is locked.</small>
+          )}
         </fieldset>
         <fieldset
           className="pick-library"
@@ -433,6 +318,126 @@ export default function ExamBuilder({
             <p>Choose the questions students will see.</p>
             <img src="/friends/folio.webp" width="80" height="80" alt="" />
           </div>
+          <details className="author-body paper-audience">
+            <summary>
+              Course and access ·{" "}
+              {audience === "batch"
+                ? (batches.find((b) => b.id === batchId)?.name ??
+                  "Select a batch")
+                : audience === "everyone"
+                  ? "Everyone"
+                  : "Course students"}
+            </summary>
+            <label>
+              Course
+              <select
+                required
+                className="input"
+                value={courseId}
+                disabled={locked || picked.size > 0}
+                onChange={(e) => changeCourse(e.target.value)}
+              >
+                <option value="">Choose a course</option>
+                {courseId && !course && (
+                  <option disabled value={courseId}>
+                    Choose another course
+                  </option>
+                )}
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.certCode})
+                    {c.status !== "published" ? ` (${c.status})` : ""}
+                  </option>
+                ))}
+              </select>
+              <small>
+                {locked
+                  ? "Students have started this exam. The course is locked."
+                  : picked.size
+                    ? "Clear your selections to change course."
+                    : "The course and exam must both be published."}
+              </small>
+            </label>
+            <label>
+              Assign to
+              <select
+                className="input"
+                name="audience"
+                value={audience}
+                onChange={(e) => setAudience(e.target.value)}
+                aria-describedby="audience-hint"
+              >
+                <option value="everyone">Everyone</option>
+                <option value="batch">Specific batch</option>
+                <option value="course">Students with course access</option>
+              </select>
+            </label>
+            {audience === "batch" &&
+              (batches.length ? (
+                <label>
+                  Batch
+                  <select
+                    className="input"
+                    name="batchId"
+                    value={batchId}
+                    required
+                    onChange={(e) => setBatchId(e.target.value)}
+                  >
+                    <option value="">Choose a batch</option>
+                    {batches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                        {b.orgName ? ` · ${b.orgName}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="mut">
+                  No batches yet.{" "}
+                  <Link
+                    href="/studio/people?tab=batches"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Create a batch in People
+                  </Link>
+                  , then{" "}
+                  <button
+                    className="refresh-batches"
+                    type="button"
+                    onClick={() => router.refresh()}
+                  >
+                    refresh batches
+                  </button>
+                  .
+                </p>
+              ))}
+            <p className="mut" id="audience-hint">
+              {audience === "course"
+                ? "Only students who can open this course can take the exam."
+                : audience === "everyone"
+                  ? "All signed-in students can take this exam. The course stays locked for unenrolled students."
+                  : "Only current members of this batch can take the exam. Course access is unchanged."}
+              {(locked && audience !== current?.audience) ||
+              (locked && audience === "batch" && batchId !== current?.batchId)
+                ? " Students removed from the audience lose access to attempts and reports."
+                : ""}
+            </p>
+            <label>
+              Status
+              <select
+                name="status"
+                className="input"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+          </details>
           <div className="pick-controls">
             <label>
               Question bank

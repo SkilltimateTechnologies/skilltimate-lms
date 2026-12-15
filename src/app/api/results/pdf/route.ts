@@ -32,6 +32,7 @@ export async function POST(req: Request) {
     );
     if (!match) return deny(404);
     const report = await getResult(session.user, match.id);
+    if (report.reviewAt) return deny(403);
     const bytes = await answerPdf(report, session.user.name);
     return new Response(new Uint8Array(bytes), {
       headers: {

@@ -17,6 +17,7 @@ test("Editing a batch preserves members and exam links; only unassigned students
     "0000_peaceful_scarecrow",
     "0001_account_phone",
     "0002_exam_audience",
+    "0005_exam_schedule",
   ])
     await db.$client.executeMultiple(
       readFileSync(`drizzle/${name}.sql`, "utf8"),

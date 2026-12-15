@@ -1,4 +1,4 @@
-import { examMinutes } from "@/lib/exam-time";
+import { scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
 import LiveStatus from "./LiveStatus";
 import { ClipboardList, Pencil, Plus } from "lucide-react";
@@ -11,6 +11,7 @@ type Props = {
     typeof schema.batches.$inferSelect,
     "id" | "name" | "orgName"
   >[];
+  admin: boolean;
   savedId?: string;
   exams: Exam[];
   pools: (typeof schema.questionPools.$inferSelect & { live: number })[];
@@ -23,6 +24,7 @@ export default function ExamManager({
   courses,
   batches,
   savedId,
+  admin,
 }: Props) {
   const names = new Map(
     batches.map((b) => [b.id, b.orgName ? `${b.name} · ${b.orgName}` : b.name]),
@@ -36,9 +38,16 @@ export default function ExamManager({
     <div className="studio-library">
       <div className="shelf-title home-title">
         <h1>Exams</h1>
-        <Link className="btn" href="/studio/exams/new" prefetch={false}>
-          <Plus size={18} aria-hidden="true" /> New exam
-        </Link>
+        <div className="exam-tools">
+          {admin && (
+            <Link className="btn ghost" href="/studio/monitor" prefetch={false}>
+              Live monitor
+            </Link>
+          )}
+          <Link className="btn" href="/studio/exams/new" prefetch={false}>
+            <Plus size={18} aria-hidden="true" /> New exam
+          </Link>
+        </div>
       </div>
       {savedId && exams.some((e) => e.id === savedId) && (
         <p role="status">Exam saved.</p>
@@ -48,7 +57,7 @@ export default function ExamManager({
           <ClipboardList aria-hidden="true" />
           <h2>Create your first exam</h2>
           {ready ? (
-            <p>Choose live questions for a practice set or a timed mock.</p>
+            <p>Choose questions and set the exam schedule.</p>
           ) : (
             <p>
               Add live questions to a{" "}
@@ -62,7 +71,6 @@ export default function ExamManager({
         <div className="course-list-grid">
           {exams.map((e, index) => {
             const href = `/studio/exams/${encodeURIComponent(e.id)}`;
-            const total = e.blueprint.reduce((n, b) => n + b.count, 0);
             const shortage = e.blueprint.some(
               (b) => b.count > (live.get(b.poolId) ?? 0),
             );
@@ -81,7 +89,7 @@ export default function ExamManager({
                 index={index}
                 title={e.title}
                 href={href}
-                description={`${e.mode === "practice" ? "Practice" : "Timed mock"} · ${total} ${total === 1 ? "question" : "questions"} · ${examMinutes(e.durationMinutes)} min`}
+                description={scheduleLabel(e.startsAt, e.endsAt)}
                 detail={
                   <>
                     {e.certCode} · {course}
@@ -106,14 +114,16 @@ export default function ExamManager({
                       >
                         <Pencil aria-hidden="true" size={18} />
                       </Link>
-                      {e.status === "published" ? (
+                      {e.status === "published" && e.startsAt && e.endsAt ? (
                         <LiveStatus label="Published" />
                       ) : (
                         <span className="tag warn">
-                          {e.status.charAt(0).toUpperCase() + e.status.slice(1)}
+                          {e.status === "published"
+                            ? "Needs schedule"
+                            : e.status.charAt(0).toUpperCase() +
+                              e.status.slice(1)}
                         </span>
                       )}
-                      <span>Pass at {e.passScaled}/1000</span>
                     </div>
                   ),
                 }}

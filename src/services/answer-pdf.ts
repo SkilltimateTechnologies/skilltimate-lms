@@ -98,7 +98,7 @@ export async function answerPdf(
     timeZone: "Asia/Kolkata",
   });
   line(
-    `${name}    /    ${exam.mode === "simulation" ? "Mock" : "Practice"}    /    ${when} IST`,
+    `${name}    /    ${when} IST`,
     10,
     muted,
   );

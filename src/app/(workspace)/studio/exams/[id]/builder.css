@@ -84,16 +84,7 @@
   justify-content: space-between;
   margin-bottom: 10px;
 }
-.pick-settings.author-body label.mock-choice {
-  margin-bottom: 8px;
-  background: var(--lavender);
-}
-.pick-settings #exam-time-hint {
-  margin-bottom: 16px;
-}
-.pick-settings #exam-time-hint strong {
-  color: var(--violet);
-}
+.paper-audience.author-body{display:block;padding:14px var(--pad);background:#f7f7fb;border-radius:0;margin:0}.paper-audience>summary{cursor:pointer;font-weight:650;line-height:1.5;padding:10px 0;overflow-wrap:anywhere}.paper-audience.author-body label{display:flex;flex-direction:column;gap:6px;margin-block:12px}.paper-audience .mut{font-size:.875rem}.pick-settings input[type=datetime-local]{min-width:0;max-width:100%}
 .pick-settings.author-body > label:last-child {
   margin-bottom: 0;
 }

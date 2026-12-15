@@ -1,8 +1,12 @@
 import { examGate } from "@/lib/exam-gate";
 import ExamDownload from "@/components/ExamDownload";
 import { requireUser } from "@/lib/session";
-import { listExamsForUser, hasScheduledExam } from "@/services/exams";
-import { groupExams } from "@/lib/exam-groups";
+import {
+  listExamsForUser,
+  hasScheduledExam,
+  examLobby,
+} from "@/services/exams";
+import ExamLobby from "@/components/ExamLobby";
 import ExamCards from "@/components/ExamCards";
 import { redirect } from "next/navigation";
 import "./exams.css";
@@ -28,33 +32,19 @@ export default async function ExamsPage({
       </div>
     );
   }
-  const { user } = session;
-  const { exams, attempts } = await listExamsForUser(user);
-  const { active, available, finished } = groupExams(exams, attempts);
+  if (mode === "desktop" && session.user.role !== "admin")
+    return <ExamLobby initial={await examLobby(session.user)} />;
+  const data = await listExamsForUser(session.user);
   return (
     <div className="exam-shelf">
       <div className="shelf-title">
-        <h1>{mode === "preview" ? "Exam preview" : "Exams"}</h1>
+        <h1>Exam preview</h1>
       </div>
-      {active.length > 0 && (
-        <section className="exam-section">
-          <h2>In progress</h2>
-          <ExamCards data={{ exams: active, attempts }} />
-        </section>
+      {data.exams.length ? (
+        <ExamCards data={data} />
+      ) : (
+        <p className="panel">No exams are scheduled.</p>
       )}
-      {available.length > 0 && (
-        <section className="exam-section">
-          <h2>Available</h2>
-          <ExamCards data={{ exams: available, attempts }} />
-        </section>
-      )}
-      {finished.length > 0 && (
-        <section className="exam-section" id="finished">
-          <h2>Finished</h2>
-          <ExamCards data={{ exams: finished, attempts }} />
-        </section>
-      )}
-      {!exams.length && <p className="panel">No exams are scheduled.</p>}
     </div>
   );
 }

@@ -216,7 +216,7 @@ export async function importQuestionsCsv(
 }
 
 /* ─── Exams ─── */
-// Admin test papers must not lock course, mode or scoring rules in the authoring UI.
+// Admin test papers must not lock course or scoring rules in the authoring UI.
 export async function hasGradedAudience(examId: string) {
   const a = schema.examAttempts;
   const [attempt] = await db
@@ -238,11 +238,13 @@ export async function upsertExam(
     id?: string;
     title: string;
     certCode: string;
-    mode: string;
+    mode?: string; // Ignored for older editors.
     courseId?: string | null;
     audience?: string;
     batchId?: string | null;
     blueprint: typeof schema.exams.$inferSelect.blueprint;
+    startsAt?: number | null;
+    endsAt?: number | null;
     durationMinutes: number;
     passScaled?: number;
     status?: string;
@@ -267,10 +269,6 @@ export async function upsertExam(
     "Select a course with this course code.",
   );
   need(
-    ["practice", "simulation"].includes(input.mode),
-    "Select the exam mode.",
-  );
-  need(
     ["draft", "published", "archived"].includes(input.status ?? "draft"),
     "Choose a valid status.",
   );
@@ -278,6 +276,13 @@ export async function upsertExam(
     validDuration(input.durationMinutes),
     `Enter an exam duration of 1 to ${MAX_EXAM_MINUTES} whole minutes.`,
   );
+  const startsAt = input.startsAt ?? null, endsAt = input.endsAt ?? null;
+  if (startsAt !== null || endsAt !== null || input.status === "published") {
+    need(startsAt !== null && endsAt !== null && Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt)
+      && startsAt > 0 && endsAt <= 253402300799999 && startsAt % 60000 === 0 && endsAt - startsAt === input.durationMinutes * 60000,
+      "Choose a start and end time 1 to 1440 minutes apart. Both are required to publish.");
+    if (input.status === "published" && !input.id) need(endsAt > Date.now(), "Choose an end time in the future.");
+  }
   // An older editor omitting both fields must not widen a saved audience.
   const { audience, batchId } = input;
   need(
@@ -371,7 +376,8 @@ export async function upsertExam(
     courseId: input.courseId,
     certCode: input.certCode,
     title: input.title.trim(),
-    mode: input.mode,
+
+    startsAt, endsAt,
     durationMinutes: input.durationMinutes,
     passScaled: pass,
     status: input.status ?? "draft",
@@ -386,17 +392,23 @@ export async function upsertExam(
     need(existing, "Exam not found.");
     if (
       existing?.courseId !== fields.courseId ||
-      existing.mode !== fields.mode ||
       existing.passScaled !== pass
     ) {
       const used = await hasGradedAudience(id);
       need(
         !used,
-        "Students have attempted this exam. Create a new exam to change its course, mode or pass mark.",
+        "Students have attempted this exam. Create a new exam to change its course or pass mark.",
       );
     }
-    await db.update(schema.exams).set(fields).where(eq(schema.exams.id, id));
-  } else await db.insert(schema.exams).values({ id, ...fields });
+    const changed = startsAt !== existing.startsAt || endsAt !== existing.endsAt;
+    if (fields.status === "published" && (changed || existing.status !== "published"))
+      need(endsAt && endsAt > Date.now(), "Choose an end time in the future.");
+    // Make the lock atomic with the update, including concurrent first starts.
+    const updated = await db.update(schema.exams).set(fields).where(and(eq(schema.exams.id, id),
+      changed ? sql`NOT EXISTS (SELECT 1 FROM exam_attempts a WHERE a.exam_id = ${id} AND coalesce(json_extract(a.question_set, '$[0].adminPreview'), 0) = 0)` : undefined,
+      sql`starts_at IS ${existing.startsAt} AND ends_at IS ${existing.endsAt}`));
+    need(updated.rowsAffected, "The schedule changed or a student has started. Refresh or create a new exam.");
+  } else await db.insert(schema.exams).values({ id, mode:"exam", ...fields });
   await log(user.id, input.id ? "update" : "create", "exam", id, fields.title);
   return { id };
 }

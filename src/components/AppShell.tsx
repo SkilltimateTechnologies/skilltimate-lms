@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  Radio,
   House,
   Award,
   Ellipsis,
@@ -39,6 +40,7 @@ const teacher = [
   ["/studio/people", "People", Users],
   ["/studio/reports", "Reports", Files],
 ] as const;
+const live = ["/studio/monitor", "Live monitor", Radio] as const;
 const studioTabs = [teacher[0], teacher[1], teacher[3], teacher[4]];
 
 export default function AppShell({
@@ -59,7 +61,29 @@ export default function AppShell({
       ? search.get("view") !== "learn"
       : pathname === "/studio" || pathname.startsWith("/studio/"));
   const accountHref = staff && !studio ? "/account?view=learn" : "/account";
-  const links = studio ? teacher : learner;
+  const links = studio
+    ? role === "admin"
+      ? [...teacher.slice(0, 4), live, ...teacher.slice(4)]
+      : teacher
+    : learner;
+  useEffect(() => {
+    if (role !== "student") return;
+    function ping() {
+      if (!document.hidden)
+        void fetch("/api/presence", {
+          method: "POST",
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => {});
+    }
+    ping();
+    const timer = setInterval(ping, 25000);
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ping);
+    };
+  }, [role]);
   const selected = links
     .slice(1)
     .find(([url]) => pathname === url || pathname.startsWith(url + "/"));
@@ -251,7 +275,9 @@ export default function AppShell({
             type="button"
             aria-haspopup="dialog"
             aria-current={
-              active === "Question bank" || active === "Reports"
+              active === "Question bank" ||
+              active === "Reports" ||
+              active === "Live monitor"
                 ? "true"
                 : undefined
             }

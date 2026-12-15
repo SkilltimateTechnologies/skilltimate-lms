@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  CircleCheck,
   Eraser,
   ChevronLeft,
   ChevronRight,
@@ -48,7 +47,7 @@ type Props = {
     deadlineAt: number;
     serverNow: number;
   };
-  exam: { title: string; mode: string };
+  exam: { title: string; mode?: string };
   questions: Question[];
 };
 type Job = {
@@ -243,18 +242,17 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const [remaining, setRemaining] = useState(
     attempt.deadlineAt - attempt.serverNow,
   );
-  const [checks, setChecks] = useState<Record<string, boolean | undefined>>({});
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"check" | "submit" | null>(null);
+  const [busy, setBusy] = useState(false);
   const pending = useRef(new Map<string, Job>());
   const typing = useRef<number | undefined>(undefined);
   const running = useRef<Promise<boolean> | null>(null);
   const review = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const q = paper[index],
-    id = q.questionId,
-    practice = exam.mode === "practice";
+    id = q.questionId;
   const answered = paper.filter(complete).length,
     left = paper.length - answered;
   const flagged = paper.filter((item) => item.isFlagged).length;
@@ -355,7 +353,6 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       ),
     );
     if ("response" in update) {
-      setChecks((prev) => ({ ...prev, [id]: undefined }));
       queue({
         route: "answer",
         body: { questionId: id, response: update.response },
@@ -366,19 +363,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         body: { questionId: id, flagged: update.isFlagged },
       });
   }
-  async function finish(action: "submit" | "check") {
-    if (busy || (action === "submit" && (locked || untilSubmit > 0))) return;
-    setBusy(action);
+  async function finish() {
+    if (locked || untilSubmit > 0) return;
+    setBusy(true);
     setError("");
     try {
       if (!(await flush())) return;
-      if (action === "check") {
-        const data = await post("check", { questionId: id });
-        setChecks((prev) => ({ ...prev, [id]: data.correct }));
-      } else {
-        await post("submit", {});
-        window.location.replace(result);
-      }
+      await post("submit", {});
+      window.location.replace(result);
     } catch (e) {
       setError(
         e instanceof TypeError
@@ -386,7 +378,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           : (e as Error).message,
       );
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
   useEffect(() => {
@@ -451,7 +443,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       )}
     </div>
   );
-  const summary = `${answered} answered, ${left} remaining, ${flagged} flagged`;
+  const summary = `${answered} answered, ${left} remaining, ${flagged} marked for review`;
   return (
     <div className="paper-shell">
       <header>
@@ -487,15 +479,16 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           <h1 tabIndex={-1} ref={heading}>
             Question {index + 1} of {paper.length}
           </h1>
-          <button
-            className="btn ghost small"
-            disabled={locked}
-            aria-pressed={q.isFlagged}
-            onClick={() => edit({ isFlagged: !q.isFlagged })}
-          >
-            <Flag fill={q.isFlagged ? "currentColor" : "none"} />
-            {q.isFlagged ? "Flagged" : "Flag"}
-          </button>
+          <label className="review-later">
+            <input
+              type="checkbox"
+              name="review-later"
+              checked={q.isFlagged}
+              disabled={locked}
+              onChange={(e) => edit({ isFlagged: e.currentTarget.checked })}
+            />
+            Review later
+          </label>
         </div>
         <div className="paper-prompt">
           <div
@@ -503,25 +496,12 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             className="paper-stem"
             dangerouslySetInnerHTML={{ __html: q.stemHtml }}
           />
-          <img
-            alt=""
-            src={practice ? "/friends/pixel.webp" : "/friends/tempo.webp"}
-          />
+          <img alt="" src="/friends/tempo.webp" />
         </div>
         <fieldset key={id} aria-labelledby="paper-stem" disabled={locked}>
           <Inputs q={q} answer={(response) => edit({ response })} />
         </fieldset>
         <div className="paper-actions">
-          {practice && (
-            <button
-              className="btn ghost"
-              disabled={!complete(q) || locked || checks[id] !== undefined}
-              onClick={() => finish("check")}
-            >
-              <CircleCheck aria-hidden="true" />
-              {busy === "check" ? "Checking…" : "Check answer"}
-            </button>
-          )}
           {q.response && (
             <button
               className="btn ghost small"
@@ -539,19 +519,8 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             </div>
           )}
         </div>
-        <div role="status">
-          {checks[id] !== undefined && (
-            <p className="paper-check" data-ok={checks[id]}>
-              {checks[id]
-                ? "Correct. You can move on."
-                : "Not quite. Try again or flag this question for later."}
-            </p>
-          )}
-        </div>
         <p className="mut paper-hint">
-          {practice
-            ? "Check answers as you go. Saved answers submit automatically when time runs out."
-            : "Saved answers are submitted automatically when time runs out."}
+          Saved answers submit automatically when time runs out.
         </p>
       </main>
       <footer>
@@ -567,10 +536,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           <button
             className="btn ghost"
             disabled={locked}
-            onClick={() => review.current?.showModal()}
+            onClick={() => {
+              void flush();
+              setReviewOnly(false);
+              review.current?.showModal();
+            }}
           >
             <ListChecks />
-            Review
+            Review{flagged > 0 ? ` (${flagged})` : ""}
           </button>
           <span className="mut paper-count">
             {answered} of {paper.length} answered
@@ -588,7 +561,11 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             <button
               className="btn"
               disabled={locked}
-              onClick={() => review.current?.showModal()}
+              onClick={() => {
+                void flush();
+                setReviewOnly(false);
+                review.current?.showModal();
+              }}
             >
               Finish
             </button>
@@ -615,25 +592,48 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           {summary}
           {` · ${clock(remaining)} left`}
         </p>
-        <div className="paper-list">
-          {paper.map((item, i) => (
-            <button
-              key={item.questionId}
-              data-answered={complete(item)}
-              aria-current={index === i ? "step" : undefined}
-              disabled={locked}
-              onClick={() => jump(i)}
-            >
-              <b>{i + 1}.</b>
-              <span>{item.stemMd.replace(/[*`#]/g, "")}</span>
-              {item.isFlagged && <Flag aria-label="Flagged" />}
-              {complete(item) ? (
-                <Check aria-label="Answered" />
-              ) : (
-                <small>{item.response ? "Incomplete" : "Skipped"}</small>
-              )}
-            </button>
-          ))}
+        <div
+          className="review-filter"
+          role="group"
+          aria-label="Questions to review"
+        >
+          <button
+            type="button"
+            aria-pressed={!reviewOnly || !flagged}
+            onClick={() => setReviewOnly(false)}
+          >
+            All ({paper.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={!!flagged && reviewOnly}
+            disabled={!flagged}
+            onClick={() => setReviewOnly(true)}
+          >
+            Review later ({flagged})
+          </button>
+        </div>
+        <div className="paper-list" key={String(reviewOnly)}>
+          {paper.map((item, i) =>
+            reviewOnly && flagged && !item.isFlagged ? null : (
+              <button
+                key={item.questionId}
+                data-answered={complete(item)}
+                aria-current={index === i ? "step" : undefined}
+                disabled={locked}
+                onClick={() => jump(i)}
+              >
+                <b>{i + 1}.</b>
+                <span>{item.stemMd.replace(/[*`#]/g, "")}</span>
+                {item.isFlagged && <Flag aria-label="Marked for review" />}
+                {complete(item) ? (
+                  <Check aria-label="Answered" />
+                ) : (
+                  <small>{item.response ? "Incomplete" : "Skipped"}</small>
+                )}
+              </button>
+            ),
+          )}
         </div>
         <p className="mut">
           {left > 0 && "Missing and incomplete answers count as incorrect. "}You
@@ -658,9 +658,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             className="btn"
             aria-describedby={untilSubmit > 0 ? "submit-rule" : undefined}
             disabled={locked || untilSubmit > 0}
-            onClick={() => finish("submit")}
+            onClick={finish}
           >
-            {busy === "submit" ? "Submitting…" : "Submit exam"}
+            {busy ? "Submitting…" : "Submit exam"}
           </button>
         </div>
       </dialog>

@@ -65,7 +65,7 @@ export default async function Studio() {
           },
           {
             title: "Exams",
-            text: "Build a practice set or a timed mock from your question bank.",
+            text: "Schedule an exam from your question bank.",
             pic: "tempo",
             link: "/studio/exams/new",
             label: "New exam",

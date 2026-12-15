@@ -1,6 +1,6 @@
-import { examMinutes, submissionDelayLabel } from "@/lib/exam-time";
+import { examMinutes, scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
-import { Timer, PenLine, ClipboardList } from "lucide-react";
+import { Timer, ClipboardList } from "lucide-react";
 import StartExam from "./StartExam";
 import type { listExamsForUser } from "@/services/exams";
 type Data = Awaited<ReturnType<typeof listExamsForUser>>;
@@ -13,23 +13,14 @@ export default function ExamCards({
 }) {
   const { exams, attempts } = data;
   const byExam = Map.groupBy(attempts, (a) => a.examId);
-  const samples = Array.from(
-    new Set([
-      exams.find((e) => e.mode === "practice"),
-      exams.find((e) => e.mode === "simulation"),
-      ...exams,
-    ]),
-  )
-    .filter((e) => !!e)
-    .slice(0, 2);
+  const samples = exams.slice(0, 2);
   return (
     <div className="try-grid">
       {(preview ? samples : exams).map((e) => {
-        const timed = e.mode === "simulation";
         const mine = byExam.get(e.id) ?? [];
         const open = mine.find((a) => a.status === "in_progress");
         const minutes = open
-          ? (open.deadlineAt - open.startedAt) / 60_000
+          ? Math.ceil((open.deadlineAt - open.startedAt) / 60_000)
           : examMinutes(e.durationMinutes);
         const latest = mine.find((a) => a.status !== "in_progress");
         const scores = mine.flatMap((a) =>
@@ -43,11 +34,10 @@ export default function ExamCards({
             data-finished={!!latest && !open}
           >
             <div
-              className={`try-face ${latest && !open ? (timed ? "tone-0" : "tone-3") : timed ? "tone-2" : "tone-1"}`}
+              className={`try-face ${latest && !open ? "tone-0" : "tone-2"}`}
             >
               <span className="kind">
-                {timed ? <Timer size={16} /> : <PenLine size={16} />}
-                {timed ? "Mock exam" : "Practice"}
+                <Timer size={16} /> Exam
                 {e.status === "draft" && " · Draft preview"}
               </span>
               <h3>{e.title}</h3>
@@ -68,13 +58,9 @@ export default function ExamCards({
                     " min left"
                   : latest
                     ? `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
-                    : `Submit after ${submissionDelayLabel(minutes)}.${timed ? "" : " Check answers as you go."}`}
+                    : scheduleLabel(e.startsAt, e.endsAt)}
               </p>
-              <img
-                className="pal"
-                src={timed ? "/friends/tempo.webp" : "/friends/folio.webp"}
-                alt=""
-              />
+              <img className="pal" src="/friends/tempo.webp" alt="" />
             </div>
             <footer>
               <span>
@@ -100,8 +86,7 @@ export default function ExamCards({
                   <StartExam
                     examId={e.id}
                     resume={false}
-                    timed={timed}
-                    label={latest ? "Retake" : undefined}
+                    label={latest ? "Retake" : "Start exam"}
                   />
                 </>
               )}

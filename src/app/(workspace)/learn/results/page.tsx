@@ -1,3 +1,5 @@
+import { examDate } from "@/lib/exam-time";
+import ScheduleRefresh from "@/components/ScheduleRefresh";
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { examGate } from "@/lib/exam-gate";
@@ -10,8 +12,13 @@ export default async function Results() {
   const session = await requireUser();
   const mode = await examGate(session);
   const rows = await listMyResults(session.user);
+  const now = Date.now();
+  const releases = rows.map((r) => r.endsAt ?? 0).filter((t) => t > now);
   return (
     <div className="exam-shelf">
+      {!!releases.length && (
+        <ScheduleRefresh inMs={Math.min(...releases) - now} />
+      )}
       <div className="shelf-title">
         <h1>Results</h1>
       </div>
@@ -38,9 +45,6 @@ export default async function Results() {
                   <div>
                     <h2>{row.title}</h2>
                     <div className="exam-facts">
-                      <span>
-                        {row.mode === "simulation" ? "Mock" : "Practice"}
-                      </span>
                       {row.submittedAt != null && (
                         <time
                           dateTime={new Date(row.submittedAt).toISOString()}
@@ -72,6 +76,10 @@ export default async function Results() {
                     >
                       View report
                     </Link>
+                  ) : row.endsAt && row.endsAt > now ? (
+                    <span className="mut">
+                      PDF available {examDate(row.endsAt)} IST
+                    </span>
                   ) : (
                     <ResultDownload reportKey={key} />
                   )}

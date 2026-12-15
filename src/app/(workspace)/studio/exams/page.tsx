@@ -12,7 +12,7 @@ export default async function ExamsAdminPage({
 }: {
   searchParams: Promise<{ new?: string; saved?: string }>;
 }) {
-  await requireRole("admin", "instructor");
+  const { user } = await requireRole("admin", "instructor");
   const query = await searchParams;
   if (query.new === "1") redirect("/studio/exams/new");
   const [pools, exams, courses, counts, batches] = await Promise.all([
@@ -40,6 +40,7 @@ export default async function ExamsAdminPage({
   const live = new Map(counts.map((c) => [c.poolId, c.n]));
   return (
     <ExamManager
+      admin={user.role === "admin"}
       savedId={query.saved}
       pools={pools.map((p) => ({ ...p, live: live.get(p.id) ?? 0 }))}
       exams={exams}

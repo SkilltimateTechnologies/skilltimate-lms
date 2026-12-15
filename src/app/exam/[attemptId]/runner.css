@@ -314,16 +314,8 @@
   margin: 12px 0 0;
 }
 
-.paper-check {
-  padding: 14px;
-  border-radius: 14px;
-  background: #ffe8d2;
-  color: #734000;
-}
-.paper-check[data-ok="true"] {
-  color: var(--ok);
-  background: var(--mint);
-}
+.review-later,.review-filter button{display:inline-flex;align-items:center;gap:9px;font:inherit;font-weight:650;font-size:.93rem;padding:9px 14px;min-height:44px;border-radius:14px;cursor:pointer;background:white;color:#292632;border:1px solid #d9d5e7;white-space:nowrap}
+.review-later:has(input:checked){background:#fff7ba;border-color:#c9a543}.review-later input{accent-color:#302950;width:18px;height:18px;margin:0}.review-filter{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}.review-filter button[aria-pressed=true]{background:#282433;color:white;border-color:transparent}.review-filter button:disabled{cursor:default;color:#666371}
 .paper-list .lucide-flag {
   color: #854804;
   background: #fff3d8;

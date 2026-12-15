@@ -58,7 +58,7 @@ function shuffle<T>(arr: T[]): T[] {
 
 // Recheck the same audience on list, start, resume, answers, submission and report URLs.
 // An exam assignment never creates a course grant. Legacy exams remain course-gated.
-function visibleExam(user: SessionUser) {
+export function visibleExam(user: {id: string | typeof schema.user.id; role?: string | null}) {
   const e = schema.exams;
   if (user.role === "admin") {
     return and(
@@ -90,7 +90,7 @@ type Slot = {
   qid: string;
   adminPreview?: boolean;
   optionOrder?: string[];
-  rules?: Pick<Exam, "mode" | "durationMinutes" | "passScaled">;
+  rules?: Pick<Exam, "durationMinutes" | "passScaled">;
 };
 type Item = { id: string; text: string };
 function items(value: unknown): Item[] {
@@ -195,6 +195,15 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     const open = await activePaper(user, tx, exclusive ? undefined : examId);
     if (open) return { attemptId: open, resumed: true };
 
+    if (user.role !== "admin") {
+      const now = Date.now();
+      if (!exam.startsAt || !exam.endsAt || now < exam.startsAt || now >= exam.endsAt)
+        throw new AuthError("This exam is outside its scheduled time.",409);
+      const a = schema.examAttempts;
+      const prior = await tx.select({ id: a.id }).from(a).where(and(eq(a.examId, examId),eq(a.userId, user.id),
+        sql`coalesce(json_extract(${a.questionSet}, '$[0].adminPreview'), 0) = 0`)).limit(1);
+      if (prior.length) throw new AuthError("You already took this exam. Check Results.",409);
+    }
     // Resolve fixed selections or legacy random draws once, before freezing the attempt.
     const frozen: Slot[] = [];
     const seen = new Set<string>();
@@ -239,19 +248,20 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     // Freeze the preview flag on the paper so a later automatic submission also skips item stats.
     if (user.role === "admin") ordered[0].adminPreview = true;
     ordered[0].rules = {
-      mode: exam.mode,
       passScaled: exam.passScaled,
       durationMinutes,
     };
     const attemptId = randomUUID();
     const startedAt = Date.now();
+    const deadlineAt = user.role === "admin" ? startedAt + durationMinutes * 60_000 : exam.endsAt!;
+    if (startedAt >= deadlineAt) throw new AuthError("This exam has ended.",409);
     await tx.insert(schema.examAttempts).values({
       id: attemptId,
       examId,
       userId: user.id,
       questionSet: ordered,
       startedAt,
-      deadlineAt: startedAt + durationMinutes * 60_000,
+      deadlineAt,
     });
     await tx.insert(schema.attemptResponses).values(
       ordered.map((f, i) => ({
@@ -306,7 +316,6 @@ export async function getRunnerState(user: SessionUser, attemptId: string) {
       id: exam.id,
       title: exam.title,
       certCode: exam.certCode,
-      mode: exam.mode,
       durationMinutes: exam.durationMinutes,
       passScaled: exam.passScaled,
       total: attempt.questionSet.length,
@@ -361,11 +370,10 @@ function responseFor(q: Pick<Question, "type" | "options">, value: unknown) {
 
 // The indexed response row is created with the frozen paper. Fetch only validation
 // fields, never a whole paper, answer key, explanation or blueprint on autosave.
-async function editable(user: SessionUser, attemptId: string, questionId: string, feedback = false) {
+async function editable(user: SessionUser, attemptId: string, questionId: string) {
   if (typeof questionId !== "string" || !questionId) throw new AuthError("Question not found", 404);
   const { examAttempts: a, exams: e, questions: q, attemptResponses: r } = schema;
   const [row] = await db.select({ status: a.status, deadline: a.deadlineAt, type: q.type, options: q.options,
-    mode: feedback ? sql<string>`coalesce(json_extract(${a.questionSet}, '$[0].rules.mode'), ${e.mode})` : e.mode,
   }).from(a).innerJoin(e, eq(e.id, a.examId))
     .innerJoin(r, and(eq(r.attemptId, a.id), eq(r.questionId, questionId)))
     .innerJoin(q, eq(q.id, r.questionId))
@@ -413,20 +421,8 @@ export async function toggleFlag(user: SessionUser, attemptId: string, questionI
 }
 
 export async function checkAnswer(user: SessionUser, attemptId: string, questionId: string, value?: unknown) {
-  const exam = await editable(user, attemptId, questionId, true);
-  if (exam.mode !== "practice") throw new AuthError("Feedback only in practice mode", 403);
-  if (value !== undefined) await saveResponse(user, attemptId, questionId, value);
-  const [q, r] = await Promise.all([
-    db.query.questions.findFirst({ where: eq(schema.questions.id, questionId) }),
-    db.query.attemptResponses.findFirst({
-      where: and(
-        eq(schema.attemptResponses.attemptId, attemptId),
-        eq(schema.attemptResponses.questionId, questionId),
-      ),
-    }),
-  ]);
-  if (!q || !r?.response) throw new AuthError("Answer the question first.", 422);
-  return { correct: scoreResponse(q, r.response) };
+  // Older clients must not get an answer oracle, including on legacy papers.
+  throw new AuthError("Answers unlock after the exam ends.",403);
 }
 
 /* ─────────── submit & score ─────────── */
@@ -546,6 +542,8 @@ export async function sweepOverdue(userId?: string, limit?: number) {
 export async function getResult(user: SessionUser, attemptId: string) {
   const { attempt, exam } = await currentAttempt(user, attemptId);
   if (attempt.status === "in_progress") throw new AuthError("Attempt still in progress", 409);
+  if (user.role !== "admin" && exam.endsAt && Date.now() < exam.endsAt)
+    return {attempt, exam, review:[], trend:[], resumeId:undefined, reviewAt:exam.endsAt};
   const qids = attempt.questionSet.map((f) => f.qid);
   const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
   const byId = new Map(qs.map((q) => [q.id, q]));
@@ -580,7 +578,7 @@ export async function getResult(user: SessionUser, attemptId: string) {
     .map((h) => ({ at: h.submittedAt ?? h.startedAt, scaled: h.scaledScore!, id: h.id }))
     .reverse();
   const resumeId = history.find(h => h.status === "in_progress" && h.deadlineAt > Date.now())?.id;
-  return { attempt, exam, review, trend, resumeId };
+  return { attempt, exam, review, trend, resumeId, reviewAt:null };
 }
 
 export async function listExamsForUser(user: SessionUser) {
@@ -588,10 +586,10 @@ export async function listExamsForUser(user: SessionUser) {
   const { exams: e, examAttempts: a } = schema;
   const [exams, attempts] = await Promise.all([
     db.select({
-      id: e.id, title: e.title, certCode: e.certCode, mode: e.mode, status: e.status,
-      durationMinutes: e.durationMinutes, passScaled: e.passScaled,
+      id: e.id, title: e.title, certCode: e.certCode, status: e.status,
+      durationMinutes: e.durationMinutes, passScaled: e.passScaled, startsAt:e.startsAt,endsAt:e.endsAt,
       questionCount: sql<number>`(select coalesce(sum(json_extract(value, '$.count')), 0) from json_each(${e.blueprint}))`,
-    }).from(e).where(visibleExam(user)),
+    }).from(e).where(and(visibleExam(user),user.role === "admin" ? undefined : sql`${e.startsAt} IS NOT NULL AND ${e.endsAt} IS NOT NULL`)).orderBy(e.startsAt),
     db.select({
       id: a.id, examId: a.examId, status: a.status, startedAt: a.startedAt, deadlineAt: a.deadlineAt,
       submittedAt: a.submittedAt, scaledScore: a.scaledScore, passed: a.passed,
@@ -602,8 +600,21 @@ export async function listExamsForUser(user: SessionUser) {
   return { exams, attempts: attempts.filter((a) => visible.has(a.examId)) };
 }
 
+// No question data or future exam IDs are sent to the waiting screen.
+export async function examLobby(user:SessionUser){
+ const e=schema.exams, a=schema.examAttempts, now=Date.now();
+ const rows=await db.select({id:e.id,title:e.title,startsAt:e.startsAt,endsAt:e.endsAt}).from(e)
+  .where(and(visibleExam(user),eq(e.status,"published"),sql`${e.startsAt} IS NOT NULL`,gt(e.endsAt,now),
+    sql`NOT EXISTS (SELECT 1 FROM ${a} WHERE ${a.examId}=${e.id} AND ${a.userId}=${user.id})`))
+  .orderBy(e.startsAt,e.id);
+ const next=rows.find(e=>e.startsAt!>now);
+ const open=rows.filter(e=>e.startsAt!<=now).map(e=>({id:e.id,title:e.title,endsAt:e.endsAt!}));
+ return {now,next:next?{title:next.title,startsAt:next.startsAt!}:null,open};
+}
+
 export async function hasScheduledExam(user: SessionUser) {
-  const found = await db.select({ id: schema.exams.id }).from(schema.exams).where(visibleExam(user)).limit(1);
+  const e=schema.exams;
+  const found = await db.select({ id:e.id }).from(e).where(and(visibleExam(user),sql`${e.startsAt} IS NOT NULL`,gt(e.endsAt,Date.now()))).limit(1);
   return found.length > 0;
 }
 
@@ -612,8 +623,8 @@ export async function listMyResults(user: SessionUser) {
   await sweepOverdue(user.id);
   const { exams: e, examAttempts: a } = schema;
   return db.select({
-    id: a.id, title: e.title, mode: e.mode, status: a.status, submittedAt: a.submittedAt,
-    scaledScore: a.scaledScore, passed: a.passed,
+    id: a.id, title: e.title, status: a.status, submittedAt: a.submittedAt,
+    scaledScore: a.scaledScore, passed: a.passed, endsAt:e.endsAt,
   }).from(a).innerJoin(e, eq(e.id, a.examId))
     .where(and(eq(a.userId, user.id), inArray(a.status, ["submitted", "auto_submitted"]), visibleExam(user)))
     .orderBy(desc(a.submittedAt), desc(a.id));

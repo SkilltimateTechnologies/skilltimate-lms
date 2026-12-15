@@ -38,3 +38,15 @@
   right: 4%;
   width: 24%;
 }
+.exam-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studio-library .shelf-title:has(.exam-tools) {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.exam-tools .btn {
+  white-space: nowrap;
+}

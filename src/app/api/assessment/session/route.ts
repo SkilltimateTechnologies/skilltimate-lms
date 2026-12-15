@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { markPresence } from "@/services/monitor";
+import { after, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { loginState } from "@/lib/session";
 import { consumeTicket } from "@/services/assessment-ticket";
@@ -40,6 +41,14 @@ export async function POST(req: Request) {
     !acceptsLease((await cookies()).get(bindingCookie)?.value, token, secret)
   )
     return new Response(null, { status: 403 });
+  if (session?.user.role === "student") {
+    // Presence must not slow down or invalidate a secure session refresh.
+    after(async () => {
+      await markPresence(session.session.id, true).catch(() =>
+        console.error("Client activity unavailable"),
+      );
+    });
+  }
   res.cookies.set(bindingCookie, lease(token, secret), cookieOptions);
   return res;
 }

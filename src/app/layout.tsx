@@ -8,7 +8,7 @@ import "./learner-mobile.css";
 export const metadata: Metadata = {
   title: { default: "Skilltimate Learn", template: "%s | Skilltimate Learn" },
   description:
-    "Your course videos, lesson notes and practice exams in one place.",
+    "Your course videos, lesson notes and exams in one place.",
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };

@@ -224,6 +224,8 @@ export const exams = sqliteTable("exams", {
     count: number;
     questionIds?: string[];
   }[]>(),
+  startsAt: integer("starts_at"),
+  endsAt: integer("ends_at"),
   durationMinutes: integer("duration_minutes").notNull().default(45),
   passScaled: integer("pass_scaled").notNull().default(700),
   shuffleQuestions: integer("shuffle_questions", { mode: "boolean" }).notNull().default(true),
@@ -253,7 +255,9 @@ export const examAttempts = sqliteTable(
     >(),
     createdAt: now(),
   },
-  (t) => [index("ix_attempts_user").on(t.userId)]
+  (t) => [index("ix_attempts_user").on(t.userId),
+    index("ix_attempts_exam_user").on(t.examId, t.userId, t.startedAt),
+    index("ix_attempts_due").on(t.status, t.deadlineAt)]
 );
 
 export const attemptResponses = sqliteTable(
@@ -299,4 +303,11 @@ export const activityLog = sqliteTable("activity_log", {
   entityId: text("entity_id"),
   detail: text("detail"),
   createdAt: now(),
+});
+
+// One current signal per authenticated session. Signing out deletes the signal.
+export const studentPresence = sqliteTable("student_presence", {
+  sessionId: text("session_id").primaryKey().references(() => session.id, { onDelete: "cascade" }),
+  seenAt: integer("seen_at").notNull(),
+  inClient: integer("in_client", { mode: "boolean" }).notNull(),
 });

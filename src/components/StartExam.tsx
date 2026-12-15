@@ -4,12 +4,10 @@ import { useState } from "react";
 export default function StartExam({
   examId,
   resume,
-  timed = false,
   label,
 }: {
   examId: string;
   resume: boolean;
-  timed?: boolean;
   label?: string;
 }) {
   const [busy, setBusy] = useState(false);
@@ -40,7 +38,7 @@ export default function StartExam({
       <button className="btn" disabled={busy} onClick={start}>
         {busy
           ? "Opening…"
-          : label || (resume ? "Resume attempt" : timed ? "Start timed mock" : "Start practice")}
+          : label || (resume ? "Resume attempt" : "Start exam")}
       </button>
       {err && <p role="alert">{err}</p>}
     </div>

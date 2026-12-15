@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { checkStaff, type Staff } from "./curriculum";
 
-type Filters = { course: string; student: string; batch: string; mode: string };
+type Filters = { course: string; student: string; batch: string };
 type Person = {
   userId: string;
   name: string;
@@ -19,7 +19,6 @@ type Progress = Person & {
 };
 type Result = Person & {
   exam: string;
-  mode: string;
   submitted: number;
   score: number;
   passed: number;
@@ -31,15 +30,15 @@ export function studentReport(
   filters: Filters,
 ) {
   checkStaff(staff);
-  const { course, student, batch, mode } = filters;
+  const { course, student, batch } = filters;
   const where = sql`u.role='student'
  ${course ? sql`and c.id=${course}` : sql``}
  ${student ? sql`and u.id=${student}` : sql``}
  ${batch ? sql`and exists (select 1 from batch_members bm where bm.user_id=u.id and bm.batch_id=${batch})` : sql``}`;
   if (view === "exams")
-    return db.all<Result>(sql`select u.id as userId,u.name,u.email,c.title as course,c.cert_code as code,e.title as exam,e.mode,a.submitted_at as submitted,a.scaled_score as score,a.passed
+    return db.all<Result>(sql`select u.id as userId,u.name,u.email,c.title as course,c.cert_code as code,e.title as exam,a.submitted_at as submitted,a.scaled_score as score,a.passed
  from exam_attempts a join exams e on e.id=a.exam_id join courses c on c.id=e.course_id join user u on u.id=a.user_id
- where ${where} and a.status in ('submitted','auto_submitted') and a.scaled_score is not null ${mode ? sql`and e.mode=${mode}` : sql``}
+ where ${where} and a.status in ('submitted','auto_submitted') and a.scaled_score is not null
  order by a.submitted_at desc,u.name`);
   // Include explicit enrollments and actual activity on open courses, not every user x course pair.
   return db.all<Progress>(sql`with volume as (select m.course_id,count(*) total from modules m join lessons l on l.module_id=m.id group by m.course_id),

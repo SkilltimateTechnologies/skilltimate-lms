@@ -37,8 +37,7 @@ export default async function BankPage() {
             <LibraryBig />
             <h2>Create your first question bank</h2>
             <p>
-              Group questions by topic, then use them in practice and mock
-              exams.
+              Group questions by topic, then use them in exams.
             </p>
           </div>
         )

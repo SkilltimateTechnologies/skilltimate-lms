@@ -454,44 +454,6 @@ body > .side-editor .panel-controls .btn {
     animation: none;
   }
 }
-.author-body label.mock-choice {
-  display: flex;
-  align-items: center;
-  flex-direction: row;
-  gap: 12px;
-  cursor: pointer;
-  padding: 12px 16px;
-  background: var(--soft);
-  font-weight: 680;
-  border-radius: 14px;
-}
-.mock-choice input {
-  appearance: none;
-  flex: none;
-  cursor: pointer;
-  width: 46px;
-  height: 26px;
-  margin: 0;
-  background: #74747d;
-  border-radius: 99px;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-}
-.mock-choice input:before {
-  content: "";
-  width: 20px;
-  height: 20px;
-  background: white;
-  border-radius: 50%;
-  transition: transform 0.18s;
-}
-.mock-choice input:checked {
-  background: #151518;
-}
-.mock-choice input:checked:before {
-  transform: translateX(20px);
-}
 body dialog.paper-dialog {
   inset: 0 0 0 auto;
   box-shadow: -10px 0 38px #13132414;

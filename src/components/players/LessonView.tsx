@@ -165,7 +165,7 @@ export default function LessonView({
           {kind === "checkpoint" && (
             <p>
               {text(content.note) ||
-                "Try a practice exam to check your understanding."}{" "}
+                "Check your exam schedule."}{" "}
               <Link href="/learn/exams">View exams</Link>
             </p>
           )}

@@ -20,10 +20,6 @@ export default async function Reports({
     course: pick("course"),
     student: pick("student"),
     batch: pick("batch"),
-    mode:
-      exams && ["practice", "simulation"].includes(pick("mode"))
-        ? pick("mode")
-        : "",
   };
   const [courses, students, batches, rows] = await Promise.all([
     db
@@ -57,17 +53,8 @@ export default async function Reports({
         name: `${s.name} · ${s.email}`,
       })),
     },
-    {
-      id: "mode",
-      label: "Type",
-      all: "Both types",
-      items: [
-        { id: "practice", name: "Practice" },
-        { id: "simulation", name: "Mock" },
-      ],
-    },
   ] as const;
-  const visible = menus.filter((m) => exams || m.id !== "mode");
+  const visible = menus;
   const criteria = visible.flatMap((m) =>
     filters[m.id]
       ? [
@@ -91,7 +78,7 @@ export default async function Reports({
       timeZone: "Asia/Kolkata",
     });
   const columns = exams
-    ? ["Student", "Exam", "Type", "Submitted", "Score", "Result"]
+    ? ["Student", "Exam", "Submitted", "Score", "Result"]
     : ["Student", "Course", "Lessons", "Progress", "Attempts", "Best score"];
   const count = new Set(rows.map((row) => row.userId)).size;
   const finished = rows.filter((row) =>
@@ -177,12 +164,9 @@ export default async function Reports({
                           {row.exam}
                           <small>{row.code}</small>
                         </td>
-                        <td data-label={columns[2]}>
-                          {row.mode === "practice" ? "Practice" : "Mock"}
-                        </td>
-                        <td data-label={columns[3]}>{date(row.submitted)}</td>
-                        <td data-label={columns[4]}>{row.score}/1000</td>
-                        <td data-label={columns[5]}>
+                        <td data-label={columns[2]}>{date(row.submitted)}</td>
+                        <td data-label={columns[3]}>{row.score}/1000</td>
+                        <td data-label={columns[4]}>
                           <span className={row.passed ? "tag ok" : "tag warn"}>
                             {row.passed ? "Passed" : "Below pass mark"}
                           </span>
@@ -228,7 +212,7 @@ export default async function Reports({
         )}
         <p className="report-foot">
           {exams
-            ? "Only submitted practice and mock exams are included."
+            ? "Only submitted exams are included."
             : "Includes course assignments and recorded learning activity."}{" "}
           Staff activity is excluded.
         </p>

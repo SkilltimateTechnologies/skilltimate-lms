@@ -17,6 +17,7 @@ test("Admin Student view previews draft and restricted work without enrollment, 
     "0000_peaceful_scarecrow",
     "0001_account_phone",
     "0002_exam_audience",
+    "0005_exam_schedule",
     "0003_course_projects",
   ])
     await db.$client.executeMultiple(
@@ -124,7 +125,7 @@ test("Admin Student view previews draft and restricted work without enrollment, 
     { ...paper, id: "draft" },
     {
       ...paper,
-      id: "pub",
+      id: "pub", startsAt:Date.now()-1000,endsAt:Date.now()+599000,
       status: "published",
       courseId: "published",
       mode: "simulation",

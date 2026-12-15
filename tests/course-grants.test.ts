@@ -17,6 +17,7 @@ test("Course grants: one, a batch, or all current students, without touching oth
     "0000_peaceful_scarecrow",
     "0001_account_phone",
     "0002_exam_audience",
+    "0005_exam_schedule",
   ])
     await db.$client.executeMultiple(
       readFileSync(`drizzle/${file}.sql`, "utf8"),

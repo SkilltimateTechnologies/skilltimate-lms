@@ -19,7 +19,11 @@ async function main() {
   const api = await import("../src/services/exams");
   try {
     assert.equal(db.$client.protocol, "file");
-    for (const name of ["0000_peaceful_scarecrow", "0002_exam_audience"])
+    for (const name of [
+      "0000_peaceful_scarecrow",
+      "0002_exam_audience",
+      "0005_exam_schedule",
+    ])
       await db.$client.executeMultiple(
         readFileSync(`drizzle/${name}.sql`, "utf8"),
       );
@@ -63,6 +67,8 @@ async function main() {
       certCode: "C",
       courseId: "c",
       audience: "everyone",
+      startsAt: Date.now() - 1000,
+      endsAt: Date.now() + 3599000,
       durationMinutes: 60,
       blueprint: [{ poolId: "p", count: size }],
     });
@@ -109,11 +115,30 @@ async function main() {
       await burst("Autosave " + (j + 1), (i) =>
         api.saveResponse(users[i], id(i), ids[j], { value: i % 2 === 0 }),
       );
+    const { monitor } = await import("../src/services/monitor");
+    const admin = { role: "admin" };
+    const live = await monitor(admin, "e");
+    assert.equal(live.rows.length, n);
+    assert.ok(
+      live.rows.every(
+        (row) => row.answered === 3 && row.total === size && row.startedAt,
+      ),
+    );
     await db.update(s.examAttempts).set({
       startedAt: Date.now() - 2000000,
       deadlineAt: Date.now() + 1600000,
     });
     await burst("Submit", (i) => api.submitAttempt(users[i], id(i)));
+    const final = await monitor(admin, "e");
+    assert.equal(
+      final.rows.filter((row) => row.state === "Submitted").length,
+      n,
+    );
+    console.log(
+      "Monitor: checked progress and final status for",
+      n,
+      "students",
+    );
     await burst("Retry", async (i) =>
       assert.equal(
         (await api.submitAttempt(users[i], id(i))).alreadyScored,
