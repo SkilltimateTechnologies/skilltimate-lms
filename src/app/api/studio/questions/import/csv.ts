@@ -24,10 +24,10 @@ export function questionRows(input: unknown) {
   function add() {
     if (start === 1 && cells[0].toLowerCase() === "type") return;
     if (!cells.some(Boolean)) return;
-    if (cells.length < 4 || cells.length > 5)
-      reject("Use type, question, options, answer and optional explanation. Quote text containing commas.");
+    if (cells.length < 4 || cells.length > 6)
+      reject("Use type, question, options, answer, optional explanation and optional example. Quote text containing commas.");
     if (cells.some((c) => c.includes("|"))) reject("Remove vertical bars inside fields.");
-    const [raw, question, options, answer, explanation = ""] = cells;
+    const [raw, question, options, answer, explanation = "", example = ""] = cells;
     const type = raw.toLowerCase();
     if (!question || !answer) reject("Enter a question and its answer.");
     const answers = answer.split(",").map((v) => v.trim());
@@ -53,7 +53,7 @@ export function questionRows(input: unknown) {
       if (!/^(true|false)$/i.test(answer)) reject("The answer must be true or false.");
     } else if (type !== "fill_blank") reject("Use single_choice, multi_choice, true_false or fill_blank.");
     rows.push(
-      [type, question, options, type === "fill_blank" ? answer : answer.toLowerCase(), explanation].join("|"),
+      [type, question, options, type === "fill_blank" ? answer : answer.toLowerCase(), explanation, example].join("|"),
     );
     if (rows.length > 500) invalid("Import up to 500 questions at a time.");
   }
@@ -76,7 +76,7 @@ export function questionRows(input: unknown) {
       cells.push(value.trim());
       value = "";
       closed = false;
-      if (cells.length > 5) reject("Too many columns. Put text containing commas in double quotes.");
+      if (cells.length > 6) reject("Too many columns. Put text containing commas in double quotes.");
       if (ch === "\n") {
         add();
         cells = [];

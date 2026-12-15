@@ -1,4 +1,5 @@
 "use client";
+import { joinReviewNotes, reviewNotes } from "@/lib/review-notes";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -12,11 +13,11 @@ import type { schema } from "@/db";
 type Pool = typeof schema.questionPools.$inferSelect;
 type Question = typeof schema.questions.$inferSelect;
 type Item = { id: string; text: string };
-const template = `type,question,options,answer,explanation
-single_choice,Which is even?,Three;Four;Five,b,Four is divisible by two.
+const template = `type,question,options,answer,explanation,example
+single_choice,Which is even?,Three;Four;Five,b,Four is divisible by two.,Four socks make two matching pairs.
 multi_choice,Select the vowels.,A;B;E,"a,c",A and E are vowels.
-true_false,Three is even.,,false,Three is odd.
-fill_blank,Two plus two is ___.,Type a number,"4,four",Two pairs make four.`;
+true_false,Three is even.,,false,Three is odd.,Pair up three coins and one is left over.
+fill_blank,Two plus two is ___.,Type a number,"4,four",Two pairs make four.,Two bikes have four wheels in total.`;
 
 function QuestionEditor({
   q,
@@ -29,6 +30,7 @@ function QuestionEditor({
   close: () => void;
   done: (text: string) => void;
 }) {
+  const notes = reviewNotes(q?.explanationMd);
   const [type, setType] = useState(q?.type ?? "single_choice");
   const [rows, setRows] = useState(() => {
     const options = (q?.options.choices ?? []) as Item[];
@@ -136,7 +138,7 @@ function QuestionEditor({
       stemMd: field("question"),
       options,
       answer,
-      explanationMd: field("explanation"),
+      explanationMd: joinReviewNotes(field("explanation"),field("example")),
       status: field("status"),
     });
     done(
@@ -348,7 +350,17 @@ function QuestionEditor({
         <textarea
           name="explanation"
           className="input"
-          defaultValue={q?.explanationMd}
+          placeholder="Explain why the answer is right in one or two sentences."
+          defaultValue={notes.explanation}
+        />
+      </label>
+      <label>
+        Simple example (optional)
+        <textarea
+          name="example"
+          className="input"
+          placeholder="Use a familiar situation to show how the idea works."
+          defaultValue={notes.example}
         />
       </label>
       <label>
@@ -589,7 +601,7 @@ export default function BankManager({
           <p className="mut">
             Use the template for single choice, multiple choice, true or false
             and fill in the blank. Separate options with semicolons. Use letters
-            for correct choices, such as b or “a,c”.
+            for correct choices, such as b or “a,c”. Add a short explanation and a simple example in the last two columns.
           </p>
           <label>
             Choose CSV file

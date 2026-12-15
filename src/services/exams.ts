@@ -588,7 +588,7 @@ export async function getResult(user: SessionUser, attemptId: string) {
       position: i,
       type: q.type,
       stemMd: q.stemMd,
-      options: q.options,
+      options: publicOptions(q, f.optionOrder) as Record<string, unknown>,
       answer: q.answer,
       explanationMd: q.explanationMd,
       response: r?.response ?? null,

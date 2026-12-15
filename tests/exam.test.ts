@@ -180,6 +180,11 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
   };
   await assert.rejects(upsertExam(staff, input), { status: 422 });
   const { questionRows } = await import("@/app/api/studio/questions/import/csv");
+  const extra = questionRows('type,question,options,answer,explanation,example\ntrue_false,Is 3 odd?,,true,It cannot split into equal pairs.,One item remains when pairing three socks.');
+  assert.match(extra,/One item remains/);
+  const { reviewNotes, joinReviewNotes } = await import("@/lib/review-notes");
+  assert.deepEqual(reviewNotes(joinReviewNotes("An odd number.","One sock left.")), {explanation:"An odd number.",example:"One sock left."});
+  assert.equal(reviewNotes("Original notes.").example, "");
   const rows = questionRows(
     'type,question,options,answer,explanation\nsingle_choice,"One, two, then?",Three;Four,A,"One more, not two"\nmulti_choice,Vowels?,A;B;E,"a,c",Two vowels',
   );
@@ -289,6 +294,7 @@ test("every question type renders, saves and resumes on the same mock; final sco
   assert.equal(report.review.filter((q) => q.isCorrect).length, 5);
   assert.equal(report.trend[0].scaled, 833);
   const { describe } = await import("@/lib/exam-answer");
+  assert.deepEqual(JSON.parse(JSON.stringify(report.review.map(q=>q.options))), JSON.parse(JSON.stringify(initial.questions.map(q=>q.options))));
   const answers=Object.fromEntries(report.review.map(q=>[q.type,describe(q,q.answer)]));
   assert.deepEqual(answers, {single_choice:"First", multi_choice:"First; Third", true_false:"False",
     fill_blank:"secret answer", drag_order:"1. Third\n2. Second\n3. First", drag_match:"First: Third\nSecond: First\nThird: Second"});

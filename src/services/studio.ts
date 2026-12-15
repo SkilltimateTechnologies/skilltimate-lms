@@ -1,3 +1,4 @@
+import { joinReviewNotes } from "@/lib/review-notes";
 import { MAX_EXAM_MINUTES, validDuration, isPractice } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, asc, desc, eq, inArray, count, sql } from "drizzle-orm";
@@ -152,7 +153,7 @@ export async function importQuestionsCsv(
   csv: string,
 ) {
   assertStaff(user);
-  // Format: type|stem|choiceA;choiceB;...|answerIds(comma)|explanation
+  // Format: type|stem|choiceA;choiceB;...|answerIds(comma)|explanation|example
   const lines = csv
     .split("\n")
     .map((l) => l.trim())
@@ -165,7 +166,7 @@ export async function importQuestionsCsv(
       errors.push(`Line ${i + 1}: expected at least 4 pipe-separated fields`);
       continue;
     }
-    const [type, stem, choicesRaw, answerRaw, explanation = ""] = parts;
+    const [type, stem, choicesRaw, answerRaw, explanation = "", example = ""] = parts;
     try {
       let options: Record<string, unknown> = {};
       let answer: Record<string, unknown> = {};
@@ -203,7 +204,7 @@ export async function importQuestionsCsv(
         stemMd: stem.trim(),
         options,
         answer,
-        explanationMd: explanation.trim(),
+        explanationMd: joinReviewNotes(explanation, example),
         status: "draft",
       });
       imported++;
