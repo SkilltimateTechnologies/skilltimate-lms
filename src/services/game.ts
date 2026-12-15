@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
  *   Mock attempt submitted ..... +20 XP
  *   Mock passed (≥700) ......... +30 XP bonus
  */
-export const XP_RULES = { lesson: 10, attempt: 20, pass: 30 };
+import { XP_RULES } from "@/lib/xp";
 
 const LEVELS = [0, 60, 150, 280, 460, 700, 1000, 1360, 1780, 2260, 2800];
 

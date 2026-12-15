@@ -39,7 +39,7 @@ export async function answerPdf(
   });
   const root = join(process.cwd(), "public/brand");
   doc.registerFont("body", join(root, "DM.ttf"));
-  doc.registerFont("title", join(root, "Jakarta.woff2"));
+  doc.registerFont("title", join(root, "Jakarta-Bold.ttf"));
   const ink = "#19182a",
     muted = "#504d65",
     mint = "#075b41",

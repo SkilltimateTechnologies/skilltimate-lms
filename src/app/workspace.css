@@ -1009,11 +1009,6 @@ body dialog.paper-dialog[open] {
 .library-wrap {
   --search-width: 535px;
 }
-/* Size the grid, not the card: mascot padding is relative to the grid track. */
-.library-wrap .shelf:not(.filtering):has(.course-list-card:only-child) {
-  max-width: var(--search-width);
-  margin-inline: auto;
-}
 .findrow {
   justify-content: center;
   gap: 10px;
