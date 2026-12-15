@@ -30,7 +30,7 @@ function Screen({ error }: { error: string }) {
           <button
             className="btn"
             onClick={() => {
-              window.SecureBrowser?.security?.close?.();
+              window.SecureBrowser?.security?.close?.(false);
             }}
           >
             Exit secure mode
@@ -42,11 +42,17 @@ function Screen({ error }: { error: string }) {
 }
 export function AssessmentEntry() {
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const ticket = new URL(location.href).searchParams.get("launch");
+    const params = new URL(location.href).searchParams;
+    if (params.get("signedOut") === "1") {
+      setSignedOut(true);
+      return;
+    }
+    const ticket = params.get("launch");
     history.replaceState(history.state, "", "/assessment");
     async function begin() {
       if (!ticket || !(await checkWindows(window.SecureBrowser?.security)))
@@ -60,6 +66,16 @@ export function AssessmentEntry() {
     }
     void begin().catch(() => setError("Check your internet connection."));
   }, []);
+  if (signedOut)
+    return (
+      <main className="assessment-check" role="status">
+        <h1>You’re signed out</h1>
+        <p>
+          If this window stays open, press Ctrl + Alt + Delete to leave Windows
+          Take a Test.
+        </p>
+      </main>
+    );
   return <Screen error={error} />;
 }
 

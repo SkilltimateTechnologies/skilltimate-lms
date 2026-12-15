@@ -248,6 +248,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"check" | "submit" | null>(null);
   const pending = useRef(new Map<string, Job>());
+  const typing = useRef<number | undefined>(undefined);
   const running = useRef<Promise<boolean> | null>(null);
   const review = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -265,27 +266,48 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
 
   const post = useCallback(
     async (route: string, body: object) => {
-      const res = await fetch(`/api/attempts/${attempt.id}/${route}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        keepalive: true,
-        signal: AbortSignal.timeout(15000),
-      });
-      if (res.status === 409) {
-        pending.current.clear();
-        window.location.replace(result);
-        throw new Error("Attempt closed. Opening your report…");
+      // These operations set absolute state; submission is idempotent on the server.
+      for (let retry = 0; ; retry++) {
+        let res: Response | undefined;
+        try {
+          res = await fetch(`/api/attempts/${attempt.id}/${route}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            keepalive: true,
+            signal: AbortSignal.timeout(10000),
+          });
+        } catch {
+          // A timeout can mean the commit succeeded but the acknowledgement was lost.
+        }
+        if (res?.status === 409) {
+          pending.current.clear();
+          window.location.replace(result);
+          throw new Error("Attempt closed. Opening your report…");
+        }
+        if (res && res.status !== 429 && res.status < 500) {
+          const data = await res.json();
+          if (!res.ok)
+            throw new Error(data.error || "Request failed. Try again.");
+          if (route === "submit" && data.attemptId !== attempt.id)
+            throw new Error("Submission not confirmed. Retry.");
+          return data;
+        }
+        if (retry >= 3)
+          throw new Error(
+            "Could not confirm the save. Check your connection and retry.",
+          );
+        await new Promise((resolve) =>
+          setTimeout(resolve, (350 + Math.random() * 250) * 2 ** retry),
+        );
       }
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Request failed. Try again.");
-      return data;
     },
     [attempt.id, result],
   );
 
   // Serialize writes. Replacing an in-flight entry leaves its newest value queued.
   const flush = useCallback((): Promise<boolean> => {
+    window.clearTimeout(typing.current);
     if (running.current) return running.current;
     if (!pending.current.size) return Promise.resolve(true);
     setSaving(true);
@@ -316,7 +338,15 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     const key = `${job.route}:${job.body.questionId}`;
     pending.current.delete(key);
     pending.current.set(key, job);
-    void flush();
+    if (
+      job.body.response?.text !== undefined &&
+      remaining > 5000 &&
+      !running.current
+    ) {
+      setSaving(true);
+      window.clearTimeout(typing.current);
+      typing.current = window.setTimeout(() => void flush(), 300);
+    } else void flush();
   }
   function edit(update: Partial<Question>) {
     setPaper((items) =>
@@ -360,12 +390,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     }
   }
   useEffect(() => {
-    const end = Date.now() + attempt.deadlineAt - attempt.serverNow;
+    const end = performance.now() + attempt.deadlineAt - attempt.serverNow;
     const tick = () => {
-      const ms = end - Date.now();
+      const ms = end - performance.now();
       setRemaining(ms);
       if (ms <= 0) {
         clearInterval(timer);
+        window.clearTimeout(typing.current);
+        // Only the server can finalize at the deadline. Never upload late edits.
         pending.current.clear();
         window.location.replace(result);
       }
@@ -373,24 +405,31 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     const timer = setInterval(tick, 1000);
     function warn(e: BeforeUnloadEvent) {
       if (pending.current.size) {
+        void flush();
         e.preventDefault();
         e.returnValue = true;
       }
     }
     function reconnect() {
-      void flush();
+      if (performance.now() < end) void flush();
+    }
+    function onVisibility() {
+      tick();
+      if (document.hidden) reconnect();
     }
     window.addEventListener("online", reconnect);
     window.addEventListener("beforeunload", warn);
-    document.addEventListener("visibilitychange", tick);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(timer);
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("online", reconnect);
-      document.removeEventListener("visibilitychange", tick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearTimeout(typing.current);
     };
   }, [attempt.deadlineAt, attempt.serverNow, result, flush]);
   function jump(i: number) {
+    void flush();
     review.current?.close();
     setIndex(i);
     requestAnimationFrame(() => {

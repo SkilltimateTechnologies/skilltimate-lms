@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { LogOut, RefreshCw } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import ExitAssessment from "./ExitAssessment";
+import { RefreshCw } from "lucide-react";
 import "./exam-desktop.css";
 
 export default function ExamShell({
@@ -14,17 +13,6 @@ export default function ExamShell({
   children: React.ReactNode;
 }) {
   const path = usePathname();
-  const [error, setError] = useState(false);
-  async function signOut() {
-    try {
-      const res = await authClient.signOut();
-      if (res.error) throw Error();
-      window.SecureBrowser?.security?.close?.();
-      window.location.replace("/assessment");
-    } catch {
-      setError(true);
-    }
-  }
   return (
     <div className="exam-window">
       <header>
@@ -49,15 +37,8 @@ export default function ExamShell({
         <button className="btn ghost" onClick={() => window.location.reload()}>
           <RefreshCw size={16} /> Refresh
         </button>
-        <button className="btn" onClick={signOut}>
-          <LogOut size={16} /> Sign out
-        </button>
+        {!path.startsWith("/learn/results/") && <ExitAssessment />}
       </header>
-      {error && (
-        <p role="alert">
-          Could not sign out. Check your connection and retry, or close the app.
-        </p>
-      )}
       <main>{children}</main>
     </div>
   );

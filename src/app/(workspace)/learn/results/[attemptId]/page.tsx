@@ -8,6 +8,7 @@ import { getResult } from "@/services/exams";
 import { describe } from "@/lib/exam-answer";
 import { md } from "@/lib/md";
 import PassBurst from "@/components/PassBurst";
+import ExitAssessment from "@/components/ExitAssessment";
 import StartExam from "@/components/StartExam";
 import "../../exams/exams.css";
 
@@ -102,7 +103,9 @@ export default async function ResultPage({
             </span>
           </div>
         </div>
-        {resumeId ? (
+        {mode === "desktop" ? (
+          <ExitAssessment completed />
+        ) : resumeId ? (
           <Link className="btn" href={`/exam/${resumeId}`}>
             Resume attempt
           </Link>
@@ -117,8 +120,8 @@ export default async function ResultPage({
       </section>
       {mode === "desktop" && (
         <p className="pdf-note">
-          To download your answers and explanations, leave secure mode and
-          choose <strong>Results → Download PDF</strong> in Learn.
+          Your score is saved. To download your answers and explanations, choose{" "}
+          <strong>Results → Download PDF</strong> in Learn.
         </p>
       )}
       {!show && <PassBurst fromExam />}

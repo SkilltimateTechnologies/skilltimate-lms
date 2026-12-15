@@ -1,6 +1,6 @@
 export type WindowsSecurity = {
   isEnvironmentSecure: (callback: (raw: unknown) => void) => void;
-  close?: () => void;
+  close?: (restart: boolean) => void;
 };
 declare global {
   interface Window {

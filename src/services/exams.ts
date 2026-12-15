@@ -150,9 +150,14 @@ async function currentAttempt(user: SessionUser, id: string) {
 // on a lock held by another async transaction. Remote contention is retried
 // only for explicit busy errors, never for an ambiguous commit.
 let writer = Promise.resolve();
+let writes = 0;
 async function writeExam<T>(work: () => Promise<T>): Promise<T> {
   if (db.$client.protocol === "file") {
-    const result = writer.then(work);
+    // Give the event loop a turn during bursts; the native file driver runs synchronously.
+    const result = writer.then(async () => {
+      if (++writes % 32 === 0) await new Promise<void>(resolve => setImmediate(resolve));
+      return work();
+    });
     writer = result.then(() => {}, () => {});
     return result;
   }
@@ -386,7 +391,7 @@ async function save(
         eq(schema.attemptResponses.attemptId, attemptId),
         eq(schema.attemptResponses.questionId, questionId),
         sql`EXISTS (SELECT 1 FROM exam_attempts ea JOIN exams ON exams.id = ea.exam_id WHERE ea.id = ${attemptId}
-      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > max(${now}, cast(unixepoch('subsec') * 1000 as integer)) AND ${visibleExam(user)})`,
+      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > max(${now}, coalesce(cast(unixepoch('subsec') * 1000 as integer), ${now})) AND ${visibleExam(user)})`,
       ),
     ));
   if (!result.rowsAffected) throw new AuthError("Attempt is closed", 409);
@@ -428,10 +433,10 @@ export async function checkAnswer(user: SessionUser, attemptId: string, question
 export async function submitAttempt(user: SessionUser, attemptId: string) {
   // A lost HTTP acknowledgement should not acquire another write transaction.
   const { examAttempts: a, exams: e } = schema;
-  const [saved] = await db.select({ status: a.status }).from(a).innerJoin(e, eq(a.examId, e.id))
+  const [saved] = await db.select({ status: a.status, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(a.examId, e.id))
     .where(and(owner(user, attemptId), visibleExam(user))).limit(1);
   if (!saved) throw new AuthError("Attempt not found", 404);
-  if (saved.status !== "in_progress") return { attemptId, alreadyScored: true };
+  if (saved.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: saved.scaled, passed: saved.passed };
   return scoreAttempt(user, attemptId);
 }
 
@@ -439,10 +444,10 @@ async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false)
   return writeExam(() => db.transaction(async (tx) => {
     const { examAttempts: a, exams: e } = schema;
     const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet, startedAt: a.startedAt,
-      deadlineAt: a.deadlineAt, passScaled: e.passScaled }).from(a).innerJoin(e, eq(e.id, a.examId))
+      deadlineAt: a.deadlineAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
       .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
     if (!attempt) throw new AuthError("Attempt not found", 404);
-    if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
+    if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: attempt.scaled, passed: attempt.passed };
 
     // Enforce inside the scoring transaction, before writing results or question stats.
     const now = Date.now();
@@ -512,17 +517,29 @@ async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false)
 }
 
 /* ─────────── deadline sweep (called opportunistically + by worker) ─────────── */
-export async function sweepOverdue(userId?: string) {
+export async function sweepOverdue(userId?: string, limit?: number) {
   const overdue = await db.query.examAttempts.findMany({
     columns: { id: true, userId: true },
+    limit,
+    orderBy: schema.examAttempts.deadlineAt,
     where: and(
       userId ? eq(schema.examAttempts.userId, userId) : undefined,
       eq(schema.examAttempts.status, "in_progress"),
       sql`deadline_at <= ${Date.now()}`,
     ),
   });
-  for (const a of overdue) await scoreAttempt({ id: a.userId }, a.id, true);
-  return overdue.length;
+  let scored = 0;
+  for (const a of overdue) {
+    try {
+      await scoreAttempt({ id: a.userId }, a.id, true);
+      scored++;
+    } catch (error) {
+      if (userId) throw error;
+      // One unavailable question must not prevent the rest of a cohort scoring.
+      console.error("Exam deadline scoring failed for an attempt; will retry.");
+    }
+  }
+  return scored;
 }
 
 /* ─────────── results (answers allowed post-submission) ─────────── */
