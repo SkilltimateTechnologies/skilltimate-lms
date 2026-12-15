@@ -76,9 +76,9 @@ const base = {
   durationMinutes: 10,
   blueprint: [{ poolId: "pool", count: 1 }],
 };
-test("a published paper must have a real schedule, including practice", async () => {
+test("fixed-time exams cannot publish without a schedule", async () => {
   const { upsertExam } = await import("@/services/studio");
-  for (const mode of ["practice", "simulation"])
+  for (const mode of ["exam", "simulation"])
     await assert.rejects(upsertExam(admin, { ...base, mode }), { status: 422 });
 });
 
@@ -207,6 +207,7 @@ test("desktop shows the name with the countdown, then Start only in the window",
   assert.deepEqual(waiting, {
     now,
     next: { title: "New scheduled exam", startsAt },
+    practice: [],
     open: [],
   });
   now = startsAt;
@@ -214,16 +215,100 @@ test("desktop shows the name with the countdown, then Start only in the window",
     { id, title: "New scheduled exam", endsAt },
   ]);
   now = endsAt;
-  assert.deepEqual(await api.examLobby(learner), { now, next: null, open: [] });
+  assert.deepEqual(await api.examLobby(learner), { now, next: null, open: [], practice: [] });
 });
-test("all-students activity includes unassigned students and the right batch", async () => {
+test("monitor only lists live exams and assigned students, including at both boundaries", async (t) => {
   const { monitor } = await import("@/services/monitor");
+  const { upsertExam } = await import("@/services/studio");
+  const startsAt = Math.ceil(Date.now() / 60000) * 60000 + 86400000,
+    endsAt = startsAt + 600000;
+  let now = startsAt - 1;
+  t.mock.method(Date, "now", () => now);
   await db.insert(s.batches).values({ id: "d", name: "Section D" });
   await db
     .insert(s.batchMembers)
     .values({ id: "member", batchId: "d", userId: learner.id });
-  const all = await monitor(admin, "all");
-  assert.equal(all.rows.length, 2);
-  assert.equal(all.rows.find((r) => r.id === learner.id)?.batch, "Section D");
-  assert.equal(all.rows.find((r) => r.id === other.id)?.batch, null);
+  const { id } = await upsertExam(admin, {
+    ...base,
+    audience: "batch",
+    batchId: "d",
+    startsAt,
+    endsAt,
+  });
+  const empty = async (requested?: string) =>
+    assert.deepEqual(await monitor(admin, requested), {
+      now,
+      exam: null,
+      exams: [],
+      rows: [],
+    });
+  await empty();
+  await empty(id);
+  await empty("all");
+  now = startsAt;
+  for (const requested of [undefined, id, "all"]) {
+    const snapshot = await monitor(admin, requested);
+    assert.deepEqual(
+      snapshot.exams.map((e) => e.id),
+      [id],
+    );
+    assert.deepEqual(
+      snapshot.rows.map((r) => [r.id, r.batch]),
+      [[learner.id, "Section D"]],
+    );
+  }
+  const second = await upsertExam(admin, {
+    ...base,
+    startsAt: startsAt + 60000,
+    endsAt: endsAt + 60000,
+  });
+  now = endsAt - 1;
+  assert.equal((await monitor(admin, id)).rows.length, 1);
+  assert.equal((await monitor(admin, second.id)).rows.length, 2);
+  now = endsAt;
+  const next = await monitor(admin, id);
+  assert.deepEqual(
+    next.exams.map((e) => e.id),
+    [second.id],
+  );
+  assert.equal(next.exam?.id, second.id);
+  now += 60000;
+  await empty();
+  await empty(second.id);
+});
+test("practice starts a personal timer, resumes, scores and allows unlimited fresh attempts outside Live Monitor", async (t) => {
+ const {upsertExam}=await import("@/services/studio");
+ const {monitor}=await import("@/services/monitor");
+ let now=Math.ceil(Date.now()/60000)*60000+2*86400000;
+ t.mock.method(Date,"now",()=>now);
+ const paper={...base,title:"Cloud review",mode:"practice",durationMinutes:10,audience:"course"};
+ const {id}=await upsertExam(admin,paper);
+ await assert.rejects(upsertExam(admin,{...paper,durationMinutes:0}),{status:422});
+ await assert.rejects(api.startAttempt(other,id),{status:404});
+ assert.equal((await api.examLobby(other)).practice.length,0);
+ assert.equal((await api.examLobby(learner)).practice[0].durationMinutes,10);
+ assert.equal((await monitor(admin)).rows.length,0);
+ now+=123456;
+ const ids=new Set<string>();
+ for(let n=1;n<=3;n++){
+   const {attemptId}=await api.startAttempt(learner,id,true);ids.add(attemptId);
+   const end=now+600000;
+   assert.equal((await api.getRunnerState(learner,attemptId)).attempt.deadlineAt,end);
+   now+=90000;
+   assert.equal((await api.startAttempt(learner,id,true)).attemptId,attemptId);
+   assert.equal((await api.getRunnerState(learner,attemptId)).attempt.deadlineAt,end);
+   await api.saveResponse(learner,attemptId,"q",{value:n===1});
+   await assert.rejects(api.getResult(learner,attemptId),{status:409});
+   if(n===2){now=end;await api.sweepOverdue();}else{now+=90000;await api.submitAttempt(learner,attemptId);}
+   const result=await api.getResult(learner,attemptId);
+   assert.equal(result.attempt.scaledScore,n===1?0:1000);
+   assert.equal(result.review[0].explanationMd,"hidden");
+   assert.equal(result.trend.length,n);
+   assert.equal((await api.examLobby(learner)).practice[0].id,id);
+   now+=12000;
+ }
+ assert.equal(ids.size,3);
+ assert.equal((await api.listMyResults(learner)).filter(x=>x.title===paper.title).length,3);
+ await assert.rejects(upsertExam(admin,{...paper,id,mode:"exam",startsAt:now,endsAt:now+600000}),{status:422});
+ assert.deepEqual((await monitor(admin,id)).rows,[]);
 });
