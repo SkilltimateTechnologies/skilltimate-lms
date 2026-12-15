@@ -561,12 +561,17 @@ export async function listExamsForUser(user: SessionUser) {
   return { exams, attempts: attempts.filter((a) => visible.has(a.examId)) };
 }
 
-// Browser history is score-only. Keep paper contents and review URLs in the client.
+export async function hasScheduledExam(user: SessionUser) {
+  const found = await db.select({ id: schema.exams.id }).from(schema.exams).where(visibleExam(user)).limit(1);
+  return found.length > 0;
+}
+
+// Do not serialize attempt IDs to the web UI. Bind downloads to the signed-in session.
 export async function listMyResults(user: SessionUser) {
   await sweepOverdue(user.id);
   const { exams: e, examAttempts: a } = schema;
   return db.select({
-    title: e.title, mode: e.mode, status: a.status, submittedAt: a.submittedAt,
+    id: a.id, title: e.title, mode: e.mode, status: a.status, submittedAt: a.submittedAt,
     scaledScore: a.scaledScore, passed: a.passed,
   }).from(a).innerJoin(e, eq(e.id, a.examId))
     .where(and(eq(a.userId, user.id), inArray(a.status, ["submitted", "auto_submitted"]), visibleExam(user)))

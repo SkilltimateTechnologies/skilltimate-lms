@@ -103,9 +103,7 @@ export default async function Home() {
           {data.exams.length ? (
             <ExamCards data={data} preview />
           ) : (
-            <p>
-              Your exams will appear here when your instructor publishes them.
-            </p>
+            <p>No exams are scheduled.</p>
           )}
         </>
       )}

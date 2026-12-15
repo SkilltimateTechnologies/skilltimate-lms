@@ -48,6 +48,12 @@
     border-top: 1px solid var(--line);
     box-shadow: 0 -4px 22px #21154408;
   }
+  .learner-desk .learn-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .learner-desk .learn-tabs a {
+    font-size: clamp(0.65rem, 3.2vw, 0.75rem);
+  }
   .learn-tabs :is(a, button) {
     display: flex;
     flex-direction: column;
@@ -257,6 +263,10 @@
     flex-direction: row;
     min-height: 44px;
     gap: 5px;
+  }
+  .learner-desk .learn-tabs a {
+    flex-direction: column;
+    gap: 1px;
   }
   .learn-tabs span {
     width: 34px;

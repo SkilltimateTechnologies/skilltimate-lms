@@ -276,13 +276,41 @@
 .exam-shelf .exam-rows {
   padding: 0;
 }
-.exam-shelf .exam-select a {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
+.exam-shelf > .shelf-title {
+  margin-bottom: 22px;
 }
-.exam-shelf .exam-select a:not([aria-current]):hover {
-  background: var(--sky);
+.exam-none,
+.pdf-note {
+  line-height: 1.55;
+  color: #494552;
+  margin: 16px 0;
+}
+.result-history .exam-row > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.result-download {
+  max-width: 100%;
+  text-align: right;
+}
+.result-download button {
+  gap: 8px;
+  min-height: 44px;
+}
+.result-download p {
+  margin: 6px 0 0;
+  max-width: 26ch;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+@media (max-width: 760px) {
+  .result-download {
+    width: 100%;
+    text-align: left;
+  }
+  .result-download button {
+    width: 100%;
+  }
 }
 .result-history h2,
 .result-empty h2 {

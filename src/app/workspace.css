@@ -215,7 +215,6 @@ body :is(input.input, textarea.input, select.input):focus {
 .findrow,
 .findrow label,
 .prog-line,
-.exam-select,
 .course-tile footer,
 .try-card footer,
 .private-help {
@@ -969,21 +968,6 @@ body dialog.paper-dialog[open] {
   display: block;
   max-width: 100%;
 }
-.exam-select {
-  gap: 6px;
-  margin: 24px 0;
-  flex-wrap: wrap;
-}
-.exam-select a {
-  border-radius: 26px;
-  padding: 11px 19px;
-  background: white;
-  font-size: 0.89rem;
-}
-.exam-select a[aria-current="page"] {
-  color: white;
-  background: #161619;
-}
 .exam-group#reports {
   margin-top: 32px;
 }
@@ -1430,11 +1414,6 @@ body dialog.paper-dialog[open] {
   .desk .main-head h1 {
     font-size: 1.48rem;
   }
-  .exam-select a {
-    padding: 10px 13px;
-    min-height: 44px;
-    font-size: 0.84rem;
-  }
   .desk .studentline {
     min-width: 0;
   }
@@ -1489,9 +1468,6 @@ body dialog.paper-dialog[open] {
   }
   .friends {
     width: 157px;
-  }
-  .exam-select a {
-    padding: 10px 9px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   House,
+  Award,
   Ellipsis,
   BookOpen,
   NotebookPen,
@@ -26,6 +27,7 @@ const learner = [
   ["/learn", "Home", House],
   ["/learn/courses", "Courses", BookOpen],
   ["/learn/exams", "Exams", ClipboardCheck],
+  ["/learn/results", "Results", Award],
   ["/learn/progress", "Progress", ChartNoAxesColumn],
   ["/learn/notes", "My notes", NotebookPen],
 ] as const;
@@ -61,19 +63,13 @@ export default function AppShell({
   const selected = links
     .slice(1)
     .find(([url]) => pathname === url || pathname.startsWith(url + "/"));
-  const lesson =
-    !studio &&
-    pathname.startsWith("/learn/") &&
-    !selected &&
-    !pathname.startsWith("/learn/results/");
+  const lesson = !studio && pathname.startsWith("/learn/") && !selected;
   const active =
     pathname === "/account"
       ? "Account"
       : lesson
         ? "Courses"
-        : pathname.startsWith("/learn/results/")
-          ? "Exams"
-          : (selected?.[1] ?? links[0][1]);
+        : (selected?.[1] ?? links[0][1]);
   const [wide, setWide] = useState(true),
     [error, setError] = useState(false);
   const mobile = useRef<HTMLDialogElement>(null);

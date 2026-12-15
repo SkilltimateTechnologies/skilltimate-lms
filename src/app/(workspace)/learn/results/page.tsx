@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { requireUser } from "@/lib/session";
+import { examGate } from "@/lib/exam-gate";
+import { resultKey } from "@/lib/result-key";
+import { listMyResults } from "@/services/exams";
+import ResultDownload from "@/components/ResultDownload";
+import "../exams/exams.css";
+export const metadata = { title: "Results" };
+export default async function Results() {
+  const session = await requireUser();
+  const mode = await examGate(session);
+  const rows = await listMyResults(session.user);
+  return (
+    <div className="exam-shelf">
+      <div className="shelf-title">
+        <h1>Results</h1>
+      </div>
+      {!rows.length ? (
+        <div className="panel result-empty">
+          <h2>No results yet</h2>
+          <p>Your scores will appear here after you submit an exam.</p>
+        </div>
+      ) : (
+        <>
+          <p className="pdf-note">
+            {mode === "desktop"
+              ? "Leave secure mode and open Results in Learn to download your answer PDFs."
+              : "Each PDF includes your answers, the correct answers and explanations."}
+          </p>
+          <section
+            aria-label="My exam results"
+            className="panel exam-rows result-history"
+          >
+            {rows.map((row) => {
+              const key = resultKey(session.session.token, row.id);
+              return (
+                <article className="exam-row" key={key}>
+                  <div>
+                    <h2>{row.title}</h2>
+                    <div className="exam-facts">
+                      <span>
+                        {row.mode === "simulation" ? "Mock" : "Practice"}
+                      </span>
+                      {row.submittedAt != null && (
+                        <time
+                          dateTime={new Date(row.submittedAt).toISOString()}
+                        >
+                          {new Date(row.submittedAt).toLocaleString("en-GB", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            timeZone: "Asia/Kolkata",
+                          })}{" "}
+                          IST
+                        </time>
+                      )}
+                      {row.status === "auto_submitted" && (
+                        <span>Time expired</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="result-score">
+                    <strong>{row.scaledScore}/1000</strong>
+                    <span data-pass={!!row.passed}>
+                      {row.passed ? "Passed" : "Below pass mark"}
+                    </span>
+                  </div>
+
+                  {mode === "desktop" ? (
+                    <Link
+                      className="btn ghost"
+                      href={`/learn/results/${row.id}`}
+                    >
+                      View report
+                    </Link>
+                  ) : (
+                    <ResultDownload reportKey={key} />
+                  )}
+                </article>
+              );
+            })}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

@@ -83,7 +83,8 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   assert.equal((await api.startAttempt(learner, "practice")).attemptId, id);
   await assert.rejects(api.getRunnerState(other, id), { status: 404 });
   await assert.rejects(api.getResult(learner, id), { status: 409 });
-  assert.equal(typeof api.listMyResults, "function");
+  assert.equal(await api.hasScheduledExam(learner), true);
+  assert.equal(await api.hasScheduledExam(other), false);
   assert.deepEqual(await api.listMyResults(learner), []);
   assert.doesNotMatch(JSON.stringify(await api.getRunnerState(learner, id)), /hidden|"answer"|isCorrect/);
   await assert.rejects(api.saveResponse(learner, id, "q", { value: "false" }), { status: 422 });
@@ -95,7 +96,7 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   assert.equal(result.scaled, 1000);
   assert.deepEqual(await api.listMyResults(other), []);
   assert.deepEqual(await api.listMyResults(learner), [{
-    title: "practice", mode: "practice", status: "submitted", scaledScore: 1000,
+    id, title: "practice", mode: "practice", status: "submitted", scaledScore: 1000,
     passed: true, submittedAt: (await api.getResult(learner, id)).attempt.submittedAt,
   }]);
   assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
@@ -271,6 +272,13 @@ test("every question type renders, saves and resumes on the same mock; final sco
   const report = await api.getResult(learner, id);
   assert.equal(report.review.filter((q) => q.isCorrect).length, 5);
   assert.equal(report.trend[0].scaled, 833);
+  const { describe } = await import("@/lib/exam-answer");
+  const answers=Object.fromEntries(report.review.map(q=>[q.type,describe(q,q.answer)]));
+  assert.deepEqual(answers, {single_choice:"First", multi_choice:"First; Third", true_false:"False",
+    fill_blank:"secret answer", drag_order:"1. Third\n2. Second\n3. First", drag_match:"First: Third\nSecond: First\nThird: Second"});
+  const { answerPdf } = await import("@/services/answer-pdf");
+  const pdf = await answerPdf(report,"Sample student");
+  assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
 });
 
 test("question editor rejects invalid keys and broken pairs before publication", async () => {

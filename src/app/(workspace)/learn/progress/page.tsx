@@ -46,7 +46,7 @@ export default async function Progress() {
             <p>No courses yet. Ask your instructor to enroll you.</p>
           )}
           <h2>Exam results</h2>
-          <Link className="prog-line" href="/learn/exams?view=results">
+          <Link className="prog-line" href="/learn/results">
             <span>
               {stats.attemptsDone} submitted · {stats.passes} passed
               <small>View results</small>

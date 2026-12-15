@@ -116,3 +116,22 @@
 .assessment-check button {
   margin-top: 14px;
 }
+.exam-window header nav {
+  display: flex;
+  gap: 4px;
+}
+.exam-window header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 32px;
+  font-weight: 650;
+}
+.exam-window header nav a:hover {
+  background: #fff;
+}
+.exam-window header nav a[aria-current] {
+  background: #161619;
+  color: white;
+}
