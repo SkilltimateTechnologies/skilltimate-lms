@@ -81,6 +81,9 @@ test("an unassigned student cannot see or start a linked exam", async () => {
 test("practice checks saved work, not the key; report unlocks only after submission", async () => {
   const { attemptId: id } = await api.startAttempt(learner, "practice");
   assert.equal((await api.startAttempt(learner, "practice")).attemptId, id);
+  assert.equal(await api.activePaper(learner), id);
+  assert.equal(await api.activePaper(other), undefined);
+  assert.deepEqual(await api.startAttempt(learner, "simulation", true), {attemptId:id, resumed:true});
   await assert.rejects(api.getRunnerState(other, id), { status: 404 });
   await assert.rejects(api.getResult(learner, id), { status: 409 });
   assert.equal(await api.hasScheduledExam(learner), true);
@@ -94,6 +97,7 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 1000);
+  assert.equal(await api.activePaper(learner),undefined);
   assert.deepEqual(await api.listMyResults(other), []);
   assert.deepEqual(await api.listMyResults(learner), [{
     id, title: "practice", mode: "practice", status: "submitted", scaledScore: 1000,
@@ -449,7 +453,15 @@ test("500-question scoring writes in bulk, keeps prior stats and skips duplicate
   assert.ok(!("questionSet" in active) && !("blueprint" in card), "cards must not load entire papers");
   assert.equal(card.questionCount, 500);
   assert.equal(active.questionCount, 500);
+  const execute = db.$client.execute.bind(db.$client);
+  const calls:string[]=[];
+  const spy=t.mock.method(db.$client,'execute',(stmt:{sql:string})=>{
+    calls.push(stmt.sql);return execute(stmt);
+  });
   await api.saveResponse(learner, attemptId, ids[0], { value: true });
+  assert.ok(calls.length>0 && calls.length<=2,`Expected at most two statements per autosave, got ${calls.length}`);
+  assert.ok(!calls.some(q=>/question_set|blueprint|explanation_md/.test(q)),"Autosave must not load paper or explanations");
+  spy.mock.restore();
   await api.saveResponse(learner, attemptId, ids[1], { value: false });
   await allowSubmission(attemptId);
   const begin = db.$client.transaction.bind(db.$client);

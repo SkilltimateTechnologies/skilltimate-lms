@@ -146,25 +146,49 @@ async function currentAttempt(user: SessionUser, id: string) {
   return loadAttempt(user, id);
 }
 
+// SQLite has one writer. Queue local writes instead of blocking the JS thread
+// on a lock held by another async transaction. Remote contention is retried
+// only for explicit busy errors, never for an ambiguous commit.
+let writer = Promise.resolve();
+async function writeExam<T>(work: () => Promise<T>): Promise<T> {
+  if (db.$client.protocol === "file") {
+    const result = writer.then(work);
+    writer = result.then(() => {}, () => {});
+    return result;
+  }
+  for (let retry = 0; ; retry++) {
+    try { return await work(); }
+    catch (error) {
+      const e = error as { code?: string; cause?: { code?: string } };
+      if (retry >= 3 || (e.code !== "SQLITE_BUSY" && e.cause?.code !== "SQLITE_BUSY")) throw error;
+      await new Promise(resolve => setTimeout(resolve, (40 + Math.random() * 100) * 2 ** retry));
+    }
+  }
+}
+
+export async function activePaper(user: SessionUser, source: Pick<typeof db, "select"> = db, examId?: string) {
+  const { examAttempts: a, exams: e } = schema;
+  const [active] = await source.select({ id: a.id }).from(a).innerJoin(e, eq(a.examId, e.id))
+    .where(and(eq(a.userId, user.id), eq(a.status, "in_progress"), gt(a.deadlineAt, Date.now()),
+      examId ? eq(a.examId, examId) : undefined, visibleExam(user)))
+    .orderBy(desc(a.startedAt)).limit(1);
+  return active?.id;
+}
+
 /* ─────────── start an attempt: freeze the paper ─────────── */
-export async function startAttempt(user: SessionUser, examId: string) {
+export async function startAttempt(user: SessionUser, examId: string, exclusive = false) {
   if (typeof examId !== "string" || !examId) throw new AuthError("Choose an exam", 422);
-  return db.transaction(async (tx) => {
+  // Reconnects are reads. Recheck inside the transaction to protect racing starts.
+  const existing = await activePaper(user, db, exclusive ? undefined : examId);
+  if (existing) return { attemptId: existing, resumed: true };
+  return writeExam(() => db.transaction(async (tx) => {
     const exam = await tx.query.exams.findFirst({
       where: and(eq(schema.exams.id, examId), visibleExam(user)),
     });
     if (!exam) throw new AuthError("Exam not found", 404);
 
-    // Resume an open attempt instead of forking a second paper
-    const open = await tx.query.examAttempts.findFirst({
-      where: and(
-        eq(schema.examAttempts.examId, examId),
-        eq(schema.examAttempts.userId, user.id),
-        eq(schema.examAttempts.status, "in_progress"),
-        gt(schema.examAttempts.deadlineAt, Date.now()),
-      ),
-    });
-    if (open) return { attemptId: open.id, resumed: true };
+    const open = await activePaper(user, tx, exclusive ? undefined : examId);
+    if (open) return { attemptId: open, resumed: true };
 
     // Resolve fixed selections or legacy random draws once, before freezing the attempt.
     const frozen: Slot[] = [];
@@ -233,7 +257,7 @@ export async function startAttempt(user: SessionUser, examId: string) {
       })),
     );
     return { attemptId, resumed: false };
-  });
+  }));
 }
 
 /* ─────────── attempt state for the runner (answers stripped) ─────────── */
@@ -286,7 +310,7 @@ export async function getRunnerState(user: SessionUser, attemptId: string) {
   };
 }
 
-function responseFor(q: Question, value: unknown) {
+function responseFor(q: Pick<Question, "type" | "options">, value: unknown) {
   if (value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new AuthError("Choose a valid response.", 422);
@@ -330,13 +354,20 @@ function responseFor(q: Question, value: unknown) {
   throw new AuthError("This answer does not match the question. Check your choices.", 422);
 }
 
-async function editable(user: SessionUser, attemptId: string, questionId: string) {
-  const { attempt, exam } = await loadAttempt(user, attemptId);
-  if (attempt.status !== "in_progress" || attempt.deadlineAt <= Date.now())
-    throw new AuthError("Attempt is closed", 409);
-  if (!attempt.questionSet.some((item) => item.qid === questionId))
-    throw new AuthError("Question not found", 404);
-  return exam;
+// The indexed response row is created with the frozen paper. Fetch only validation
+// fields, never a whole paper, answer key, explanation or blueprint on autosave.
+async function editable(user: SessionUser, attemptId: string, questionId: string, feedback = false) {
+  if (typeof questionId !== "string" || !questionId) throw new AuthError("Question not found", 404);
+  const { examAttempts: a, exams: e, questions: q, attemptResponses: r } = schema;
+  const [row] = await db.select({ status: a.status, deadline: a.deadlineAt, type: q.type, options: q.options,
+    mode: feedback ? sql<string>`coalesce(json_extract(${a.questionSet}, '$[0].rules.mode'), ${e.mode})` : e.mode,
+  }).from(a).innerJoin(e, eq(e.id, a.examId))
+    .innerJoin(r, and(eq(r.attemptId, a.id), eq(r.questionId, questionId)))
+    .innerJoin(q, eq(q.id, r.questionId))
+    .where(and(owner(user, attemptId), visibleExam(user))).limit(1);
+  if (!row) throw new AuthError("Question not found or access has ended.", 404);
+  if (row.status !== "in_progress" || row.deadline <= Date.now()) throw new AuthError("Attempt is closed", 409);
+  return row;
 }
 
 // Recheck ownership, open state and deadline on the write, not just on load.
@@ -347,7 +378,7 @@ async function save(
   patch: Partial<typeof schema.attemptResponses.$inferInsert>,
 ) {
   const now = Date.now();
-  const result = await db
+  const result = await writeExam(async () => db
     .update(schema.attemptResponses)
     .set(patch)
     .where(
@@ -355,17 +386,15 @@ async function save(
         eq(schema.attemptResponses.attemptId, attemptId),
         eq(schema.attemptResponses.questionId, questionId),
         sql`EXISTS (SELECT 1 FROM exam_attempts ea JOIN exams ON exams.id = ea.exam_id WHERE ea.id = ${attemptId}
-      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > ${now} AND ${visibleExam(user)})`,
+      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > max(${now}, cast(unixepoch('subsec') * 1000 as integer)) AND ${visibleExam(user)})`,
       ),
-    );
+    ));
   if (!result.rowsAffected) throw new AuthError("Attempt is closed", 409);
   return now;
 }
 
 export async function saveResponse(user: SessionUser, attemptId: string, questionId: string, value: unknown) {
-  await editable(user, attemptId, questionId);
-  const q = await db.query.questions.findFirst({ where: eq(schema.questions.id, questionId) });
-  if (!q) throw new AuthError("Question not found", 404);
+  const q = await editable(user, attemptId, questionId);
   const response = responseFor(q, value);
   const at = await save(user, attemptId, questionId, { response, answeredAt: response ? Date.now() : null });
   return { saved: true, at };
@@ -379,7 +408,7 @@ export async function toggleFlag(user: SessionUser, attemptId: string, questionI
 }
 
 export async function checkAnswer(user: SessionUser, attemptId: string, questionId: string, value?: unknown) {
-  const exam = await editable(user, attemptId, questionId);
+  const exam = await editable(user, attemptId, questionId, true);
   if (exam.mode !== "practice") throw new AuthError("Feedback only in practice mode", 403);
   if (value !== undefined) await saveResponse(user, attemptId, questionId, value);
   const [q, r] = await Promise.all([
@@ -397,15 +426,21 @@ export async function checkAnswer(user: SessionUser, attemptId: string, question
 
 /* ─────────── submit & score ─────────── */
 export async function submitAttempt(user: SessionUser, attemptId: string) {
-  await loadAttempt(user, attemptId);
+  // A lost HTTP acknowledgement should not acquire another write transaction.
+  const { examAttempts: a, exams: e } = schema;
+  const [saved] = await db.select({ status: a.status }).from(a).innerJoin(e, eq(a.examId, e.id))
+    .where(and(owner(user, attemptId), visibleExam(user))).limit(1);
+  if (!saved) throw new AuthError("Attempt not found", 404);
+  if (saved.status !== "in_progress") return { attemptId, alreadyScored: true };
   return scoreAttempt(user, attemptId);
 }
 
-async function scoreAttempt(user: SessionUser, attemptId: string) {
-  return db.transaction(async (tx) => {
-    const attempt = await tx.query.examAttempts.findFirst({
-      where: and(eq(schema.examAttempts.id, attemptId), eq(schema.examAttempts.userId, user.id)),
-    });
+async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false) {
+  return writeExam(() => db.transaction(async (tx) => {
+    const { examAttempts: a, exams: e } = schema;
+    const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet, startedAt: a.startedAt,
+      deadlineAt: a.deadlineAt, passScaled: e.passScaled }).from(a).innerJoin(e, eq(e.id, a.examId))
+      .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
     if (!attempt) throw new AuthError("Attempt not found", 404);
     if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true };
 
@@ -415,38 +450,28 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     if (!auto && now < submissionOpensAt(attempt)) {
       throw new AuthError(`You can submit after ${MIN_SUBMISSION_PERCENT}% of the exam time has elapsed.`, 422);
     }
-    const exam = (await tx.query.exams.findFirst({ where: eq(schema.exams.id, attempt.examId) }))!;
-    const rules = (attempt.questionSet[0] as Slot)?.rules ?? exam;
+    if (sweep && !auto) throw new AuthError("Attempt is still active", 409);
+    const rules = (attempt.questionSet[0] as Slot)?.rules ?? attempt;
     const qids = attempt.questionSet.map((f) => f.qid);
-    const qs = await tx.query.questions.findMany({
-      columns: { id: true, poolId: true, type: true, answer: true },
-      where: inArray(schema.questions.id, qids),
-    });
+    const { attemptResponses: answers, questions, questionPools: pools } = schema;
+    const qs = await tx.select({ id: questions.id, poolId: questions.poolId, type: questions.type,
+      answer: questions.answer, response: answers.response, domainCode: pools.domainCode, title: pools.title,
+    }).from(answers).innerJoin(questions, eq(questions.id, answers.questionId))
+      .leftJoin(pools, eq(pools.id, questions.poolId))
+      .where(and(eq(answers.attemptId, attemptId), inArray(answers.questionId, qids)));
     if (qs.length !== qids.length)
       throw new AuthError("A question is unavailable. Contact your instructor.", 422);
-    const pools = await tx.query.questionPools.findMany({
-      columns: { id: true, domainCode: true, title: true },
-      where: inArray(schema.questionPools.id, [...new Set(qs.map((q) => q.poolId))]),
-    });
-    const poolById = new Map(pools.map((p) => [p.id, p]));
-    const responses = await tx.query.attemptResponses.findMany({
-      columns: { questionId: true, response: true },
-      where: eq(schema.attemptResponses.attemptId, attemptId),
-    });
-    const respByQ = new Map(responses.map((r) => [r.questionId, r]));
 
     const correctIds: string[] = [];
     const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> =
       Object.create(null);
     for (const q of qs) {
-      const r = respByQ.get(q.id);
-      const ok = scoreResponse(q, r?.response);
+      const ok = scoreResponse(q, q.response);
       if (ok) correctIds.push(q.id);
-      const pool = poolById.get(q.poolId);
       const key = q.poolId;
       domain[key] ??= {
-        domainCode: pool?.domainCode ?? "?",
-        title: pool?.title ?? "General",
+        domainCode: q.domainCode ?? "?",
+        title: q.title ?? "General",
         correct: 0,
         total: 0,
       };
@@ -455,7 +480,6 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
     }
 
     // Keep the write transaction short even when a whole class submits together.
-    const { attemptResponses: answers, questions } = schema;
     await tx.update(answers)
       .set({ isCorrect: inArray(answers.questionId, correctIds) })
       .where(eq(answers.attemptId, attemptId));
@@ -484,7 +508,7 @@ async function scoreAttempt(user: SessionUser, attemptId: string) {
       })
       .where(eq(schema.examAttempts.id, attemptId));
     return { attemptId, scaled, passed: scaled >= rules.passScaled };
-  });
+  }));
 }
 
 /* ─────────── deadline sweep (called opportunistically + by worker) ─────────── */
@@ -497,7 +521,7 @@ export async function sweepOverdue(userId?: string) {
       sql`deadline_at <= ${Date.now()}`,
     ),
   });
-  for (const a of overdue) await scoreAttempt({ id: a.userId }, a.id);
+  for (const a of overdue) await scoreAttempt({ id: a.userId }, a.id, true);
   return overdue.length;
 }
 
