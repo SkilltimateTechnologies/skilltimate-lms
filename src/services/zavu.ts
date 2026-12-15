@@ -77,42 +77,51 @@ export async function sendSetupCode(
   purpose: keyof typeof messages,
   name: string,
 ) {
-  const key = process.env.ZAVUDEV_API_KEY;
-  const from = process.env.ZAVU_EMAIL_FROM;
   if (!mailReady() || !address.test(to) || !/^\d{6}$/.test(code))
     throw new AuthError(
       "Email verification is unavailable. Contact your administrator.",
       503,
     );
   try {
-    const res = await fetch("https://api.zavu.dev/v2/messages", {
-      method: "POST",
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        channel: "email",
-        from,
-        to,
-        ...verificationEmail(purpose, code, name),
-      }),
-    });
-    if (!res.ok) throw Error();
-    const { message } = await res.json();
-    if (
-      !message?.id ||
-      message.channel !== "email" ||
-      !["queued", "sent", "delivered", "read"].includes(message.status)
-    )
-      throw Error();
+    await deliverEmail(to, verificationEmail(purpose, code, name));
   } catch {
     throw new AuthError(
       "We couldn’t send the code. Try again in a minute or contact your administrator.",
       503,
     );
   }
+}
+
+export async function deliverEmail(
+  to: string,
+  content: { subject: string; text: string; htmlBody: string },
+) {
+  const key = process.env.ZAVUDEV_API_KEY;
+  const from = process.env.ZAVU_EMAIL_FROM;
+  if (!mailReady() || !address.test(to))
+    throw Error("Invalid mail configuration");
+  const res = await fetch("https://api.zavu.dev/v2/messages", {
+    method: "POST",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+    },
+    body: JSON.stringify({
+      channel: "email",
+      from,
+      to,
+      ...content,
+    }),
+  });
+  if (!res.ok) throw Error();
+  const { message } = await res.json();
+  if (
+    !message?.id ||
+    message.channel !== "email" ||
+    !["queued", "sent", "delivered", "read"].includes(message.status)
+  )
+    throw Error();
 }

@@ -1,9 +1,43 @@
 "use client";
 import { useState } from "react";
-import { Download } from "lucide-react";
-export default function ResultDownload({ reportKey }: { reportKey: string }) {
+import { Download, Mail } from "lucide-react";
+export default function ResultDownload({
+  reportKey,
+  allowEmail = false,
+}: {
+  reportKey: string;
+  allowEmail?: boolean;
+}) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [mail, setMail] = useState<"idle" | "busy" | "queued" | "accepted">(
+    "idle",
+  );
+  async function email() {
+    setMail("busy");
+    setError("");
+    try {
+      const res = await fetch("/api/results/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: reportKey }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json();
+      if (!res.ok || !["queued", "accepted"].includes(data.status)) {
+        setError(
+          data.error || "Email unavailable. Try downloading the PDF instead.",
+        );
+        setMail("idle");
+        return;
+      }
+      setMail(data.status);
+    } catch {
+      setError("Could not confirm email. Please try again.");
+      setMail("idle");
+    }
+  }
   async function download() {
     setBusy(true);
     setError("");
@@ -41,6 +75,24 @@ export default function ResultDownload({ reportKey }: { reportKey: string }) {
         <Download size={17} aria-hidden="true" />
         {busy ? "Preparing PDF…" : "Download PDF"}
       </button>
+      {allowEmail && (
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={email}
+          disabled={mail !== "idle"}
+          aria-live="polite"
+        >
+          <Mail size={17} aria-hidden="true" />
+          {mail === "idle"
+            ? "Email my report"
+            : mail === "busy"
+              ? "Requesting…"
+              : mail === "accepted"
+                ? "Email already sent"
+                : "Email queued"}
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   );

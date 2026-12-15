@@ -13,6 +13,21 @@ export async function register() {
     (setting === "off" || !process.env.RAILWAY_DEPLOYMENT_ID)
   )
     return;
+  if (process.env.LMS_REPORT_EMAIL === "on") {
+    // Never let provider latency hold up deadline scoring.
+    const { dispatchReports } = await import("@/services/report-email");
+    async function mailTick() {
+      let delay = 15000;
+      try {
+        if ((await dispatchReports()) === 8) delay = 2000;
+      } catch {
+        console.error("Exam report queue unavailable; will retry.");
+      } finally {
+        setTimeout(mailTick, delay).unref();
+      }
+    }
+    setTimeout(mailTick, 5000).unref();
+  }
   const { sweepOverdue } = await import("@/services/exams");
   async function tick() {
     let delay = 30000;

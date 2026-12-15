@@ -2,6 +2,7 @@ import { isPractice, examMinutes, submissionOpensAt, MIN_SUBMISSION_PERCENT } fr
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
+import { reportJob, reportMailEnabled } from "@/lib/report-delivery";
 import { randomUUID } from "crypto";
 
 type SessionUser = { id: string; role?: string | null };
@@ -462,7 +463,7 @@ async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false)
   return writeExam(() => db.transaction(async (tx) => {
     const { examAttempts: a, exams: e } = schema;
     const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet, startedAt: a.startedAt,
-      deadlineAt: a.deadlineAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
+      deadlineAt: a.deadlineAt, endsAt: e.endsAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
       .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
     if (!attempt) throw new AuthError("Attempt not found", 404);
     if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: attempt.scaled, passed: attempt.passed };
@@ -530,6 +531,12 @@ async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false)
         domainScores: Object.values(domain).sort((a, b) => a.domainCode.localeCompare(b.domainCode)),
       })
       .where(eq(schema.examAttempts.id, attemptId));
+    // Commit the notification with the grade; provider calls belong to the worker.
+    if (reportMailEnabled() && attempt.endsAt && !(attempt.questionSet[0] as Slot)?.adminPreview) {
+      await tx.insert(schema.activityLog)
+        .values(reportJob(user.id, attemptId, Math.max(attempt.endsAt, attempt.deadlineAt)))
+        .onConflictDoNothing();
+    }
     return { attemptId, scaled, passed: scaled >= rules.passScaled };
   }));
 }

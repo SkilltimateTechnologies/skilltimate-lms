@@ -290,6 +290,8 @@
   flex: 1;
 }
 .result-download {
+  display:grid;
+  gap:8px;
   max-width: 100%;
   text-align: right;
 }

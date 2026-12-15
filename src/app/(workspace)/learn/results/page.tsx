@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/session";
 import { examGate } from "@/lib/exam-gate";
 import { resultKey } from "@/lib/result-key";
 import { listMyResults } from "@/services/exams";
+import { reportMailEnabled } from "@/lib/report-delivery";
+import { mailReady } from "@/services/zavu";
 import ResultDownload from "@/components/ResultDownload";
 import "../exams/exams.css";
 export const metadata = { title: "Results" };
@@ -15,6 +17,12 @@ export default async function Results() {
   const mode = await examGate(session);
   if (!(await examScheduleReady())) return <ExamUnavailable title="Results" />;
   const rows = await listMyResults(session.user);
+  const emailReports =
+    mode !== "desktop" &&
+    session.user.role === "student" &&
+    session.user.emailVerified &&
+    reportMailEnabled() &&
+    mailReady();
   const now = Date.now();
   const releases = rows.map((r) => r.endsAt ?? 0).filter((t) => t > now);
   return (
@@ -36,6 +44,8 @@ export default async function Results() {
             {mode === "desktop"
               ? "Leave secure mode and open Results in Learn to download your answer PDFs."
               : "Each PDF includes your answers, the correct answers and explanations."}
+            {emailReports &&
+              " Fixed-time score reports are emailed after the exam ends. For practice, choose Email my report on the attempt you want."}
           </p>
           <section
             aria-label="My exam results"
@@ -85,7 +95,10 @@ export default async function Results() {
                       PDF available {examDate(row.endsAt)} IST
                     </span>
                   ) : (
-                    <ResultDownload reportKey={key} />
+                    <ResultDownload
+                      reportKey={key}
+                      allowEmail={emailReports && row.practice}
+                    />
                   )}
                 </article>
               );
