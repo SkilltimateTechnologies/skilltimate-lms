@@ -215,7 +215,12 @@ test("desktop shows the name with the countdown, then Start only in the window",
     { id, title: "New scheduled exam", endsAt },
   ]);
   now = endsAt;
-  assert.deepEqual(await api.examLobby(learner), { now, next: null, open: [], practice: [] });
+  assert.deepEqual(await api.examLobby(learner), {
+    now,
+    next: null,
+    open: [],
+    practice: [],
+  });
 });
 test("monitor only lists live exams and assigned students, including at both boundaries", async (t) => {
   const { monitor } = await import("@/services/monitor");
@@ -277,38 +282,75 @@ test("monitor only lists live exams and assigned students, including at both bou
   await empty(second.id);
 });
 test("practice starts a personal timer, resumes, scores and allows unlimited fresh attempts outside Live Monitor", async (t) => {
- const {upsertExam}=await import("@/services/studio");
- const {monitor}=await import("@/services/monitor");
- let now=Math.ceil(Date.now()/60000)*60000+2*86400000;
- t.mock.method(Date,"now",()=>now);
- const paper={...base,title:"Cloud review",mode:"practice",durationMinutes:10,audience:"course"};
- const {id}=await upsertExam(admin,paper);
- await assert.rejects(upsertExam(admin,{...paper,durationMinutes:0}),{status:422});
- await assert.rejects(api.startAttempt(other,id),{status:404});
- assert.equal((await api.examLobby(other)).practice.length,0);
- assert.equal((await api.examLobby(learner)).practice[0].durationMinutes,10);
- assert.equal((await monitor(admin)).rows.length,0);
- now+=123456;
- const ids=new Set<string>();
- for(let n=1;n<=3;n++){
-   const {attemptId}=await api.startAttempt(learner,id,true);ids.add(attemptId);
-   const end=now+600000;
-   assert.equal((await api.getRunnerState(learner,attemptId)).attempt.deadlineAt,end);
-   now+=90000;
-   assert.equal((await api.startAttempt(learner,id,true)).attemptId,attemptId);
-   assert.equal((await api.getRunnerState(learner,attemptId)).attempt.deadlineAt,end);
-   await api.saveResponse(learner,attemptId,"q",{value:n===1});
-   await assert.rejects(api.getResult(learner,attemptId),{status:409});
-   if(n===2){now=end;await api.sweepOverdue();}else{now+=90000;await api.submitAttempt(learner,attemptId);}
-   const result=await api.getResult(learner,attemptId);
-   assert.equal(result.attempt.scaledScore,n===1?0:1000);
-   assert.equal(result.review[0].explanationMd,"hidden");
-   assert.equal(result.trend.length,n);
-   assert.equal((await api.examLobby(learner)).practice[0].id,id);
-   now+=12000;
- }
- assert.equal(ids.size,3);
- assert.equal((await api.listMyResults(learner)).filter(x=>x.title===paper.title).length,3);
- await assert.rejects(upsertExam(admin,{...paper,id,mode:"exam",startsAt:now,endsAt:now+600000}),{status:422});
- assert.deepEqual((await monitor(admin,id)).rows,[]);
+  const { upsertExam } = await import("@/services/studio");
+  const { monitor } = await import("@/services/monitor");
+  let now = Math.ceil(Date.now() / 60000) * 60000 + 2 * 86400000;
+  t.mock.method(Date, "now", () => now);
+  const paper = {
+    ...base,
+    title: "Cloud review",
+    mode: "practice",
+    durationMinutes: 10,
+    audience: "course",
+  };
+  const { id } = await upsertExam(admin, paper);
+  await assert.rejects(upsertExam(admin, { ...paper, durationMinutes: 0 }), {
+    status: 422,
+  });
+  await assert.rejects(api.startAttempt(other, id), { status: 404 });
+  assert.equal((await api.examLobby(other)).practice.length, 0);
+  assert.equal((await api.examLobby(learner)).practice[0].durationMinutes, 10);
+  assert.equal((await monitor(admin)).rows.length, 0);
+  now += 123456;
+  const ids = new Set<string>();
+  for (let n = 1; n <= 3; n++) {
+    const { attemptId } = await api.startAttempt(learner, id, true);
+    ids.add(attemptId);
+    const end = now + 600000;
+    assert.equal(
+      (await api.getRunnerState(learner, attemptId)).attempt.deadlineAt,
+      end,
+    );
+    now += 90000;
+    assert.equal(
+      (await api.startAttempt(learner, id, true)).attemptId,
+      attemptId,
+    );
+    assert.equal(
+      (await api.getRunnerState(learner, attemptId)).attempt.deadlineAt,
+      end,
+    );
+    await api.saveResponse(learner, attemptId, "q", { value: n === 1 });
+    await assert.rejects(api.getResult(learner, attemptId), { status: 409 });
+    if (n === 2) {
+      now = end;
+      await api.sweepOverdue();
+    } else {
+      now += 90000;
+      await api.submitAttempt(learner, attemptId);
+    }
+    const result = await api.getResult(learner, attemptId);
+    assert.equal(result.attempt.scaledScore, n === 1 ? 0 : 1000);
+    assert.equal(result.review[0].explanationMd, "hidden");
+    assert.equal(result.trend.length, n);
+    assert.equal((await api.examLobby(learner)).practice[0].id, id);
+    now += 12000;
+  }
+  assert.equal(ids.size, 3);
+  assert.equal(
+    (await api.listMyResults(learner)).filter((x) => x.title === paper.title)
+      .length,
+    3,
+  );
+  await assert.rejects(
+    upsertExam(admin, {
+      ...paper,
+      id,
+      mode: "exam",
+      startsAt: now,
+      endsAt: now + 600000,
+    }),
+    { status: 422 },
+  );
+  assert.deepEqual((await monitor(admin, id)).rows, []);
 });

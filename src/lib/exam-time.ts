@@ -54,3 +54,15 @@ export function fromIST(value: string) {
   const ms = Date.parse(value + ":00+05:30");
   return Number.isFinite(ms) && istField(ms) === value ? ms : null;
 }
+// Some older timed papers carried the practice label. Their fixed window still wins.
+export function isPractice(paper: {
+  mode: string;
+  startsAt: number | null;
+  endsAt: number | null;
+}) {
+  return (
+    paper.mode === "practice" &&
+    paper.startsAt === null &&
+    paper.endsAt === null
+  );
+}

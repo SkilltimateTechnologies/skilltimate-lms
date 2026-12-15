@@ -106,7 +106,7 @@ test("legacy practice papers no longer offer feedback before the scheduled end",
   assert.equal(await api.activePaper(learner),undefined);
   assert.deepEqual(await api.listMyResults(other), []);
   assert.deepEqual(await api.listMyResults(learner), [{
-    id, endsAt:firstSlot.endsAt, title: "practice", status: "submitted", scaledScore: 1000,
+    id, practice:false, endsAt:firstSlot.endsAt, title: "practice", status: "submitted", scaledScore: 1000,
     passed: true, submittedAt: (await api.getResult(learner, id)).attempt.submittedAt,
   }]);
   assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
@@ -172,7 +172,7 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
     title: "Basics",
     courseId: "c",
     certCode: "C",
-    mode: "practice",
+    mode: "exam",
     status: "published",
     blueprint: [{ poolId, count: 1 }],
     ...slot(), durationMinutes: 45,
@@ -338,7 +338,7 @@ async function allowSubmission(id: string) {
     .where(eq(s.examAttempts.id, id));
 }
 for (const [mode, minutes, waitMs] of [
-  ["practice", 45, 810000],
+  ["exam", 45, 810000],
   ["simulation", 17, 306000],
 ] as const) {
   test(`${mode}: 30% of the original duration controls submission after edits and resume`, async (t) => {
@@ -393,7 +393,7 @@ test("hand-picked exams persist exact IDs across banks, edits and fresh attempts
   await db.insert(s.questionPools).values(["A","B","otherCourse"].map(id=>({id,domainCode:id,title:id,certCode:id==="otherCourse"?"X":"C"})));
   await db.insert(s.questions).values(["A1","A2","A3","B1","B2","X1","draft"].map(id=>({id,poolId:id==="X1"?"otherCourse":id.startsWith("B")?"B":"A",status:id==="draft"?"draft":"live",type:"true_false",stemMd:id,options:{},answer:{value:true}})));
   const pick=(poolId:string,...questionIds:string[])=>({poolId,count:questionIds.length,questionIds});
-  const input={title:"Chosen",courseId:"c",certCode:"C",status:"published",mode:"practice",...slot(35),durationMinutes:35,blueprint:[pick("A","A2"),pick("B","B1")]};
+  const input={title:"Chosen",courseId:"c",certCode:"C",status:"published",mode:"exam",...slot(35),durationMinutes:35,blueprint:[pick("A","A2"),pick("B","B1")]};
   await assert.rejects(upsertExam(learner,input),{status:403});
   const {id}=await upsertExam(staff,input);
   const saved=await db.query.exams.findFirst({where:eq(s.exams.id,id)});
@@ -423,7 +423,7 @@ test('Exam audience controls listings, direct links, reassignment and attempts w
  const {upsertExam}=await import('@/services/studio');
  const {hasAccess}=await import('@/services/courses');
  const staff={id:'staff',role:'instructor'};
- const input={title:'Batch assignment',courseId:'c',certCode:'C',status:'published',mode:'practice',...slot(35),durationMinutes:35,blueprint:[{poolId:'pool',count:1}]};
+ const input={title:'Batch assignment',courseId:'c',certCode:'C',status:'published',mode:'exam',...slot(35),durationMinutes:35,blueprint:[{poolId:'pool',count:1}]};
  await db.insert(s.batches).values([{id:'east',name:'East'},{id:'west',name:'West'}]);
  await db.insert(s.batchMembers).values([{id:'east-member',batchId:'east',userId:other.id},{id:'west-member',batchId:'west',userId:learner.id}]);
  const {id}=await upsertExam(staff,{...input,audience:'batch',batchId:'east'});

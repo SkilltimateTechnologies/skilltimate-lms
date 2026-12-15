@@ -1,4 +1,4 @@
-import { MAX_EXAM_MINUTES, validDuration } from "@/lib/exam-time";
+import { MAX_EXAM_MINUTES, validDuration, isPractice } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, asc, desc, eq, inArray, count, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -238,7 +238,7 @@ export async function upsertExam(
     id?: string;
     title: string;
     certCode: string;
-    mode?: string; // Ignored for older editors.
+    mode?: string;
     courseId?: string | null;
     audience?: string;
     batchId?: string | null;
@@ -277,7 +277,11 @@ export async function upsertExam(
     `Enter an exam duration of 1 to ${MAX_EXAM_MINUTES} whole minutes.`,
   );
   const startsAt = input.startsAt ?? null, endsAt = input.endsAt ?? null;
-  if (startsAt !== null || endsAt !== null || input.status === "published") {
+  need(["exam", "simulation", "practice"].includes(input.mode ?? "exam"), "Choose a valid exam type.");
+  const practice = input.mode === "practice";
+  if (practice) {
+    need(startsAt === null && endsAt === null, "Practice exams use a duration, not a fixed schedule.");
+  } else if (startsAt !== null || endsAt !== null || input.status === "published") {
     need(startsAt !== null && endsAt !== null && Number.isSafeInteger(startsAt) && Number.isSafeInteger(endsAt)
       && startsAt > 0 && endsAt <= 253402300799999 && startsAt % 60000 === 0 && endsAt - startsAt === input.durationMinutes * 60000,
       "Choose a start and end time 1 to 1440 minutes apart. Both are required to publish.");
@@ -376,7 +380,7 @@ export async function upsertExam(
     courseId: input.courseId,
     certCode: input.certCode,
     title: input.title.trim(),
-
+    mode: practice ? "practice" : "exam",
     startsAt, endsAt,
     durationMinutes: input.durationMinutes,
     passScaled: pass,
@@ -400,15 +404,15 @@ export async function upsertExam(
         "Students have attempted this exam. Create a new exam to change its course or pass mark.",
       );
     }
-    const changed = startsAt !== existing.startsAt || endsAt !== existing.endsAt;
-    if (fields.status === "published" && (changed || existing.status !== "published"))
+    const changed = practice !== isPractice(existing) || startsAt !== existing.startsAt || endsAt !== existing.endsAt;
+    if (!practice && fields.status === "published" && (changed || existing.status !== "published"))
       need(endsAt && endsAt > Date.now(), "Choose an end time in the future.");
     // Make the lock atomic with the update, including concurrent first starts.
     const updated = await db.update(schema.exams).set(fields).where(and(eq(schema.exams.id, id),
       changed ? sql`NOT EXISTS (SELECT 1 FROM exam_attempts a WHERE a.exam_id = ${id} AND coalesce(json_extract(a.question_set, '$[0].adminPreview'), 0) = 0)` : undefined,
-      sql`starts_at IS ${existing.startsAt} AND ends_at IS ${existing.endsAt}`));
+      sql`mode = ${existing.mode} AND starts_at IS ${existing.startsAt} AND ends_at IS ${existing.endsAt}`));
     need(updated.rowsAffected, "The schedule changed or a student has started. Refresh or create a new exam.");
-  } else await db.insert(schema.exams).values({ id, mode:"exam", ...fields });
+  } else await db.insert(schema.exams).values({ id, ...fields });
   await log(user.id, input.id ? "update" : "create", "exam", id, fields.title);
   return { id };
 }
