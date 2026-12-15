@@ -3,21 +3,23 @@ import "./exam-desktop.css";
 
 export default function ExamDownload() {
   return (
-    <section className="exam-download">
-      <div>
-        <h1>Skilltimate Exams</h1>
-        <p>
-          Open the portable app and sign in with your Learn account. Windows
-          restricts other apps during the exam.
-        </p>
-        <a className="btn" download href="/api/exam-client">
-          <Download size={19} aria-hidden="true" />
-          Download for Windows
-        </a>
-        <small>Windows 10 or 11 · 64-bit (x64) · Take a Test required</small>
-        <small>Run Skilltimate-Exams.exe. No installation needed.</small>
-      </div>
+    <a
+      className="exam-download"
+      download
+      href="/api/exam-client"
+      aria-labelledby="client-action"
+      aria-describedby="client-platform"
+    >
       <img src="/friends/tempo.webp" alt="" />
-    </section>
+      <span>
+        <span id="client-action">
+          <Download aria-hidden="true" />
+          Download Exam Client Now
+        </span>
+        <span id="client-platform">
+          Windows 10 or 11 (x64) · No installation needed
+        </span>
+      </span>
+    </a>
   );
 }

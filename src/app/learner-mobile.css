@@ -122,7 +122,6 @@
     align-items: center;
   }
   .desk .crumb,
-  .learner-desk .exam-select,
   .learner-desk .shelf-top p:empty {
     display: none;
   }

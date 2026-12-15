@@ -1,41 +1,69 @@
 .exam-download {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 22px;
-  padding: clamp(24px, 5vw, 68px);
-  max-width: 1040px;
+  justify-content: center;
+  gap: clamp(22px, 4vw, 60px);
+  padding: clamp(30px, 4vw, 62px) 24px;
   border-radius: 24px;
   background: linear-gradient(110deg, #eae3ff, var(--sky));
+  color: var(--ink);
+  text-align: center;
 }
 .exam-download > img {
-  width: 32%;
-  max-width: 270px;
+  width: clamp(130px, 15vw, 198px);
   height: auto;
-  filter: drop-shadow(0 14px 9px #41366918);
+  filter: drop-shadow(0 12px 9px #41366918);
 }
-.exam-download h1 {
-  font-size: clamp(1.7rem, 3.6vw, 3.2rem);
-  line-height: 1.12;
-  letter-spacing: -0.055em;
-  margin: 0;
+#client-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px clamp(22px, 3vw, 44px);
+  font-size: clamp(1.08rem, 1.7vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: white;
+  background: #161619;
+  border-radius: 60px;
 }
-.exam-download p {
-  max-width: 42ch;
-  line-height: 1.55;
-  margin: 14px 0 24px;
-  color: #373548;
+#client-action svg {
+  flex: none;
 }
-.exam-download .btn {
-  min-height: 50px;
-  margin: 0 0 14px;
-  gap: 10px;
+.exam-download:is(:hover, :focus-visible) #client-action {
+  background: #ffdf57;
+  color: #161619;
 }
-.exam-download small {
+#client-platform {
   display: block;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: #47455a;
+  margin-top: 14px;
+  color: #454457;
+  font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .exam-download {
+    flex-direction: column;
+    padding: 28px 12px;
+    gap: 22px;
+  }
+  .exam-download > img {
+    width: min(46%, 148px);
+  }
+  #client-action {
+    font-size: clamp(0.96rem, 4.1vw, 1.12rem);
+    padding: 17px 14px;
+    gap: 8px;
+  }
+  #client-action svg {
+    width: 20px;
+  }
+  #client-platform {
+    font-size: 0.85rem;
+    text-wrap: balance;
+  }
 }
 .exam-window {
   width: min(1200px, 100% - 2 * var(--gutter));
@@ -60,21 +88,6 @@
 }
 .exam-window .exam-page {
   margin-inline: auto;
-}
-@media (max-width: 680px) {
-  .exam-download {
-    flex-direction: column-reverse;
-    text-align: center;
-    gap: 14px;
-    padding: 26px 16px;
-  }
-  .exam-download > img {
-    width: min(42%, 152px);
-  }
-  .exam-download .btn {
-    width: 100%;
-    padding-inline: 10px;
-  }
 }
 @media print {
   .exam-window > header {

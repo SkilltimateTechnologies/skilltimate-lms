@@ -96,8 +96,8 @@ export default async function Home() {
         <>
           <div className="shelf-title home-sub">
             <h2>Exams</h2>
-            <Link href="/learn/exams">
-              All exams <ChevronRight size={17} />
+            <Link href="/learn/exams?view=preview">
+              Preview exams <ChevronRight size={17} />
             </Link>
           </div>
           {data.exams.length ? (

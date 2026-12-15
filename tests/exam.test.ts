@@ -83,6 +83,8 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   assert.equal((await api.startAttempt(learner, "practice")).attemptId, id);
   await assert.rejects(api.getRunnerState(other, id), { status: 404 });
   await assert.rejects(api.getResult(learner, id), { status: 409 });
+  assert.equal(typeof api.listMyResults, "function");
+  assert.deepEqual(await api.listMyResults(learner), []);
   assert.doesNotMatch(JSON.stringify(await api.getRunnerState(learner, id)), /hidden|"answer"|isCorrect/);
   await assert.rejects(api.saveResponse(learner, id, "q", { value: "false" }), { status: 422 });
   await api.saveResponse(learner, id, "q", { value: false });
@@ -91,6 +93,11 @@ test("practice checks saved work, not the key; report unlocks only after submiss
   await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 1000);
+  assert.deepEqual(await api.listMyResults(other), []);
+  assert.deepEqual(await api.listMyResults(learner), [{
+    title: "practice", mode: "practice", status: "submitted", scaledScore: 1000,
+    passed: true, submittedAt: (await api.getResult(learner, id)).attempt.submittedAt,
+  }]);
   assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
   const report = await api.getResult(learner, id);
   assert.equal(report.review[0].explanationMd, "hidden");
@@ -107,6 +114,7 @@ test("mock checks denied, expired grant revokes access, deadline scores only sav
   await assert.rejects(api.getRunnerState(learner, id), { status: 404 });
   await assert.rejects(api.saveResponse(learner, id, "q", { value: false }));
   assert.equal((await api.listExamsForUser(learner)).attempts.length, 0);
+  assert.deepEqual(await api.listMyResults(learner), []);
   await db.update(s.accessGrants).set({ expiresAt: null });
   await db
     .update(s.examAttempts)
@@ -116,6 +124,8 @@ test("mock checks denied, expired grant revokes access, deadline scores only sav
   await assert.rejects(api.toggleFlag(learner, id, "q", true), { status: 409 });
   const closed = await api.getRunnerState(learner, id);
   assert.equal(closed.attempt.status, "auto_submitted");
+  const timedOut = (await api.listMyResults(learner)).find((r) => r.status === "auto_submitted");
+  assert.equal(timedOut?.scaledScore, 0);
   assert.equal(closed.questions.length, 0);
   const { attempt } = await api.getResult(learner, id);
   assert.equal(attempt.scaledScore, 0);

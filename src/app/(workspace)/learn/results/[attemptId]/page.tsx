@@ -57,7 +57,10 @@ export default async function ResultPage({
   const { attemptId } = await params;
   const { show } = await searchParams;
   const session = await requireUser();
-  if ((await examGate(session)) === "download") redirect("/learn/exams");
+  const mode = await examGate(session);
+  if (mode === "download") redirect("/learn/exams");
+  const examList =
+    mode === "preview" ? "/learn/exams?view=preview" : "/learn/exams";
   const data = await getResult(session.user, attemptId).catch((error) => {
     if (error instanceof AuthError && error.status === 409)
       redirect(`/exam/${attemptId}`);
@@ -71,7 +74,7 @@ export default async function ResultPage({
         <p>
           Check that you’re signed in with the account you used for this exam.
         </p>
-        <Link className="btn" href="/learn/exams">
+        <Link className="btn" href={examList}>
           Back to exams
         </Link>
       </div>
@@ -95,7 +98,7 @@ export default async function ResultPage({
     });
   return (
     <div className="exam-page">
-      <Link className="exam-back" href="/learn/exams">
+      <Link className="exam-back" href={examList}>
         <ChevronLeft size={16} />
         All exams
       </Link>
