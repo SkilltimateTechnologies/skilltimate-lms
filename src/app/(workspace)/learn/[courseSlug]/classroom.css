@@ -549,6 +549,13 @@
   font-weight: 650;
   box-shadow: 0 6px 22px #16152722;
 }
+@media (max-width: 380px) {
+  .lc-reward {
+    font-size: 0.85rem;
+    padding-inline: 12px 8px;
+    gap: 6px;
+  }
+}
 .lc-reward svg {
   color: #ffe66d;
   flex: none;

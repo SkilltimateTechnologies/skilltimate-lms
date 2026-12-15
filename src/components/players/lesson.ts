@@ -52,3 +52,25 @@ export function playbackSeconds(source: VideoSource, frame: Window | null, event
   if (source.provider === "Gumlet" && message?.context === "player.js" && message.event === "timeupdate") seconds = message.value?.seconds;
   return typeof seconds === "number" && seconds >= 0 && seconds <= 86400 ? Math.floor(seconds) : null;
 }
+
+const cheers = [
+  "You’re off and running!",
+  "Small wins add up.",
+  "You’re on a roll!",
+  "Keep that spark alive.",
+  "Look at you go!",
+  "Practice builds skill.",
+  "You’re gaining ground!",
+  "Stay curious.",
+  "That’s how you grow.",
+  "Keep the rhythm going!",
+  "Every rep counts.",
+  "You’re getting sharper!",
+];
+
+export function lessonCheer(completed: number, total: number) {
+  if (completed === total) return "You saw it through!";
+  if (completed === total - 1) return "One left. Finish strong!";
+  if (completed * 2 === total) return "Halfway! Keep going.";
+  return cheers[(completed - 1) % cheers.length];
+}

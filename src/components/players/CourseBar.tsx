@@ -11,7 +11,7 @@ import {
 import { XP_RULES } from "@/lib/xp";
 import type { VideoSource } from "@/lib/video";
 import type { Classroom } from "@/services/learning";
-import { playbackSeconds, subscription, videoSrc } from "./lesson";
+import { lessonCheer, playbackSeconds, subscription, videoSrc } from "./lesson";
 import Outline from "./Outline";
 import PassBurst from "../PassBurst";
 
@@ -65,6 +65,7 @@ export default function CourseBar({
   );
   const remaining = incomplete[0];
   const lessonsLeft = incomplete.length + (done ? 0 : 1);
+  const cheer = lessonCheer(outline.length - lessonsLeft, outline.length);
   const finished = !preview && done && !remaining;
   const justFinished = finished && current.status !== "completed";
   const destination = justFinished ? null : (next ?? (!preview && remaining));
@@ -170,7 +171,7 @@ export default function CourseBar({
       {reward && !finished && (
         <div className="lc-reward" role="status">
           <Sparkles size={19} aria-hidden="true" />
-          {lessonsLeft === 1 ? "One lesson left!" : "Lesson complete!"}
+          <span>{cheer}</span>
           <strong>+{XP_RULES.lesson} XP</strong>
         </div>
       )}
@@ -217,7 +218,7 @@ export default function CourseBar({
             <div className="lc-celebration" data-new={justFinished}>
               <img src="/friends/ace.webp" width={64} height={64} alt="" />
               <div>
-                <strong>You finished the course!</strong>
+                <strong>{justFinished ? cheer : "You finished the course!"}</strong>
                 <span>
                   {outline.length === 1
                     ? "Lesson complete."

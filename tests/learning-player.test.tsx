@@ -5,7 +5,7 @@ import { test } from "node:test";
 import LessonView from "../src/components/players/LessonView";
 import type { Classroom } from "../src/services/learning";
 import { parseVideo } from "../src/lib/video";
-import { videoSrc, playbackSeconds, subscription, resourceUrl, matchingModules } from "../src/components/players/lesson";
+import { lessonCheer, videoSrc, playbackSeconds, subscription, resourceUrl, matchingModules } from "../src/components/players/lesson";
 
 const yt = parseVideo("https://youtu.be/abcdefghijk")!;
 const vimeo = parseVideo("https://vimeo.com/123/abc")!;
@@ -97,4 +97,13 @@ test("draft previews show a way back to Studio, invalid providers and PDFs never
   const article = render("article", { bodyMd: "**Read this**<script>unsafe()</script>" });
   assert.match(article, /<strong>Read this<\/strong>/);
   assert.doesNotMatch(article, /<script>|unsafe/);
+});
+
+test("lesson cheers rotate and mark real milestones, even in short courses", () => {
+  const messages = Array.from({length: 12}, (_, i) => lessonCheer(i+1, 30));
+  assert.equal(new Set(messages).size, messages.length);
+  assert.ok(messages.every((line) => line.length <= 24 && !line.includes("\n")));
+  assert.match(lessonCheer(4, 8), /halfway/i);
+  assert.match(lessonCheer(1, 2), /one left/i);
+  assert.match(lessonCheer(1, 1), /through/i);
 });
