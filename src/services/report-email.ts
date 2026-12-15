@@ -84,13 +84,15 @@ export function reportEmail(r: Summary) {
     ].join("\n"),
     htmlBody: `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f7f7fa;color:#191820;font:16px/1.5 Arial,sans-serif">
  <table role="presentation" align="center" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:white"><tr><td style="padding:6%;overflow-wrap:anywhere">
- <img src="${site}/brand/logo.png" alt="Skilltimate" width="135" style="vertical-align:middle"> &nbsp; | &nbsp; <b>Learn</b>
- <p style="margin:26px 0 4px;color:#555364;font-size:14px">${kind} · ${time}</p>
- <h1 style="margin:0 0 18px;font-size:24px;line-height:1.25">${escape(r.title)}</h1>
- <div style="background:${r.passed ? "#d6f9e5" : "#eae3ff"};border-radius:16px;padding:18px"><strong style="font-size:30px">${score}</strong><br>${outcome}</div>
- ${topics.length ? `<h2 style="font-size:18px;margin:24px 0 8px">Results by topic</h2>${topics.map((t) => `<div style="padding:9px 0;border-bottom:1px solid #eceaf0">${escape(t)}</div>`).join("")}` : ""}
- <p>${note}</p><a href="${url}" style="background:#191820;color:white;text-decoration:none;display:inline-block;padding:13px 20px;border-radius:12px;font-weight:bold">Open my results</a>
- <p style="font-size:13px;color:#555364;margin:22px 0 0">This report is private. If you didn’t take this exam, contact your course administrator.</p>
+ <img src="${site}/brand/logo.png" alt="Skilltimate" width="135" style="vertical-align:middle"> <b style="margin-left:9px;border-left:1px solid #ced4e0;padding-left:12px;font-size:15px">Learn</b>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e5dfff;border-radius:16px;margin-top:22px;table-layout:fixed"><tr>
+ <td style="padding:22px 0 22px 6%;overflow-wrap:anywhere"><b style="color:#5034ad;font-size:11px;letter-spacing:.5px">YOUR EXAM REPORT</b><h1 style="font-size:26px;line-height:1.15;letter-spacing:-.8px;margin:7px 0 0">${escape(r.title)}</h1></td>
+ <td width="32%" style="padding:12px 4% 12px 2%" align="center"><img src="${site}/brand/report-ace.png" alt="" width="118" style="max-width:100%;height:auto;display:block"></td></tr></table>
+ <p style="margin:16px 0;color:#555364;font-size:14px">${kind} · ${time}</p>
+ <table role="presentation" cellspacing="0" cellpadding="0" width="100%" style="background:${r.passed ? "#d6f9e5" : "#ffe1ef"};color:${r.passed ? "#075b41" : "#8c2049"};border-radius:14px"><tr><td style="padding:14px 4%;font-size:24px"><b>${score}</b></td><td align="right" style="padding:14px 4% 14px 0"><b>${outcome}</b></td></tr></table>
+ ${topics.length ? `<h2 style="font-size:18px;margin:24px 0 6px">Results by topic</h2>${topics.map((t) => `<div style="padding:9px 0;border-bottom:1px solid #eceaf0">${escape(t)}</div>`).join("")}` : ""}
+ <p>${note}</p><a href="${url}" style="background:#151519;color:white;text-decoration:none;display:inline-block;padding:12px 21px;border-radius:28px;font-weight:bold">Open my results</a>
+ <p style="font-size:13px;color:#555364;margin:24px 0 0;border-top:1px solid #eceaf0;padding-top:14px"><b>This report is private.</b> If you didn’t take this exam, contact your course administrator.</p>
  </td></tr></table></body></html>`,
   };
 }
