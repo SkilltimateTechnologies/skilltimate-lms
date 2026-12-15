@@ -523,7 +523,7 @@ export default function BankManager({
                 <th>Question</th>
                 <th>Type</th>
                 <th>Status</th>
-                <th>Results</th>
+                <th>Question Accuracy</th>
                 <th>Actions</th>
               </tr>
             </thead>
