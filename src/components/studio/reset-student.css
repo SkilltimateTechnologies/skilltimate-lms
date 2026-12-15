@@ -1,4 +1,3 @@
-.student-identity,
 .reset-student {
   display: flex;
   align-items: center;
@@ -7,11 +6,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.student-identity span,
 .reset-student span {
   min-width: 0;
 }
-.student-identity small,
 .reset-student small {
   display: block;
   margin-top: 3px;

@@ -330,8 +330,8 @@ export default function PeopleManager({
       )}
       {tab === "Students" && (
         <>
-          <div className="row" style={{ marginBottom: 18 }}>
-            <Search size={19} />
+          <div className="student-filters">
+            <Search size={18} aria-hidden="true" />
             <input
               className="input"
               type="search"
@@ -361,51 +361,85 @@ export default function PeopleManager({
                 : "An administrator can add a student login here."}
             </p>
           ) : (
-            <div className="lined">
+            <div className="student-cards">
               {shown.map((u) => {
                 const list = byStudent.get(u.id) ?? [];
+                const parts = u.name.trim().split(/\s+/);
+                const initials =
+                  parts[0].slice(0, 1) +
+                  (parts.length > 1 ? parts[parts.length - 1][0] : "");
                 return (
-                  <article className="studentline" key={u.id}>
+                  <article
+                    className="studentline"
+                    key={u.id}
+                    aria-label={u.name}
+                  >
                     <div className="student-identity">
+                      <span
+                        className="student-initials"
+                        aria-hidden="true"
+                        data-tone={u.name.length % 5}
+                      >
+                        {initials.toUpperCase()}
+                      </span>
                       <span>
                         <strong>{u.name}</strong>
                         <small>{u.email}</small>
                       </span>
-                      {canCreate && (
-                        <button
-                          type="button"
-                          className="edit-symbol reset-key"
-                          aria-label={`Reset password for ${u.name}`}
-                          title="Reset password"
-                          onClick={() => reset(u)}
-                        >
-                          <KeyRound size={18} />
-                        </button>
-                      )}
                     </div>
-                    <div>
+                    <div className="student-courses">
                       {!list.length && <small>No assigned courses</small>}
-                      {list.map((g) => (
-                        <div className="enrol" key={g.courseId}>
-                          <span>
-                            {titles.get(g.courseId) ?? "Unavailable course"}
-                            <small>
-                              {g.completed} of {g.total} lessons complete
-                            </small>
-                            <progress
-                              value={g.completed}
-                              max={g.total || 1}
-                              aria-label="Lesson progress"
-                            />
-                          </span>
-                          <small>
-                            {g.best === null
-                              ? "No exams submitted"
-                              : `Best: ${g.best}/1000 · ${g.attempts} submitted`}
-                          </small>
-                        </div>
-                      ))}
+                      {list.map((g) => {
+                        const title =
+                          titles.get(g.courseId) ?? "Unavailable course";
+                        return (
+                          <div className="enrol" key={g.courseId}>
+                            <div>
+                              <strong>{title}</strong>
+                              {g.total ? (
+                                <>
+                                  <small>
+                                    {g.completed} of {g.total} lessons complete
+                                  </small>
+                                  <progress
+                                    value={g.completed}
+                                    max={g.total}
+                                    aria-label={`Lesson progress for ${title}`}
+                                  />
+                                </>
+                              ) : (
+                                <small>No lessons yet</small>
+                              )}
+                            </div>
+                            {g.best === null ? (
+                              <small>No exams submitted</small>
+                            ) : (
+                              <div>
+                                <strong className="student-best">
+                                  Best: {g.best}/1000
+                                </strong>
+                                <small>
+                                  {g.attempts}{" "}
+                                  {g.attempts === 1 ? "exam" : "exams"}{" "}
+                                  submitted
+                                </small>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
+                    {canCreate && (
+                      <button
+                        type="button"
+                        className="edit-symbol reset-key"
+                        aria-label={`Reset password for ${u.name}`}
+                        title="Reset password"
+                        onClick={() => reset(u)}
+                      >
+                        <KeyRound size={18} />
+                      </button>
+                    )}
                   </article>
                 );
               })}
