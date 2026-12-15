@@ -4,9 +4,11 @@ import AuthForm from "./AuthForm";
 import { LockKeyhole, Sparkle, Orbit, Plus } from "lucide-react";
 import FirstPassword from "./FirstPassword";
 export default function SignIn({
+  desktop = false,
   setup = false,
   verifyEmail = false,
 }: {
+  desktop?: boolean;
   setup?: boolean;
   verifyEmail?: boolean;
 }) {
@@ -14,6 +16,12 @@ export default function SignIn({
     <main className="welcome">
       <div className="welcome-book">
         <div className="welcome-cover">
+          {desktop && (
+            <div className="welcome-copy">
+              <h1>Skilltimate Exams</h1>
+              <p>Use your Learn account. Exams open full screen.</p>
+            </div>
+          )}
           {setup && (
             <div className="welcome-copy">
               <h1>Welcome to Skilltimate!</h1>

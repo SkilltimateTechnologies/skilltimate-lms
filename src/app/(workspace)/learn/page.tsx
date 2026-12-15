@@ -23,7 +23,7 @@ export default async function Home() {
   const [courses, stats, data, discover] = await Promise.all([
     myCourses(user),
     playerStats(user.id),
-    listExamsForUser(user),
+    user.role === "admin" ? listExamsForUser(user) : null,
     discovery(user),
   ]);
   const counts = courseSummary(courses);
@@ -92,16 +92,22 @@ export default async function Home() {
         <StudyWeek stats={stats} />
       </div>
       {user.role === "student" && <CourseDiscovery {...discover} />}
-      <div className="shelf-title home-sub">
-        <h2>Exams</h2>
-        <Link href="/learn/exams">
-          All exams <ChevronRight size={17} />
-        </Link>
-      </div>
-      {data.exams.length ? (
-        <ExamCards data={data} preview />
-      ) : (
-        <p>Your exams will appear here when your instructor publishes them.</p>
+      {data && (
+        <>
+          <div className="shelf-title home-sub">
+            <h2>Exams</h2>
+            <Link href="/learn/exams">
+              All exams <ChevronRight size={17} />
+            </Link>
+          </div>
+          {data.exams.length ? (
+            <ExamCards data={data} preview />
+          ) : (
+            <p>
+              Your exams will appear here when your instructor publishes them.
+            </p>
+          )}
+        </>
       )}
     </div>
   );

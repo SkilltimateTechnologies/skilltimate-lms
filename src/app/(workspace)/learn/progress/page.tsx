@@ -43,15 +43,22 @@ export default async function Progress() {
             </Link>
           ))}
           {!courses.length && (
-            <p>
-              No courses yet. Ask your instructor to enroll you.
-            </p>
+            <p>No courses yet. Ask your instructor to enroll you.</p>
           )}
           <h2>Exam results</h2>
-          <Link className="prog-line" href="/learn/exams#reports">
+          <Link
+            className="prog-line"
+            href={
+              user.role === "admin" ? "/learn/exams#reports" : "/learn/exams"
+            }
+          >
             <span>
               {stats.attemptsDone} submitted · {stats.passes} passed
-              <small>View exams and score reports</small>
+              <small>
+                {user.role === "admin"
+                  ? "View exams and score reports"
+                  : "Get the desktop app for score reports"}
+              </small>
             </span>
             <ChevronRight />
           </Link>

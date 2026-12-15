@@ -1,3 +1,5 @@
+import { examGate } from "@/lib/exam-gate";
+import ExamDownload from "@/components/ExamDownload";
 import { requireUser } from "@/lib/session";
 import { listExamsForUser } from "@/services/exams";
 import { groupExams } from "@/lib/exam-groups";
@@ -6,7 +8,10 @@ import Link from "next/link";
 import "./exams.css";
 export const metadata = { title: "Exams" };
 export default async function ExamsPage() {
-  const { user } = await requireUser();
+  const session = await requireUser();
+  const mode = await examGate(session, "/learn/exams");
+  if (mode === "download") return <ExamDownload />;
+  const { user } = session;
   const { exams, attempts } = await listExamsForUser(user);
   const byId = new Map(exams.map((e) => [e.id, e]));
   const history = attempts.filter((a) => a.status !== "in_progress");
@@ -17,11 +22,13 @@ export default async function ExamsPage() {
         <h1>Exams</h1>
         {history.length > 0 && <a href="#reports">Score reports</a>}
       </div>
-      <nav className="exam-select" aria-label="Exam list">
-        <Link href="/learn/exams" aria-current="page">
-          All exams
-        </Link>
-      </nav>
+      {mode === "preview" && (
+        <nav className="exam-select" aria-label="Exam list">
+          <Link href="/learn/exams" aria-current="page">
+            All exams
+          </Link>
+        </nav>
+      )}
       {active.length > 0 && (
         <section className="exam-section">
           <h2>In progress</h2>
@@ -42,7 +49,12 @@ export default async function ExamsPage() {
       )}
       {!exams.length && (
         <p className="panel">
-          No exams here yet. <Link href="/learn/courses">Go to courses</Link>
+          No exams assigned yet.{" "}
+          {mode === "desktop" ? (
+            "Check with your instructor."
+          ) : (
+            <Link href="/learn/courses">Go to courses</Link>
+          )}
         </p>
       )}
       {history.length > 0 && (

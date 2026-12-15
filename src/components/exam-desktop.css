@@ -1,0 +1,83 @@
+.exam-download {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  padding: clamp(24px, 5vw, 68px);
+  max-width: 1040px;
+  border-radius: 24px;
+  background: linear-gradient(110deg, #eae3ff, var(--sky));
+}
+.exam-download > img {
+  width: 32%;
+  max-width: 270px;
+  height: auto;
+  filter: drop-shadow(0 14px 9px #41366918);
+}
+.exam-download h1 {
+  font-size: clamp(1.7rem, 3.6vw, 3.2rem);
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+.exam-download p {
+  max-width: 42ch;
+  line-height: 1.55;
+  margin: 14px 0 24px;
+  color: #373548;
+}
+.exam-download .btn {
+  min-height: 50px;
+  margin: 0 0 14px;
+  gap: 10px;
+}
+.exam-download small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: #47455a;
+}
+.exam-window {
+  width: min(1200px, 100% - 2 * var(--gutter));
+  margin: auto;
+  padding-bottom: 48px;
+}
+.exam-window > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 0;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.exam-window > header > span {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.exam-window > header button {
+  gap: 8px;
+}
+.exam-window .exam-page {
+  margin-inline: auto;
+}
+@media (max-width: 680px) {
+  .exam-download {
+    flex-direction: column-reverse;
+    text-align: center;
+    gap: 14px;
+    padding: 26px 16px;
+  }
+  .exam-download > img {
+    width: min(42%, 152px);
+  }
+  .exam-download .btn {
+    width: 100%;
+    padding-inline: 10px;
+  }
+}
+@media print {
+  .exam-window > header {
+    display: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { examGate } from "@/lib/exam-gate";
 import { NextResponse } from "next/server";
 import { AuthError, apiSession } from "@/lib/session";
 
@@ -9,7 +10,12 @@ type Handler = (
 
 export function route(
   handler: Handler,
-  opts: { roles?: string[]; setupOnly?: boolean; sensitive?: boolean } = {},
+  opts: {
+    roles?: string[];
+    setupOnly?: boolean;
+    sensitive?: boolean;
+    exam?: boolean;
+  } = {},
 ) {
   return async (
     req: Request,
@@ -44,6 +50,12 @@ export function route(
       )
         throw new AuthError("Origin not allowed", 403);
       const session = await apiSession(opts.roles, opts.setupOnly);
+      if (
+        opts.exam &&
+        (await examGate(session, new URL(req.url).pathname, req.method)) ===
+          "download"
+      )
+        throw new AuthError("Open Skilltimate Exams on your PC.", 403);
       const body =
         req.method === "GET" ? {} : await req.json().catch(() => ({}));
       const params = ctx?.params
@@ -52,7 +64,7 @@ export function route(
       const data = await handler(session.user as never, body, params ?? {});
       return NextResponse.json(
         data ?? { ok: true },
-        opts.sensitive
+        opts.sensitive || opts.exam
           ? { headers: { "Cache-Control": "private, no-store" } }
           : undefined,
       );
@@ -66,4 +78,8 @@ export function route(
       );
     }
   };
+}
+
+export function attemptRoute(handler: Handler) {
+  return route(handler, { exam: true });
 }

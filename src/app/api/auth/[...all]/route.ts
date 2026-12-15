@@ -1,3 +1,9 @@
+import {
+  bindingCookie,
+  clientBinding,
+  proofHeader,
+  verifyClientProof,
+} from "@/lib/exam-client";
 import { isStarter } from "@/lib/student-starter";
 import { auth } from "@/lib/auth";
 import { toNextJsHandler } from "better-auth/next-js";
@@ -55,5 +61,27 @@ export async function POST(req: Request) {
     ].includes(path)
   )
     return unavailable();
-  return handlers.POST(req);
+  // Only bind at a successful password sign-in. Never upgrade an ordinary LMS cookie.
+  const proof = req.headers.get(proofHeader);
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (path !== "/api/auth/sign-in/email" || !proof) return handlers.POST(req);
+  const key = verifyClientProof(proof, req.method, path);
+  if (!key || !secret)
+    return Response.json(
+      { message: "Check your PC clock and restart Skilltimate Exams." },
+      { status: 403 },
+    );
+  const response = await handlers.POST(req);
+  if (!response.ok) return response;
+  const { token } = await response.clone().json();
+  if (!token || typeof token !== "string") return unavailable();
+  const secure = process.env.BETTER_AUTH_URL?.startsWith("https:")
+    ? "; Secure"
+    : "";
+  response.headers.append(
+    "Set-Cookie",
+    `${bindingCookie}=${clientBinding(token, key, secret)}; Path=/; HttpOnly; SameSite=Strict${secure}`,
+  );
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 }

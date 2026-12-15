@@ -1,3 +1,4 @@
+import { examGate } from "@/lib/exam-gate";
 import ReportBrand from "@/components/ReportBrand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -56,6 +57,8 @@ export default async function ResultPage({
   const { attemptId } = await params;
   const { show } = await searchParams;
   const session = await requireUser();
+  if ((await examGate(session, `/learn/results/${attemptId}`)) === "download")
+    redirect("/learn/exams");
   const data = await getResult(session.user, attemptId).catch((error) => {
     if (error instanceof AuthError && error.status === 409)
       redirect(`/exam/${attemptId}`);

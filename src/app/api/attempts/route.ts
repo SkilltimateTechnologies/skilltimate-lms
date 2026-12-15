@@ -1,3 +1,5 @@
-import { route } from "../_helpers";
+import { attemptRoute } from "../_helpers";
 import { startAttempt } from "@/services/exams";
-export const POST = route((user, body) => startAttempt(user, body?.examId));
+export const POST = attemptRoute((user, body) =>
+  startAttempt(user, body?.examId),
+);

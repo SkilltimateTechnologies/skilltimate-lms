@@ -1,3 +1,5 @@
-import { route } from "../../../_helpers";
+import { attemptRoute } from "../../../_helpers";
 import { toggleFlag } from "@/services/exams";
-export const POST = route((user, body, params) => toggleFlag(user, params.id, body?.questionId, body?.flagged));
+export const POST = attemptRoute((user, body, params) =>
+  toggleFlag(user, params.id, body?.questionId, body?.flagged),
+);

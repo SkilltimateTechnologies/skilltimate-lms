@@ -1,3 +1,4 @@
+import { examGate } from "@/lib/exam-gate";
 import { redirect } from "next/navigation";
 import { AuthError, getSession } from "@/lib/session";
 import { getRunnerState } from "@/services/exams";
@@ -7,10 +8,17 @@ import "./runner.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Exam in progress" };
-export default async function ExamPage({ params }: { params: Promise<{ attemptId: string }> }) {
+export default async function ExamPage({
+  params,
+}: {
+  params: Promise<{ attemptId: string }>;
+}) {
   const { attemptId } = await params;
   const session = await getSession();
-  if (!session) redirect(`/auth/sign-in?next=/exam/${encodeURIComponent(attemptId)}`);
+  if (!session)
+    redirect(`/auth/sign-in?next=/exam/${encodeURIComponent(attemptId)}`);
+  if ((await examGate(session, `/exam/${attemptId}`)) === "download")
+    redirect("/learn/exams");
   const state = await getRunnerState(session.user, attemptId).catch((error) => {
     if (error instanceof AuthError) return error;
     throw error;
@@ -25,7 +33,8 @@ export default async function ExamPage({ params }: { params: Promise<{ attemptId
         </a>
       </main>
     );
-  if (state.attempt.status !== "in_progress") redirect(`/learn/results/${attemptId}`);
+  if (state.attempt.status !== "in_progress")
+    redirect(`/learn/results/${attemptId}`);
   return (
     <ExamRunner
       key={attemptId}
