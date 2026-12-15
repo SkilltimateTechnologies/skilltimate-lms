@@ -1,3 +1,5 @@
+import { examScheduleReady } from "@/services/exam-ready";
+import ExamUnavailable from "@/components/ExamUnavailable";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/session";
 import { db, schema } from "@/db";
@@ -13,6 +15,7 @@ export default async function ExamsAdminPage({
   searchParams: Promise<{ new?: string; saved?: string }>;
 }) {
   const { user } = await requireRole("admin", "instructor");
+  if (!(await examScheduleReady())) return <ExamUnavailable studio />;
   const query = await searchParams;
   if (query.new === "1") redirect("/studio/exams/new");
   const [pools, exams, courses, counts, batches] = await Promise.all([

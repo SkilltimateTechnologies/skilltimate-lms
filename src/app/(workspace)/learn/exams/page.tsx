@@ -1,3 +1,5 @@
+import { examScheduleReady } from "@/services/exam-ready";
+import ExamUnavailable from "@/components/ExamUnavailable";
 import { examGate } from "@/lib/exam-gate";
 import ExamDownload from "@/components/ExamDownload";
 import { requireUser } from "@/lib/session";
@@ -20,6 +22,8 @@ export default async function ExamsPage({
   const mode = await examGate(session);
   const { view } = await searchParams;
   if (view === "results") redirect("/learn/results");
+  if (!(await examScheduleReady()))
+    return <ExamUnavailable download={mode !== "desktop"} />;
   if (mode !== "desktop" && !(mode === "preview" && view === "preview")) {
     const scheduled = await hasScheduledExam(session.user);
     return (

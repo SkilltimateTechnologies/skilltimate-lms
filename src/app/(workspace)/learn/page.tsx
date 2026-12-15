@@ -1,3 +1,4 @@
+import { examScheduleReady } from "@/services/exam-ready";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -23,7 +24,11 @@ export default async function Home() {
   const [courses, stats, data, discover] = await Promise.all([
     myCourses(user),
     playerStats(user.id),
-    user.role === "admin" ? listExamsForUser(user) : null,
+    user.role === "admin"
+      ? examScheduleReady().then((ready) =>
+          ready ? listExamsForUser(user) : null,
+        )
+      : null,
     discovery(user),
   ]);
   const counts = courseSummary(courses);

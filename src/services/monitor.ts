@@ -67,7 +67,7 @@ export async function monitor(
     name: u.name,
     batch: sql<
       string | null
-    >`(select group_concat(b.name, ', ') from batch_members bm join batches b on b.id=bm.batch_id where bm.user_id=${u.id})`,
+    >`(select group_concat(b.name, ', ') from batch_members bm join batches b on b.id=bm.batch_id where bm.user_id="user"."id")`,
   };
   const students = eq(u.role, "student");
   const [people, signals, attempts] = await Promise.all([

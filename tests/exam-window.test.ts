@@ -21,9 +21,12 @@ before(async () => {
   await db.$client.executeMultiple(
     readFileSync("drizzle/0002_exam_audience.sql", "utf8"),
   );
+  const { examScheduleReady } = await import("@/services/exam-ready");
+  assert.equal(await examScheduleReady(), false);
   await db.$client.executeMultiple(
     readFileSync("drizzle/0005_exam_schedule.sql", "utf8"),
   );
+  assert.equal(await examScheduleReady(), true);
   api = await import("@/services/exams");
   await db.insert(s.user).values(
     [learner, other, { id: "staff" }].map(({ id }) => ({
@@ -212,4 +215,15 @@ test("desktop shows the name with the countdown, then Start only in the window",
   ]);
   now = endsAt;
   assert.deepEqual(await api.examLobby(learner), { now, next: null, open: [] });
+});
+test("all-students activity includes unassigned students and the right batch", async () => {
+  const { monitor } = await import("@/services/monitor");
+  await db.insert(s.batches).values({ id: "d", name: "Section D" });
+  await db
+    .insert(s.batchMembers)
+    .values({ id: "member", batchId: "d", userId: learner.id });
+  const all = await monitor(admin, "all");
+  assert.equal(all.rows.length, 2);
+  assert.equal(all.rows.find((r) => r.id === learner.id)?.batch, "Section D");
+  assert.equal(all.rows.find((r) => r.id === other.id)?.batch, null);
 });

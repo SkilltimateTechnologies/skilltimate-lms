@@ -1,3 +1,5 @@
+import { examScheduleReady } from "@/services/exam-ready";
+import ExamUnavailable from "@/components/ExamUnavailable";
 import { asc, desc, eq, ne } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db, schema } from "@/db";
@@ -22,6 +24,7 @@ export default async function ExamPage({
   searchParams: Promise<{ bank?: string }>;
 }) {
   await requireRole("admin", "instructor");
+  if (!(await examScheduleReady())) return <ExamUnavailable studio />;
   const { id } = await params;
   const current =
     id === "new"

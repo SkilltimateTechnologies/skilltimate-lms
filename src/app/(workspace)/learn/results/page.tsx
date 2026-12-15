@@ -1,3 +1,5 @@
+import { examScheduleReady } from "@/services/exam-ready";
+import ExamUnavailable from "@/components/ExamUnavailable";
 import { examDate } from "@/lib/exam-time";
 import ScheduleRefresh from "@/components/ScheduleRefresh";
 import Link from "next/link";
@@ -11,6 +13,7 @@ export const metadata = { title: "Results" };
 export default async function Results() {
   const session = await requireUser();
   const mode = await examGate(session);
+  if (!(await examScheduleReady())) return <ExamUnavailable title="Results" />;
   const rows = await listMyResults(session.user);
   const now = Date.now();
   const releases = rows.map((r) => r.endsAt ?? 0).filter((t) => t > now);
