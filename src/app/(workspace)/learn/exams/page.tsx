@@ -9,7 +9,7 @@ import "./exams.css";
 export const metadata = { title: "Exams" };
 export default async function ExamsPage() {
   const session = await requireUser();
-  const mode = await examGate(session, "/learn/exams");
+  const mode = await examGate(session);
   if (mode === "download") return <ExamDownload />;
   const { user } = session;
   const { exams, attempts } = await listExamsForUser(user);

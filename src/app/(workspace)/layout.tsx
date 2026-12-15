@@ -1,5 +1,4 @@
-import { cookies } from "next/headers";
-import { bindingCookie } from "@/lib/exam-client";
+import { examGate } from "@/lib/exam-gate";
 import ExamShell from "@/components/ExamShell";
 import AppShell from "@/components/AppShell";
 import { requireUser } from "@/lib/session";
@@ -11,7 +10,7 @@ export default async function WorkspaceLayout({
 }) {
   const session = await requireUser();
   // Presentation only: each page and API separately verifies the signed request.
-  if ((await cookies()).has(bindingCookie))
+  if ((await examGate(session)) === "desktop")
     return <ExamShell name={session.user.name}>{children}</ExamShell>;
   return (
     <AppShell name={session.user.name} role={session.user.role ?? "student"}>

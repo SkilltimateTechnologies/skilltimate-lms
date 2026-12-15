@@ -1,66 +1,87 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import {
-  clientBinding,
-  verifyClientProof,
-  examAccess,
-} from "../src/lib/exam-client";
+import { randomBytes } from "node:crypto";
+import { lease, acceptsLease, examAccess } from "../src/lib/exam-client";
+import { checkWindows } from "../src/lib/windows-assessment";
 
-const key = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const secret = randomBytes(32).toString("hex");
-const token = randomBytes(32).toString("hex");
-const target = "/api/attempts/a/submit";
-const modulus = key.publicKey.export({ format: "jwk" }).n!;
-function proof(path = target, time = Date.now(), method = "POST") {
-  const nonce = randomBytes(16).toString("hex");
-  const data = ["skilltimate-exams-v1", method, path, time, nonce].join("\n");
-  const sig = sign("sha256", Buffer.from(data), key.privateKey).toString(
-    "base64url",
-  );
-  return ["v1", time, nonce, modulus, sig].join(".");
-}
-test("Exam requests require fresh signatures for the correct method and attempt", () => {
-  const signed = proof();
-  assert.equal(verifyClientProof(signed, "POST", target), modulus);
-  for (const value of [
-    null,
-    "Skilltimate Exams",
-    signed.slice(0, -8),
-    proof(target, Date.now() - 120_000),
-    proof(target, Date.now() + 120_000),
-    proof(target, Date.now(), "GET"),
-    proof("/api/attempts/b/submit"),
-    signed.replace(modulus, "A".repeat(342)),
-    "x".repeat(20000),
+const token = randomBytes(32).toString("hex"),
+  secret = randomBytes(32).toString("hex");
+test("Only fresh assessment leases bound to the current login can open papers", () => {
+  const now = Date.now();
+  const ready = lease(null, secret, now);
+  const live = lease(token, secret, now);
+  assert.equal(acceptsLease(ready, null, secret, now), true);
+  assert.equal(acceptsLease(live, token, secret, now), true);
+  for (const cookie of [
+    ready,
+    undefined,
+    live + "1",
+    "old-v1",
+    lease(token, secret, now - 61000),
+    lease(token, secret, now + 61000),
   ])
-    assert.equal(verifyClientProof(value, "POST", target), null);
+    assert.equal(acceptsLease(cookie, token, secret, now), false);
+  assert.equal(acceptsLease(live, null, secret, now), false);
+  assert.equal(acceptsLease(live, token + "x", secret, now), false);
+  assert.equal(acceptsLease(live, token, undefined, now), false);
+  assert.equal(examAccess("admin", false), "preview");
+  assert.equal(examAccess("student", true), "desktop");
+  for (const role of ["student", "instructor", null, undefined])
+    assert.equal(examAccess(role, false), "download");
 });
-test("Regular web sessions cannot become desktop sessions; a copied binding cannot move between users or keys", () => {
-  const binding = clientBinding(token, modulus, secret);
+test("Missing, indeterminate or negative Windows assessment status blocks entry", async () => {
+  for (const state of [
+    '{"secure":false}',
+    '{"secure":"false"}',
+    "{}",
+    "true",
+    "broken",
+    null,
+  ])
+    assert.equal(
+      await checkWindows({ isEnvironmentSecure: (cb) => cb(state) }),
+      false,
+    );
+  assert.equal(await checkWindows(undefined), false);
   assert.equal(
-    examAccess("student", token, modulus, binding, secret),
-    "desktop",
+    await checkWindows({
+      isEnvironmentSecure: () => {
+        throw Error();
+      },
+    }),
+    false,
   );
-  for (const role of ["student", null, undefined, "instructor"]) {
-    assert.equal(examAccess(role, token, null, undefined, secret), "download");
+  for (const secure of [true, "true"])
     assert.equal(
-      examAccess(role, token, modulus, undefined, secret),
-      "download",
+      await checkWindows({
+        isEnvironmentSecure: (cb) => cb(JSON.stringify({ secure })),
+      }),
+      true,
     );
-    assert.equal(examAccess(role, token, null, binding, secret), "download");
-    assert.equal(
-      examAccess(role, token + "x", modulus, binding, secret),
-      "download",
-    );
-    assert.equal(
-      examAccess(role, token, modulus + "x", binding, secret),
-      "download",
-    );
-    assert.equal(
-      examAccess(role, token, modulus, binding, undefined),
-      "download",
-    );
+});
+test("Launch ticket is single use, including concurrent claims, and expires", async () => {
+  process.env.DATABASE_URL = "file::memory:?cache=shared";
+  process.env.TURSO_AUTH_TOKEN = "";
+  const { db } = await import("../src/db");
+  const { readFileSync } = await import("node:fs");
+  await db.$client.executeMultiple(
+    readFileSync("drizzle/0000_peaceful_scarecrow.sql", "utf8"),
+  );
+  const { issueTicket, consumeTicket } =
+    await import("../src/services/assessment-ticket");
+  try {
+    const ticket = await issueTicket();
+    assert.match(ticket, /^[a-zA-Z0-9_-]{43}$/);
+    assert.equal(await consumeTicket("wrong"), false);
+    const pair = await Promise.all([
+      consumeTicket(ticket),
+      consumeTicket(ticket),
+    ]);
+    assert.equal(pair.filter(Boolean).length, 1);
+    const expired = await issueTicket();
+    await db.$client.execute("update verification set expires_at=0");
+    assert.equal(await consumeTicket(expired), false);
+  } finally {
+    db.$client.close();
   }
-  assert.equal(examAccess("admin", token, null, undefined, secret), "preview");
 });

@@ -1,19 +1,23 @@
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { join } from "node:path";
 import { apiSession, AuthError } from "@/lib/session";
 
 export async function GET() {
   try {
     await apiSession();
-    const zip = await readFile(
-      join(process.cwd(), "desktop/release/Skilltimate-Exams.zip"),
-    );
-    return new Response(new Uint8Array(zip), {
+    const path = join(process.cwd(), "desktop/release/Skilltimate-Exams.exe");
+    const { size } = await stat(path);
+    const stream = Readable.toWeb(
+      createReadStream(path),
+    ) as ReadableStream<Uint8Array>;
+    return new Response(stream, {
       headers: {
-        "Content-Type": "application/zip",
+        "Content-Type": "application/octet-stream",
         "Cache-Control": "private, no-store",
-        "Content-Disposition": 'attachment; filename="Skilltimate-Exams.zip"',
-        "Content-Length": String(zip.length),
+        "Content-Disposition": 'attachment; filename="Skilltimate-Exams.exe"',
+        "Content-Length": String(size),
         "X-Content-Type-Options": "nosniff",
       },
     });

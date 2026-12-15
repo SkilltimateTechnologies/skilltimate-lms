@@ -17,8 +17,7 @@ export default async function ExamPage({
   const session = await getSession();
   if (!session)
     redirect(`/auth/sign-in?next=/exam/${encodeURIComponent(attemptId)}`);
-  if ((await examGate(session, `/exam/${attemptId}`)) === "download")
-    redirect("/learn/exams");
+  if ((await examGate(session)) === "download") redirect("/learn/exams");
   const state = await getRunnerState(session.user, attemptId).catch((error) => {
     if (error instanceof AuthError) return error;
     throw error;

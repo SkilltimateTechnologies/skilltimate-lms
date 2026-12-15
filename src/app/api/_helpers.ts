@@ -50,11 +50,7 @@ export function route(
       )
         throw new AuthError("Origin not allowed", 403);
       const session = await apiSession(opts.roles, opts.setupOnly);
-      if (
-        opts.exam &&
-        (await examGate(session, new URL(req.url).pathname, req.method)) ===
-          "download"
-      )
+      if (opts.exam && (await examGate(session)) === "download")
         throw new AuthError("Open Skilltimate Exams on your PC.", 403);
       const body =
         req.method === "GET" ? {} : await req.json().catch(() => ({}));

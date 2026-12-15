@@ -57,8 +57,7 @@ export default async function ResultPage({
   const { attemptId } = await params;
   const { show } = await searchParams;
   const session = await requireUser();
-  if ((await examGate(session, `/learn/results/${attemptId}`)) === "download")
-    redirect("/learn/exams");
+  if ((await examGate(session)) === "download") redirect("/learn/exams");
   const data = await getResult(session.user, attemptId).catch((error) => {
     if (error instanceof AuthError && error.status === 409)
       redirect(`/exam/${attemptId}`);

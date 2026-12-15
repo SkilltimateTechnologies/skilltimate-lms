@@ -81,3 +81,25 @@
     display: none;
   }
 }
+.exam-window .report-print {
+  display: none;
+}
+.assessment-check {
+  margin: clamp(28px, 10vh, 100px) auto;
+  max-width: min(520px, 92vw);
+  padding: 32px;
+  border-radius: 24px;
+  background: linear-gradient(115deg, #e8e1ff, #def3ff);
+}
+.assessment-check h1 {
+  font-size: 1.62rem;
+  line-height: 1.25;
+  margin: 22px 0 12px;
+}
+.assessment-check p {
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.assessment-check button {
+  margin-top: 14px;
+}

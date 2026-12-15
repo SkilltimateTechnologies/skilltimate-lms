@@ -1,0 +1,56 @@
+{
+  "name": "skilltimate-exams",
+  "productName": "Skilltimate Exams",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Skilltimate Exams for Windows",
+  "author": "Skilltimate",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test.cjs",
+    "dist": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.skilltimate.exams",
+    "directories": {
+      "output": "dist"
+    },
+    "artifactName": "Skilltimate-Exams.exe",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "policy.cjs",
+      "preload.cjs",
+      "ui/**"
+    ],
+    "npmRebuild": false,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "maximum",
+    "win": {
+      "icon": "ui/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "target": [
+        "portable"
+      ]
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "portable": {
+      "requestExecutionLevel": "user",
+      "unpackDirName": false
+    }
+  }
+}

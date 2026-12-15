@@ -16,7 +16,8 @@ export default function ExamShell({
     try {
       const res = await authClient.signOut();
       if (res.error) throw Error();
-      window.location.replace("/");
+      window.SecureBrowser?.security?.close?.();
+      window.location.replace("/assessment");
     } catch {
       setError(true);
     }

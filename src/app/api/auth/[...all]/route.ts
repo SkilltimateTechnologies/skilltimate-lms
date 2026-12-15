@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import {
+  acceptsLease,
   bindingCookie,
-  clientBinding,
-  proofHeader,
-  verifyClientProof,
+  lease,
+  cookieOptions,
 } from "@/lib/exam-client";
 import { isStarter } from "@/lib/student-starter";
 import { auth } from "@/lib/auth";
@@ -61,27 +63,39 @@ export async function POST(req: Request) {
     ].includes(path)
   )
     return unavailable();
-  // Only bind at a successful password sign-in. Never upgrade an ordinary LMS cookie.
-  const proof = req.headers.get(proofHeader);
-  const secret = process.env.BETTER_AUTH_SECRET;
-  if (path !== "/api/auth/sign-in/email" || !proof) return handlers.POST(req);
-  const key = verifyClientProof(proof, req.method, path);
-  if (!key || !secret)
+  // An ordinary web login never gets assessment privileges. Retire the old full-screen client.
+  if (
+    path === "/api/auth/sign-in/email" &&
+    req.headers.has("x-skilltimate-exam")
+  )
     return Response.json(
-      { message: "Check your PC clock and restart Skilltimate Exams." },
+      { message: "Download the new portable app from Learn → Exams." },
+      { status: 403 },
+    );
+  const current = (await cookies()).get(bindingCookie)?.value;
+  if (
+    !current ||
+    !["/api/auth/sign-in/email", "/api/auth/sign-out"].includes(path)
+  )
+    return handlers.POST(req);
+  const signIn = path === "/api/auth/sign-in/email";
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (signIn && (!secret || !acceptsLease(current, null, secret)))
+    return Response.json(
+      { message: "Secure mode expired. Reopen Skilltimate Exams." },
       { status: 403 },
     );
   const response = await handlers.POST(req);
   if (!response.ok) return response;
-  const { token } = await response.clone().json();
-  if (!token || typeof token !== "string") return unavailable();
-  const secure = process.env.BETTER_AUTH_URL?.startsWith("https:")
-    ? "; Secure"
-    : "";
-  response.headers.append(
-    "Set-Cookie",
-    `${bindingCookie}=${clientBinding(token, key, secret)}; Path=/; HttpOnly; SameSite=Strict${secure}`,
-  );
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
+  const next = new NextResponse(response.body, {
+    status: response.status,
+    headers: response.headers,
+  });
+  if (signIn && secret) {
+    const { token } = await next.clone().json();
+    if (typeof token !== "string" || !token) return unavailable();
+    next.cookies.set(bindingCookie, lease(token, secret), cookieOptions);
+  } else next.cookies.set(bindingCookie, "", { ...cookieOptions, maxAge: 0 });
+  next.headers.set("Cache-Control", "private, no-store");
+  return next;
 }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Skilltimate Exams</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="launch.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img src="logo.png" alt="Skilltimate" width="142" /><span>Exams</span>
+    </header>
+    <main>
+      <section>
+        <div class="badge">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z" />
+            <path d="m8 12 3 3 5-6" /></svg
+          >Windows Take a Test
+        </div>
+        <h1>Ready for your exam?</h1>
+        <p>
+          Save your work first. Windows will restrict other apps, screen capture
+          and copying, and clear your clipboard.
+        </p>
+        <p>
+          Sign in with your Learn account in the secure window. Your timer
+          starts only when you start a paper.
+        </p>
+        <button id="start">
+          Enter secure mode <span aria-hidden="true">→</span>
+        </button>
+        <div id="status" role="status" aria-live="polite"></div>
+      </section>
+      <img class="pal" src="tempo.webp" alt="" />
+    </main>
+    <footer>
+      <div>
+        <strong>To leave secure mode</strong> &nbsp; <kbd>Ctrl</kbd> +
+        <kbd>Alt</kbd> + <kbd>Delete</kbd>
+      </div>
+      <span>Leaving does not pause an active exam.</span>
+    </footer>
+  </body>
+</html>
