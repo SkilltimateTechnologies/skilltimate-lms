@@ -1,4 +1,4 @@
-import { scheduleLabel } from "@/lib/exam-time";
+import { isPractice, scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
 import LiveStatus from "./LiveStatus";
 import { ClipboardList, Pencil, Plus } from "lucide-react";
@@ -89,7 +89,11 @@ export default function ExamManager({
                 index={index}
                 title={e.title}
                 href={href}
-                description={scheduleLabel(e.startsAt, e.endsAt)}
+                description={
+                  isPractice(e)
+                    ? `Practice · ${e.durationMinutes} min per attempt`
+                    : scheduleLabel(e.startsAt, e.endsAt)
+                }
                 detail={
                   <>
                     {e.certCode} · {course}
@@ -114,7 +118,8 @@ export default function ExamManager({
                       >
                         <Pencil aria-hidden="true" size={18} />
                       </Link>
-                      {e.status === "published" && e.startsAt && e.endsAt ? (
+                      {e.status === "published" &&
+                      (isPractice(e) || (e.startsAt && e.endsAt)) ? (
                         <LiveStatus label="Published" />
                       ) : (
                         <span className="tag warn">

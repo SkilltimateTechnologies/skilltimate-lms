@@ -2,6 +2,7 @@
 import {
   DEFAULT_EXAM_MINUTES,
   MAX_EXAM_MINUTES,
+  isPractice,
   istField,
   fromIST,
   validDuration,
@@ -86,12 +87,19 @@ export default function ExamBuilder({
   const [audience, setAudience] = useState(current?.audience ?? "everyone");
   const [batchId, setBatchId] = useState(current?.batchId ?? "");
   const [status, setStatus] = useState(current?.status ?? "published");
+  const [practice, setPractice] = useState(
+    current ? isPractice(current) : false,
+  );
+  const [minutes, setMinutes] = useState(
+    String(current?.durationMinutes || DEFAULT_EXAM_MINUTES),
+  );
   const [start, setStart] = useState(istField(current?.startsAt)),
     [end, setEnd] = useState(istField(current?.endsAt));
-  const startsAt = fromIST(start),
-    endsAt = fromIST(end);
-  const duration =
-    startsAt && endsAt
+  const startsAt = practice ? null : fromIST(start),
+    endsAt = practice ? null : fromIST(end);
+  const duration = practice
+    ? Number(minutes)
+    : startsAt && endsAt
       ? (endsAt - startsAt) / 60000
       : current?.durationMinutes || DEFAULT_EXAM_MINUTES;
   const fixed = locked && !!current?.startsAt;
@@ -173,7 +181,10 @@ export default function ExamBuilder({
       return setError("Select at least one live question before saving.");
     if (unavailable.length)
       return setError("Remove unavailable questions before saving.");
+    if (practice && !validDuration(duration))
+      return setError("Enter a practice duration of 1 to 1440 whole minutes.");
     if (
+      !practice &&
       (status === "published" || start || end) &&
       (!startsAt || !endsAt || !validDuration(duration))
     )
@@ -203,6 +214,7 @@ export default function ExamBuilder({
       const result = await post("exams", {
         id: current?.id,
         title,
+        mode: practice ? "practice" : "exam",
         courseId,
         audience,
         batchId: audience === "batch" ? batchId : null,
@@ -251,7 +263,9 @@ export default function ExamBuilder({
             {busy
               ? "Saving…"
               : status === "published"
-                ? "Save schedule"
+                ? practice
+                  ? "Save practice exam"
+                  : "Save schedule"
                 : status === "draft"
                   ? "Save draft"
                   : "Save changes"}
@@ -276,36 +290,75 @@ export default function ExamBuilder({
             />
           </label>
           <label>
-            Starts at · IST
-            <input
+            Exam type
+            <select
               className="input"
-              type="datetime-local"
-              name="startsAt"
-              value={start}
-              disabled={fixed}
-              required={status === "published" || !!end}
+              name="mode"
+              value={practice ? "practice" : "exam"}
+              disabled={locked}
               onChange={(e) => {
-                const next = e.target.value;
-                setStart(next);
-                const at = fromIST(next);
-                if (at && !end) setEnd(istField(at + duration * 60000));
+                setPractice(e.target.value === "practice");
+                setError("");
               }}
-            />
+            >
+              <option value="exam">Fixed time</option>
+              <option value="practice">Practice</option>
+            </select>
           </label>
-          <label>
-            Ends at · IST
-            <input
-              className="input"
-              type="datetime-local"
-              name="endsAt"
-              value={end}
-              disabled={fixed}
-              required={status === "published" || !!start}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
-          {fixed && (
-            <small>Students have started. This schedule is locked.</small>
+          {practice ? (
+            <label>
+              Duration per attempt (minutes)
+              <input
+                className="input"
+                type="number"
+                name="durationMinutes"
+                required
+                min={1}
+                max={MAX_EXAM_MINUTES}
+                step={1}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+              />
+              <small>
+                Each attempt gets a fresh timer. Students can retake this exam
+                whenever they have no upcoming or live fixed exam.
+              </small>
+            </label>
+          ) : (
+            <>
+              <label>
+                Starts at · IST
+                <input
+                  className="input"
+                  type="datetime-local"
+                  name="startsAt"
+                  value={start}
+                  disabled={fixed}
+                  required={status === "published" || !!end}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStart(next);
+                    const at = fromIST(next);
+                    if (at && !end) setEnd(istField(at + duration * 60000));
+                  }}
+                />
+              </label>
+              <label>
+                Ends at · IST
+                <input
+                  className="input"
+                  type="datetime-local"
+                  name="endsAt"
+                  value={end}
+                  disabled={fixed}
+                  required={status === "published" || !!start}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </label>
+              {fixed && (
+                <small>Students have started. This schedule is locked.</small>
+              )}
+            </>
           )}
         </fieldset>
         <fieldset

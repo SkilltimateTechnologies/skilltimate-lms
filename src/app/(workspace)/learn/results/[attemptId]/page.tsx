@@ -1,11 +1,11 @@
-import { examDate } from "@/lib/exam-time";
+import { examDate, isPractice } from "@/lib/exam-time";
 import { examGate } from "@/lib/exam-gate";
 import ReportBrand from "@/components/ReportBrand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CheckCircle2, ChevronLeft, Flag } from "lucide-react";
 import { AuthError, requireUser } from "@/lib/session";
-import { getResult } from "@/services/exams";
+import { getResult, hasScheduledExam } from "@/services/exams";
 import { describe } from "@/lib/exam-answer";
 import { md } from "@/lib/md";
 import PassBurst from "@/components/PassBurst";
@@ -50,6 +50,10 @@ export default async function ResultPage({
     );
   const { attempt, exam, review, trend, resumeId } = data;
   const { reviewAt } = data;
+  const retryPractice =
+    mode === "desktop" &&
+    isPractice(exam) &&
+    !(await hasScheduledExam(session.user));
   const correct = attempt.rawScore ?? 0;
   const skipped = review.filter((q) => !q.response).length;
   const topics = [...(attempt.domainScores ?? [])].sort(
@@ -110,7 +114,16 @@ export default async function ResultPage({
           </div>
         </div>
         {mode === "desktop" ? (
-          <ExitAssessment completed />
+          <div className="practice-actions">
+            {retryPractice && (
+              <StartExam
+                examId={exam.id}
+                resume={false}
+                label="Retake practice"
+              />
+            )}
+            <ExitAssessment completed />
+          </div>
         ) : resumeId ? (
           <Link className="btn" href={`/exam/${resumeId}`}>
             Resume attempt

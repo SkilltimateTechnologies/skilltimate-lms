@@ -22,6 +22,7 @@ export default async function ExamPage({
     if (error instanceof AuthError) return error;
     throw error;
   });
+  if (state instanceof AuthError && state.status === 423) redirect("/learn/exams");
   if (state instanceof AuthError)
     return (
       <main className="paper-error panel">

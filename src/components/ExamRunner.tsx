@@ -278,6 +278,11 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         } catch {
           // A timeout can mean the commit succeeded but the acknowledgement was lost.
         }
+        if (res?.status === 423) {
+          pending.current.clear();
+          window.location.replace("/learn/exams");
+          throw new Error("Opening your scheduled exam…");
+        }
         if (res?.status === 409) {
           pending.current.clear();
           window.location.replace(result);

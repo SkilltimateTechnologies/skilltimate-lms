@@ -362,5 +362,14 @@
 .lobby-slot h1{font-size:clamp(1.7rem,3.1vw,2.65rem);line-height:1.18;letter-spacing:-.04em;margin:0}
 .lobby-slot p{color:#514965;font-size:1.03rem;margin:16px 0 0}
 .lobby-slot [role=timer]{display:block;font-weight:750;font-size:clamp(2.4rem,8vw,5rem);line-height:1.1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;margin-top:24px}
-.lobby-slot .exam-start{display:flex;flex-direction:column;align-items:center;margin-top:28px}.lobby-slot .btn{min-height:54px;padding:16px 40px;font-size:1.1rem}
+.lobby-slot .exam-start{display:flex;flex-direction:column;align-items:center;margin:28px auto 0}.lobby-slot .btn{min-height:54px;padding:16px 40px;font-size:1.1rem}
 .lobby-slot:has(.exam-start){background:#d6f9e5}.exam-lobby [role=alert]{color:#7e2640}
+.practice-library {width: min(100%, 780px); text-align: left;}
+.practice-library h1, .practice-library h2 {margin:0;letter-spacing:-.035em;overflow-wrap:anywhere}
+.practice-library h2 {font-size:1.25rem;margin-bottom:4px}
+.practice-library p,.practice-library span {line-height:1.5;color:#514965}
+.practice-library article,.practice-actions {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.practice-library article {margin-top:16px;padding:24px;border-radius:20px;background:#eae3ff}
+.practice-library article:nth-of-type(even){background:#def3ff}
+.practice-library article>div:first-child{min-width:0;flex:1 1 260px}
+.practice-library .btn {min-height:48px}

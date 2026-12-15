@@ -29,6 +29,7 @@ export default function ExamLobby({ initial }: { initial: Lobby }) {
     const setEdge = (d: Lobby) => {
       edge = Math.min(
         d.next?.startsAt ?? Infinity,
+        d.blockedUntil ?? Infinity,
         ...d.open.map((e) => e.endsAt),
       );
     };
@@ -51,7 +52,7 @@ export default function ExamLobby({ initial }: { initial: Lobby }) {
         base = data.now;
         at = started + (performance.now() - started) / 2;
         setEdge(data);
-        due = performance.now() + 45000 + Math.random() * 10000;
+        due = performance.now() + 15000 + Math.random() * 5000;
         setNow(base);
         setSnapshot(data);
         setError(false);
@@ -110,6 +111,35 @@ export default function ExamLobby({ initial }: { initial: Lobby }) {
             ) : (
               <p role="status">Checking start time…</p>
             )}
+          </section>
+        ) : snapshot.blockedUntil ? (
+          <section className="lobby-slot">
+            <h1>Exam submitted</h1>
+            <p>
+              Practice will be available after {examDate(snapshot.blockedUntil)}{" "}
+              IST.
+            </p>
+          </section>
+        ) : snapshot.practice.length ? (
+          <section className="practice-library">
+            <h1>Practice exams</h1>
+            <p>
+              Your timer starts when you select Start practice. Review your
+              answers after each attempt and try again as often as you like.
+            </p>
+            {snapshot.practice.map((e) => (
+              <article key={e.id}>
+                <div>
+                  <h2>{e.title}</h2>
+                  <span>{e.durationMinutes} min per attempt</span>
+                </div>
+                <StartExam
+                  examId={e.id}
+                  resume={false}
+                  label="Start practice"
+                />
+              </article>
+            ))}
           </section>
         ) : (
           <p className="exam-none">

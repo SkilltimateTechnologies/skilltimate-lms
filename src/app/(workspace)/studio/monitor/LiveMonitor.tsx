@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { RefreshCw, Radio, Search } from "lucide-react";
-import Link from "next/link";
 import { examDate, scheduleLabel } from "@/lib/exam-time";
 import type { MonitorSnapshot } from "@/services/monitor";
 const clock = new Intl.DateTimeFormat("en-GB", {
@@ -13,10 +12,8 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 const time = (ms: number | null) => (ms ? clock.format(ms) : "—");
 type Row = MonitorSnapshot["rows"][number];
 const tests: Record<string, (r: Row) => boolean> = {
-  "All students": () => true,
+  Assigned: () => true,
   Online: (r) => r.connection !== "Offline",
-  "Exam client": (r) => r.connection === "Exam client",
-  Offline: (r) => r.connection === "Offline",
   "Not started": (r) => r.startedAt === null,
   Started: (r) => r.startedAt !== null,
   Writing: (r) => r.state === "Writing",
@@ -25,9 +22,9 @@ const tests: Record<string, (r: Row) => boolean> = {
 };
 export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
   const [data, setData] = useState(initial),
-    [selected, select] = useState(initial.exam?.id ?? "all"),
+    [selected, select] = useState(initial.exam?.id ?? "current"),
     [query, search] = useState(""),
-    [filter, setFilter] = useState("All students"),
+    [filter, setFilter] = useState("Assigned"),
     [error, setError] = useState(""),
     [retry, refresh] = useState(0);
   useEffect(() => {
@@ -53,14 +50,15 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
           window.location.replace("/studio");
           return;
         }
-        if (res.status === 404) {
-          select("all");
-          setFilter("All students");
-          return;
-        }
         if (!res.ok) throw Error();
-        const snapshot = await res.json();
+        const snapshot: MonitorSnapshot = await res.json();
         if (active) {
+          const next = snapshot.exam?.id ?? "current";
+          if (selected !== next) {
+            select(next);
+            search("");
+            setFilter("Assigned");
+          }
           setData(snapshot);
           setError("");
         }
@@ -84,18 +82,31 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
     };
   }, [selected, retry]);
   const { exam, exams, now, rows } = data;
-  const waiting = selected !== (exam?.id ?? "all");
-  const chips = exam
-    ? [
-        "All students",
-        "Online",
-        "Not started",
-        "Started",
-        "Writing",
-        "Disconnected",
-        "Submitted",
-      ]
-    : ["All students", "Online", "Exam client", "Offline"];
+  const waiting = selected !== (exam?.id ?? "current");
+  useEffect(() => {
+    if (!exam?.endsAt) return;
+    const until = exam.endsAt - now;
+    const timer = setTimeout(
+      () => {
+        setData({ now: now + until, exams: [], exam: null, rows: [] });
+        select("current");
+        search("");
+        setFilter("Assigned");
+        refresh((x) => x + 1);
+      },
+      Math.max(0, until),
+    );
+    return () => clearTimeout(timer);
+  }, [exam, now]);
+  const chips = [
+    "Assigned",
+    "Online",
+    "Not started",
+    "Started",
+    "Writing",
+    "Disconnected",
+    "Submitted",
+  ];
   const text = query.trim().toLowerCase();
   const matches = rows.filter(
     (row) =>
@@ -113,124 +124,111 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
           Refresh
         </button>
       </header>
-      <section className="mon-head">
-        <label>
-          Exam
-          <select
-            className="input"
-            value={selected}
-            onChange={(e) => {
-              select(e.target.value);
-              setFilter("All students");
-              search("");
-            }}
-          >
-            <option value="all">All students · LMS activity</option>
-            {exams.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title} · {examDate(x.startsAt!)} IST
-              </option>
-            ))}
-          </select>
-        </label>
-        {!waiting && (
-          <div>
-            <b>
-              {exam
-                ? now < exam.startsAt!
-                  ? "Upcoming"
-                  : now >= exam.endsAt!
-                    ? "Ended"
-                    : "In progress"
-                : "Across Learn"}
-            </b>
-            <span>
-              {exam
-                ? scheduleLabel(exam.startsAt, exam.endsAt)
-                : "Select an exam to see attendance and progress."}
-            </span>
-          </div>
-        )}
-        <div className="mon-sync">
-          <b>
-            <Radio size={17} />
-            {error ? "Paused" : `Checked ${time(now)} IST`}
-          </b>
-          <span>Updates every 10 seconds</span>
-        </div>
-      </section>
       {error && <p role="alert">{error}</p>}
-      {!exams.length && (
-        <p>
-          No published exams are scheduled.{" "}
-          <Link href="/studio/exams">Schedule an exam</Link>
-        </p>
-      )}
-      {waiting ? (
-        <p role="status">Loading roster…</p>
+      {!exam ? (
+        <section className="mon-head" role="status">
+          <Radio aria-hidden="true" size={24} />
+          <div>
+            <b>No exams currently running</b>
+            <span>This page updates automatically.</span>
+          </div>
+        </section>
       ) : (
         <>
-          <div className="mon-tabs" role="group" aria-label="Filter roster">
-            {chips.map((label) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={filter === label}
-                onClick={() => setFilter(label)}
-              >
-                {label} <b>{rows.filter(tests[label]).length}</b>
-              </button>
-            ))}
-          </div>
-          <div className="mon-find">
+          <section className="mon-head">
             <label>
-              <Search size={18} />
-              <input
-                type="search"
-                aria-label="Search students"
-                placeholder="Search name, batch or status"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
+              Exam
+              <select
+                className="input"
+                value={selected}
+                onChange={(e) => {
+                  select(e.target.value);
+                  setFilter("Assigned");
+                  search("");
+                }}
+              >
+                {exams.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title} · {examDate(x.startsAt!)} IST
+                  </option>
+                ))}
+              </select>
             </label>
-            <span>
-              {matches.length} of {rows.length} students
-            </span>
-          </div>
-          <div className="mon-list">
-            <table>
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Connection</th>
-                  {exam && (
-                    <>
+            {!waiting && (
+              <div>
+                <b>In progress</b>
+                <span>{scheduleLabel(exam.startsAt, exam.endsAt)}</span>
+              </div>
+            )}
+            <div className="mon-sync">
+              <b>
+                <Radio size={17} />
+                {error ? "Paused" : `Checked ${time(now)} IST`}
+              </b>
+              <span>Updates every 10 seconds</span>
+            </div>
+          </section>
+          {waiting ? (
+            <p role="status">Loading roster…</p>
+          ) : (
+            <>
+              <div className="mon-tabs" role="group" aria-label="Filter roster">
+                {chips.map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={filter === label}
+                    onClick={() => setFilter(label)}
+                  >
+                    {label} <b>{rows.filter(tests[label]).length}</b>
+                  </button>
+                ))}
+              </div>
+              <div className="mon-find">
+                <label>
+                  <Search size={18} />
+                  <input
+                    type="search"
+                    aria-label="Search students"
+                    placeholder="Search name, batch or status"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+                <span>
+                  {matches.length} of {rows.length} students
+                </span>
+              </div>
+              <div className="mon-list">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Connection</th>
+
                       <th>Exam status</th>
                       <th>Answered</th>
                       <th>Started</th>
                       <th>Submitted</th>
-                    </>
-                  )}
-                  <th>Last seen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {matches.map((r) => (
-                  <tr key={r.id}>
-                    <th scope="row">
-                      {r.name}
-                      <small>{r.batch || "No batch"}</small>
-                    </th>
-                    <td data-label="Connection">
-                      <span
-                        className="mon-signal"
-                        data-on={r.connection !== "Offline"}
-                      >
-                        {r.connection}
-                      </span>
-                    </td>
-                    {exam && (
-                      <>
+                      <th>Last seen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matches.map((r) => (
+                      <tr key={r.id}>
+                        <th scope="row">
+                          {r.name}
+                          <small>{r.batch || "No batch"}</small>
+                        </th>
+                        <td data-label="Connection">
+                          <span
+                            className="mon-signal"
+                            data-on={r.connection !== "Offline"}
+                          >
+                            {r.connection}
+                          </span>
+                        </td>
+
                         <td data-label="Status">
                           <span className="mon-status" data-state={r.state}>
                             {r.state}
@@ -248,33 +246,35 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
                         </td>
                         <td data-label="Started">{time(r.startedAt)}</td>
                         <td data-label="Submitted">{time(r.submittedAt)}</td>
-                      </>
-                    )}
-                    <td
-                      data-label="Last seen"
-                      title={
-                        r.lastSeen ? examDate(r.lastSeen) + " IST" : undefined
-                      }
-                    >
-                      {time(r.lastSeen)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!matches.length && (
-              <p>
-                {rows.length
-                  ? "No students match these filters."
-                  : "No students in this audience."}
+                        <td
+                          data-label="Last seen"
+                          title={
+                            r.lastSeen
+                              ? examDate(r.lastSeen) + " IST"
+                              : undefined
+                          }
+                        >
+                          {time(r.lastSeen)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!matches.length && (
+                  <p>
+                    {rows.length
+                      ? "No students match these filters."
+                      : "No students in this audience."}
+                  </p>
+                )}
+              </div>
+              <p className="mut">
+                All times in IST. Online means Learn or the exam client checked
+                in within the last minute. A missing client signal can mean a
+                network interruption.
               </p>
-            )}
-          </div>
-          <p className="mut">
-            All times in IST. Online means Learn or the exam client checked in
-            within the last minute. A missing client signal can mean a network
-            interruption.
-          </p>
+            </>
+          )}
         </>
       )}
     </div>

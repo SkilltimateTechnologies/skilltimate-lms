@@ -48,6 +48,7 @@ export default async function Results() {
                   <div>
                     <h2>{row.title}</h2>
                     <div className="exam-facts">
+                      <span>{row.practice ? "Practice" : "Fixed time"}</span>
                       {row.submittedAt != null && (
                         <time
                           dateTime={new Date(row.submittedAt).toISOString()}

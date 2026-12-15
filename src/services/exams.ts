@@ -84,6 +84,20 @@ export function visibleExam(user: {id: string | typeof schema.user.id; role?: st
   );
 }
 
+const practicePaper = sql`(${schema.exams.mode} = 'practice' AND ${schema.exams.startsAt} IS NULL AND ${schema.exams.endsAt} IS NULL)`;
+
+function scheduledFor(user: SessionUser, now: number) {
+  const e = schema.exams;
+  return and(visibleExam(user), eq(e.status, "published"), sql`${e.startsAt} IS NOT NULL`, gt(e.endsAt, now));
+}
+
+// A new assignment takes priority even over an already open practice attempt.
+// Keep its original deadline; never pause the clock or discard saved work.
+function mayWork(user: SessionUser) {
+  if (user.role === "admin") return sql`1`;
+  return sql`(NOT ${practicePaper} OR NOT EXISTS (SELECT 1 FROM exams WHERE ${scheduledFor(user, Date.now())}))`;
+}
+
 type Exam = typeof schema.exams.$inferSelect;
 type Question = typeof schema.questions.$inferSelect;
 type Slot = {
@@ -175,7 +189,7 @@ export async function activePaper(user: SessionUser, source: Pick<typeof db, "se
   const { examAttempts: a, exams: e } = schema;
   const [active] = await source.select({ id: a.id }).from(a).innerJoin(e, eq(a.examId, e.id))
     .where(and(eq(a.userId, user.id), eq(a.status, "in_progress"), gt(a.deadlineAt, Date.now()),
-      examId ? eq(a.examId, examId) : undefined, visibleExam(user)))
+      examId ? eq(a.examId, examId) : undefined, visibleExam(user), mayWork(user)))
     .orderBy(desc(a.startedAt)).limit(1);
   return active?.id;
 }
@@ -196,6 +210,8 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     if (open) return { attemptId: open, resumed: true };
 
     const practice = isPractice(exam);
+    if (practice && user.role !== "admin" && await hasScheduledExam(user, tx))
+      throw new AuthError("Practice is unavailable until your scheduled exam ends.", 409);
     if (!practice && user.role !== "admin") {
       const now = Date.now();
       if (!exam.startsAt || !exam.endsAt || now < exam.startsAt || now >= exam.endsAt)
@@ -280,6 +296,8 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
 /* ─────────── attempt state for the runner (answers stripped) ─────────── */
 export async function getRunnerState(user: SessionUser, attemptId: string) {
   const { attempt, exam } = await currentAttempt(user, attemptId);
+  if (attempt.status === "in_progress" && isPractice(exam) && user.role !== "admin" && await hasScheduledExam(user))
+    throw new AuthError("A scheduled exam takes priority. Return to Exams.", 423);
   const paper = attempt.status === "in_progress" ? attempt.questionSet : [];
   const qids = paper.map((f) => f.qid);
   const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
@@ -376,11 +394,13 @@ async function editable(user: SessionUser, attemptId: string, questionId: string
   if (typeof questionId !== "string" || !questionId) throw new AuthError("Question not found", 404);
   const { examAttempts: a, exams: e, questions: q, attemptResponses: r } = schema;
   const [row] = await db.select({ status: a.status, deadline: a.deadlineAt, type: q.type, options: q.options,
+    available: sql<number>`${mayWork(user)}`,
   }).from(a).innerJoin(e, eq(e.id, a.examId))
     .innerJoin(r, and(eq(r.attemptId, a.id), eq(r.questionId, questionId)))
     .innerJoin(q, eq(q.id, r.questionId))
     .where(and(owner(user, attemptId), visibleExam(user))).limit(1);
   if (!row) throw new AuthError("Question not found or access has ended.", 404);
+  if (!row.available) throw new AuthError("A scheduled exam takes priority. Return to Exams.", 423);
   if (row.status !== "in_progress" || row.deadline <= Date.now()) throw new AuthError("Attempt is closed", 409);
   return row;
 }
@@ -401,7 +421,7 @@ async function save(
         eq(schema.attemptResponses.attemptId, attemptId),
         eq(schema.attemptResponses.questionId, questionId),
         sql`EXISTS (SELECT 1 FROM exam_attempts ea JOIN exams ON exams.id = ea.exam_id WHERE ea.id = ${attemptId}
-      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > max(${now}, coalesce(cast(unixepoch('subsec') * 1000 as integer), ${now})) AND ${visibleExam(user)})`,
+      AND ea.user_id = ${user.id} AND ea.status = 'in_progress' AND ea.deadline_at > max(${now}, coalesce(cast(unixepoch('subsec') * 1000 as integer), ${now})) AND ${visibleExam(user)} AND ${mayWork(user)})`,
       ),
     ));
   if (!result.rowsAffected) throw new AuthError("Attempt is closed", 409);
@@ -602,26 +622,29 @@ export async function listExamsForUser(user: SessionUser) {
   return { exams, attempts: attempts.filter((a) => visible.has(a.examId)) };
 }
 
-const practicePaper = sql`(${schema.exams.mode} = 'practice' AND ${schema.exams.startsAt} IS NULL AND ${schema.exams.endsAt} IS NULL)`;
 
-// Only the open fixed papers and available practice sets need a start ID.
+// Submitted fixed papers still reserve their window. Never send practice IDs
+// while a fixed paper is upcoming or live, even after an early submission.
 export async function examLobby(user: SessionUser) {
   const e = schema.exams, a = schema.examAttempts, now = Date.now();
   const rows = await db.select({
-    id:e.id, title:e.title, startsAt:e.startsAt, endsAt:e.endsAt, durationMinutes:e.durationMinutes,
-  }).from(e).where(and(visibleExam(user), eq(e.status,"published"),
-    sql`(${practicePaper} OR (${e.startsAt} IS NOT NULL AND ${e.endsAt} > ${now}
-      AND NOT EXISTS (SELECT 1 FROM ${a} WHERE ${a.examId}=${e.id} AND ${a.userId}=${user.id})))`,
-  )).orderBy(e.startsAt,e.title,e.id);
-  const next = rows.find(x=>x.startsAt!==null && x.startsAt>now);
-  const open = rows.flatMap(x=>x.startsAt!==null && x.startsAt<=now ? [{id:x.id,title:x.title,endsAt:x.endsAt!}] : []);
-  const practice = rows.filter(x=>x.startsAt===null).map(x=>({id:x.id,title:x.title,durationMinutes:examMinutes(x.durationMinutes)}));
-  return {now, next:next ? {title:next.title,startsAt:next.startsAt!} : null, open, practice};
+    id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, durationMinutes: e.durationMinutes,
+    // Drizzle strips qualifiers from single-table projections; keep the outer id explicit.
+    taken: sql<number>`EXISTS (SELECT 1 FROM exam_attempts a WHERE a.exam_id = exams.id AND a.user_id = ${user.id})`,
+  }).from(e).where(and(visibleExam(user), eq(e.status, "published"),
+    sql`(${practicePaper} OR (${e.startsAt} IS NOT NULL AND ${e.endsAt} > ${now}))`,
+  )).orderBy(e.startsAt, e.title, e.id);
+  const fixed = rows.filter(x => x.startsAt !== null);
+  const next = fixed.find(x => x.startsAt! > now);
+  const open = fixed.flatMap(x => x.startsAt! <= now && !x.taken ? [{id:x.id, title:x.title, endsAt:x.endsAt!}] : []);
+  const practice = fixed.length ? [] : rows.map(x => ({id:x.id, title:x.title, durationMinutes:examMinutes(x.durationMinutes)}));
+  const blockedUntil = fixed.length && !next && !open.length ? Math.max(...fixed.map(x => x.endsAt!)) : null;
+  return {now, next:next ? {title:next.title, startsAt:next.startsAt!} : null, open, practice, blockedUntil};
 }
 
-export async function hasScheduledExam(user: SessionUser) {
-  const e=schema.exams;
-  const found = await db.select({ id:e.id }).from(e).where(and(visibleExam(user),sql`${e.startsAt} IS NOT NULL`,gt(e.endsAt,Date.now()))).limit(1);
+export async function hasScheduledExam(user: SessionUser, source: Pick<typeof db, "select"> = db) {
+  const e = schema.exams;
+  const found = await source.select({id:e.id}).from(e).where(scheduledFor(user, Date.now())).limit(1);
   return found.length > 0;
 }
 

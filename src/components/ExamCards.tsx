@@ -1,4 +1,4 @@
-import { examMinutes, scheduleLabel } from "@/lib/exam-time";
+import { isPractice, examMinutes, scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
 import { Timer, ClipboardList } from "lucide-react";
 import StartExam from "./StartExam";
@@ -37,7 +37,7 @@ export default function ExamCards({
               className={`try-face ${latest && !open ? "tone-0" : "tone-2"}`}
             >
               <span className="kind">
-                <Timer size={16} /> Exam
+                <Timer size={16} /> {isPractice(e) ? "Practice" : "Fixed time"}
                 {e.status === "draft" && " · Draft preview"}
               </span>
               <h3>{e.title}</h3>
@@ -58,7 +58,9 @@ export default function ExamCards({
                     " min left"
                   : latest
                     ? `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
-                    : scheduleLabel(e.startsAt, e.endsAt)}
+                    : isPractice(e)
+                      ? "Unlimited attempts"
+                      : scheduleLabel(e.startsAt, e.endsAt)}
               </p>
               <img className="pal" src="/friends/tempo.webp" alt="" />
             </div>
