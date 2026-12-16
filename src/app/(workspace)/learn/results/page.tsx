@@ -1,3 +1,4 @@
+import { isTestStudent } from "@/lib/test-student";
 import { examScheduleReady } from "@/services/exam-ready";
 import ExamUnavailable from "@/components/ExamUnavailable";
 import { examDate } from "@/lib/exam-time";
@@ -20,6 +21,7 @@ export default async function Results() {
   const emailReports =
     mode !== "desktop" &&
     session.user.role === "student" &&
+    !isTestStudent(session.user) &&
     session.user.emailVerified &&
     reportMailEnabled() &&
     mailReady();

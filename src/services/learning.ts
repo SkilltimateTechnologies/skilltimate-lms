@@ -1,3 +1,4 @@
+import { canPreviewContent } from "@/lib/test-student";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -10,7 +11,7 @@ const { courses, modules, lessons, lessonProgress, notes } = schema;
 const noteFields = { id: notes.id, bodyMd: notes.bodyMd, createdAt: notes.createdAt };
 
 async function checkCourse(user: User, course: { id: string; status: string }) {
-  const preview = course.status === "draft" && (user.role === "admin" || user.role === "instructor");
+  const preview = course.status === "draft" && (canPreviewContent(user) || user.role === "instructor");
   if (course.status !== "published" && !preview) throw new AuthError("Course not available", 403);
   await requireAccess(user, course.id);
 }

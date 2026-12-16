@@ -1,3 +1,4 @@
+import { testStudentId } from "@/lib/test-student";
 import Link from "next/link";
 import { db, schema as s } from "@/db";
 import { StudioCourseList } from "@/components/CourseCard";
@@ -41,11 +42,11 @@ export default async function Studio() {
       .from(s.examAttempts)
       .innerJoin(s.user, eq(s.user.id, s.examAttempts.userId))
       .innerJoin(s.exams, eq(s.exams.id, s.examAttempts.examId))
-      .where(eq(s.user.role, "student"))
+      .where(sql`${s.user.role}='student' and ${s.user.id}<>${testStudentId()} and coalesce(json_extract(${s.examAttempts.questionSet},'$[0].adminPreview'),0)=0`)
       .orderBy(desc(s.examAttempts.startedAt))
       .limit(6),
     db.get<{ learners: number; questions: number; exams: number }>(
-      sql`select (select count(*) from user where role='student') learners, (select count(*) from questions where status='live') questions, (select count(*) from exams where status='published') exams`,
+      sql`select (select count(*) from user where role='student' and id<>${testStudentId()}) learners, (select count(*) from questions where status='live') questions, (select count(*) from exams where status='published') exams`,
     ),
   ]);
   return (

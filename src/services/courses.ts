@@ -1,3 +1,4 @@
+import { canPreviewContent, testStudentId } from "@/lib/test-student";
 import { db, schema } from "@/db";
 import { and, asc, eq, inArray, sql, or, gt, isNull } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -39,7 +40,7 @@ const {
   lessons,
   lessonProgress: progress,
 } = schema;
-const staff = (u: SessionUser) => u.role === "admin" || u.role === "instructor";
+const unrestrictedCatalog = (u: SessionUser) => canPreviewContent(u) || u.role === "instructor";
 export const currentGrant = (userId: string) =>
   and(
     eq(grants.userId, userId),
@@ -58,13 +59,13 @@ export async function hasAccess(userId: string, courseId: string) {
       and(
         eq(courses.id, courseId),
         eq(courses.status, "published"),
-        or(eq(courses.accessMode, "open"), sql`${grants.id} is not null`),
+        userId && userId === testStudentId() ? undefined : or(eq(courses.accessMode, "open"), sql`${grants.id} is not null`),
       ),
     );
   return !!row;
 }
 export async function requireAccess(user: SessionUser, courseId: string) {
-  if (!staff(user) && !(await hasAccess(user.id, courseId)))
+  if (!unrestrictedCatalog(user) && !(await hasAccess(user.id, courseId)))
     throw new AuthError("You do not have access to this course", 403);
 }
 
@@ -79,10 +80,10 @@ export async function myCourses(user: SessionUser) {
     )
     .where(
       and(
-        user.role === "admin"
+        canPreviewContent(user)
           ? inArray(courses.status, ["published", "draft"])
           : eq(courses.status, "published"),
-        staff(user)
+        unrestrictedCatalog(user)
           ? undefined
           : or(eq(courses.accessMode, "open"), sql`${grants.id} is not null`),
       ),

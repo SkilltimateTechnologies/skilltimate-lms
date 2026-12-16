@@ -30,11 +30,13 @@ test("Admin Student view previews draft and restricted work without enrollment, 
   const { upsertExam } = await import("@/services/studio");
   const admin = { id: "a", role: "admin" },
     student = { id: "s", role: "student" },
-    teacher = { id: "t", role: "instructor" };
+    teacher = { id: "t", role: "instructor" },
+    team={id:randomBytes(16).toString("hex"),role:"student"};
+  process.env.LMS_TEST_STUDENT_ID=team.id;
   await db
     .insert(s.user)
     .values(
-      [admin, student, teacher].map((u) => ({
+      [admin, student, teacher,team].map((u) => ({
         ...u,
         email: `${u.id}@example.invalid`,
         name: u.id,
@@ -81,6 +83,12 @@ test("Admin Student view previews draft and restricted work without enrollment, 
     (await myCourses(u)).map((x) => x.course.id).sort();
   assert.deepEqual(await catalog(admin), ["draft", "published"]);
   assert.deepEqual(await catalog(student), []);
+  assert.deepEqual(await catalog(team),["draft","published"]);
+  assert.equal((await classroom(team,"draft"))?.lesson?.id,"l");
+  assert.equal((await listProjects(team,"draft")).length,1);
+  const {discovery}=await import("@/services/course-interest");
+  assert.deepEqual((await discovery(team)).courses,[]);
+  await assert.rejects(upsertExam(team,{} as never),{status:403});
   assert.deepEqual(await catalog(teacher), ["published"]);
   assert.equal((await classroom(admin, "draft"))?.lesson?.id, "l");
   assert.equal(await classroom(student, "draft"), null);
@@ -144,6 +152,12 @@ test("Admin Student view previews draft and restricted work without enrollment, 
   assert.equal((await api.startAttempt(admin, "draft")).attemptId, attemptId);
   await assert.rejects(api.getRunnerState(student, attemptId), { status: 404 });
   const initial = (await db.query.questions.findFirst())?.stats;
+  assert.deepEqual(await exams(team),["draft","pub"]);
+  await assert.rejects(api.getRunnerState(team,attemptId),{status:404});
+  const demo=await api.startAttempt(team,"pub",true);
+  await api.saveResponse(team,demo.attemptId,"q",{value:true});
+  assert.equal((await api.startAttempt(team,"pub",true)).attemptId,demo.attemptId);
+  await assert.rejects(api.getRunnerState(student,demo.attemptId),{status:404});
   await db.update(s.examAttempts).set({ deadlineAt: Date.now() - 1 });
   await api.listExamsForUser(admin);
   assert.equal(
@@ -151,6 +165,17 @@ test("Admin Student view previews draft and restricted work without enrollment, 
     1000,
   );
   assert.deepEqual((await db.query.questions.findFirst())?.stats, initial);
+  const result=await api.getResult(team,demo.attemptId);
+  assert.equal(result.review.length,0);
+  assert.ok(result.reviewAt);
+  const {hasGradedAudience}=await import("@/services/studio");
+  assert.equal(await hasGradedAudience("pub"),false);
+  const {studentReport}=await import("@/services/reports");
+  assert.equal((await studentReport(admin,"exams",{course:"",student:team.id,batch:""})).length,0);
+  assert.equal((await api.startAttempt(team,"pub",true)).resumed,false);
+  delete process.env.LMS_TEST_STUDENT_ID;
+  assert.deepEqual(await catalog(team),[]);
+  assert.deepEqual(await exams(team),[]);
   await upsertExam(admin, {
     ...paper,
     id: "draft",

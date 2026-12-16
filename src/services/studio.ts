@@ -733,7 +733,7 @@ export async function gradebook(user: SessionUser, batchId: string) {
       max(a.passed) over student as passed,
       row_number() over (partition by u.id order by a.started_at desc, a.id desc) as rank
     from batch_members m join user u on u.id = m.user_id
-    left join exam_attempts a on a.user_id = u.id and a.status in ('submitted', 'auto_submitted')
+    left join exam_attempts a on a.user_id = u.id and a.status in ('submitted', 'auto_submitted') and coalesce(json_extract(a.question_set, '$[0].adminPreview'), 0) = 0
     where m.batch_id = ${batchId}
     window student as (partition by u.id)
   )

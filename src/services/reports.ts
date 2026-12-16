@@ -1,3 +1,4 @@
+import { testStudentId } from "@/lib/test-student";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { checkStaff, type Staff } from "./curriculum";
@@ -32,14 +33,14 @@ export function studentReport(
 ) {
   checkStaff(staff);
   const { course, student, batch } = filters;
-  const where = sql`u.role='student'
+  const where = sql`u.role='student' and u.id<>${testStudentId()}
  ${course ? sql`and c.id=${course}` : sql``}
  ${student ? sql`and u.id=${student}` : sql``}
  ${batch ? sql`and exists (select 1 from batch_members bm where bm.user_id=u.id and bm.batch_id=${batch})` : sql``}`;
   if (view === "exams")
     return db.all<Result>(sql`select a.id as attemptId,u.id as userId,u.name,u.email,c.title as course,c.cert_code as code,e.title as exam,a.submitted_at as submitted,a.scaled_score as score,a.passed
  from exam_attempts a join exams e on e.id=a.exam_id join courses c on c.id=e.course_id join user u on u.id=a.user_id
- where ${where} and a.status in ('submitted','auto_submitted') and a.scaled_score is not null
+ where ${where} and coalesce(json_extract(a.question_set,'$[0].adminPreview'),0)=0 and a.status in ('submitted','auto_submitted') and a.scaled_score is not null
  order by a.submitted_at desc,u.name`);
   // Include explicit enrollments and actual activity on open courses, not every user x course pair.
   return db.all<Progress>(sql`with volume as (select m.course_id,count(*) total from modules m join lessons l on l.module_id=m.id group by m.course_id),

@@ -1,3 +1,4 @@
+import { isTestStudent } from "@/lib/test-student";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -20,7 +21,7 @@ export async function requestPracticeReport(
   token: string,
   key: string,
 ) {
-  if (user.role !== "student") throw new AuthError("Forbidden", 403);
+  if (user.role !== "student" || isTestStudent(user)) throw new AuthError("Forbidden", 403);
   if (!reportMailEnabled() || !mailReady())
     throw new AuthError(
       "Email reports are unavailable. You can still download the PDF.",

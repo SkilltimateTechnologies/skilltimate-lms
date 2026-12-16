@@ -1,3 +1,4 @@
+import { canPreviewContent } from "@/lib/test-student";
 import { examScheduleReady } from "@/services/exam-ready";
 import ExamUnavailable from "@/components/ExamUnavailable";
 import { examGate } from "@/lib/exam-gate";
@@ -36,7 +37,7 @@ export default async function ExamsPage({
       </div>
     );
   }
-  if (mode === "desktop" && session.user.role !== "admin")
+  if (mode === "desktop" && !canPreviewContent(session.user))
     return <ExamLobby initial={await examLobby(session.user)} />;
   const data = await listExamsForUser(session.user);
   return (

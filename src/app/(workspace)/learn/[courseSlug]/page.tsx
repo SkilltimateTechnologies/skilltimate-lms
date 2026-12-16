@@ -1,3 +1,4 @@
+import { canPreviewContent } from "@/lib/test-student";
 import "@/components/projects.css";
 import { listProjects } from "@/services/projects";
 import { notFound } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function CoursePage({
   return (
     <LessonView
       projects={await listProjects(user, data.course.id)}
-      trackDraft={user.role === "admin"}
+      trackDraft={canPreviewContent(user)}
       data={data}
       origin={origin}
     />

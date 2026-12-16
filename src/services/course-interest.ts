@@ -1,3 +1,4 @@
+import { isTestStudent } from "@/lib/test-student";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -18,7 +19,7 @@ const locked = and(
   isNull(g.id),
 );
 export async function discovery(user: Staff) {
-  if (user.role !== "student") return { courses: [], generalRequested: false };
+  if (user.role !== "student" || isTestStudent(user)) return { courses: [], generalRequested: false };
   const [items, requests] = await Promise.all([
     db
       .select({

@@ -1,3 +1,4 @@
+import { canPreviewContent } from "@/lib/test-student";
 import { isPractice, examMinutes, submissionOpensAt, MIN_SUBMISSION_PERCENT } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
@@ -71,7 +72,7 @@ function rotatePaper(paper: Slot[], examId: string, seat: number) {
 // An exam assignment never creates a course grant. Legacy exams remain course-gated.
 export function visibleExam(user: {id: string | typeof schema.user.id; role?: string | null}) {
   const e = schema.exams;
-  if (user.role === "admin") {
+  if (canPreviewContent(user)) {
     return and(
       inArray(e.status, ["published", "draft"]),
       sql`EXISTS (SELECT 1 FROM courses c WHERE c.id = ${e.courseId} AND c.status IN ('published','draft'))`,
@@ -110,7 +111,7 @@ function scheduledFor(user: SessionUser, now: number) {
 // A new assignment takes priority even over an already open practice attempt.
 // Keep its original deadline; never pause the clock or discard saved work.
 function mayWork(user: SessionUser) {
-  if (user.role === "admin") return sql`1`;
+  if (canPreviewContent(user)) return sql`1`;
   return sql`(NOT ${practicePaper} OR NOT EXISTS (SELECT 1 FROM exams WHERE ${scheduledFor(user, Date.now())}))`;
 }
 
@@ -227,10 +228,10 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     if (open) return { attemptId: open, resumed: true };
 
     const practice = isPractice(exam);
-    if (practice && user.role !== "admin" && await hasScheduledExam(user, tx))
+    if (practice && !canPreviewContent(user) && await hasScheduledExam(user, tx))
       throw new AuthError("Practice is unavailable until your scheduled exam ends.", 409);
     let seat: number | undefined;
-    if (!practice && user.role !== "admin") {
+    if (!practice && !canPreviewContent(user)) {
       const now = Date.now();
       if (!exam.startsAt || !exam.endsAt || now < exam.startsAt || now >= exam.endsAt)
         throw new AuthError("This exam is outside its scheduled time.",409);
@@ -285,7 +286,7 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
 
     const durationMinutes = examMinutes(exam.durationMinutes);
     // Freeze the preview flag on the paper so a later automatic submission also skips item stats.
-    if (user.role === "admin") ordered[0].adminPreview = true;
+    if (canPreviewContent(user)) ordered[0].adminPreview = true;
     ordered[0].rules = {
       mode: exam.mode,
       passScaled: exam.passScaled,
@@ -293,7 +294,7 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     };
     const attemptId = randomUUID();
     const startedAt = Date.now();
-    const deadlineAt = practice || user.role === "admin" ? startedAt + durationMinutes * 60_000 : exam.endsAt!;
+    const deadlineAt = practice || canPreviewContent(user) ? startedAt + durationMinutes * 60_000 : exam.endsAt!;
     if (startedAt >= deadlineAt) throw new AuthError("This exam has ended.",409);
     await tx.insert(schema.examAttempts).values({
       id: attemptId,
@@ -315,7 +316,7 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
 /* ─────────── attempt state for the runner (answers stripped) ─────────── */
 export async function getRunnerState(user: SessionUser, attemptId: string) {
   const { attempt, exam } = await currentAttempt(user, attemptId);
-  if (attempt.status === "in_progress" && isPractice(exam) && user.role !== "admin" && await hasScheduledExam(user))
+  if (attempt.status === "in_progress" && isPractice(exam) && !canPreviewContent(user) && await hasScheduledExam(user))
     throw new AuthError("A scheduled exam takes priority. Return to Exams.", 423);
   const paper = attempt.status === "in_progress" ? attempt.questionSet : [];
   const {questions:q,attemptResponses:r}=schema;
@@ -634,7 +635,7 @@ export async function listExamsForUser(user: SessionUser) {
       id: e.id, title: e.title, mode:e.mode, certCode: e.certCode, status: e.status,
       durationMinutes: e.durationMinutes, passScaled: e.passScaled, startsAt:e.startsAt,endsAt:e.endsAt,
       questionCount: sql<number>`(select coalesce(sum(json_extract(value, '$.count')), 0) from json_each(${e.blueprint}))`,
-    }).from(e).where(and(visibleExam(user),user.role === "admin" ? undefined : sql`((${e.startsAt} IS NOT NULL AND ${e.endsAt} IS NOT NULL) OR ${practicePaper})`)).orderBy(e.startsAt),
+    }).from(e).where(and(visibleExam(user),canPreviewContent(user) ? undefined : sql`((${e.startsAt} IS NOT NULL AND ${e.endsAt} IS NOT NULL) OR ${practicePaper})`)).orderBy(e.startsAt),
     db.select({
       id: a.id, examId: a.examId, status: a.status, startedAt: a.startedAt, deadlineAt: a.deadlineAt,
       submittedAt: a.submittedAt, scaledScore: a.scaledScore, passed: a.passed,

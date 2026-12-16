@@ -1,3 +1,4 @@
+import { testStudentId } from "@/lib/test-student";
 import { db, schema } from "@/db";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -90,7 +91,7 @@ export async function monitor(
     .groupBy(bm.userId)
     .as("memberships");
   const fields = { id: u.id, name: u.name, batch: memberships.names };
-  const students = eq(u.role, "student");
+  const students = and(eq(u.role, "student"), sql`${u.id} <> ${testStudentId()}`);
   const [people, signals, attempts] = await Promise.all([
     db
       .select(fields)
