@@ -57,6 +57,12 @@
 .paper-line {
   justify-content: space-between;
 }
+.paper-logo {
+  display: block;
+  flex: none;
+  height: auto;
+  margin-right: 6px;
+}
 .paper-title {
   flex: 1;
   white-space: nowrap;
@@ -403,7 +409,16 @@
   .paper-match {
     grid-template-columns: minmax(0, 1fr);
   }
+  .paper-shell header .paper-line {
+    flex-wrap: wrap;
+  }
+  .paper-logo {
+    width: 108px;
+    margin-right: auto;
+  }
   .paper-title {
+    order: 1;
+    flex-basis: 100%;
     min-width: 0;
     font-size: 0.9rem;
   }

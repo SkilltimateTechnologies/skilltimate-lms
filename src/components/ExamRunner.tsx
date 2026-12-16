@@ -453,6 +453,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
     <div className="paper-shell">
       <header>
         <div className="paper-wrap paper-line">
+          <img className="paper-logo" src="/brand/logo.png" width="124" height="29" alt="Skilltimate" />
           <strong className="paper-title">{exam.title}</strong>
           <span className="paper-save" role="status">
             {saving ? (

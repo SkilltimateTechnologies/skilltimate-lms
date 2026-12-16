@@ -1,8 +1,9 @@
 const button = document.querySelector("#start");
 const statusLine = document.querySelector("#status");
+const connecting = document.querySelector("#connecting");
 button.onclick = async () => {
   button.disabled = true;
-  statusLine.textContent = "Connecting to Skilltimate Learn…";
+  connecting.hidden = false;
   const result = await window.exams.start().catch(() => "unavailable");
   const messages = {
     unsupported:
@@ -15,5 +16,7 @@ button.onclick = async () => {
   statusLine.textContent = messages[result] || "Secure mode is not available.";
   if (result === "started")
     await new Promise((resolve) => setTimeout(resolve, 3500));
+  connecting.hidden = true;
   button.disabled = false;
+  button.focus();
 };

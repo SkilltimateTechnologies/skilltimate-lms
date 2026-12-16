@@ -26,6 +26,7 @@ export default async function ExamPage({
   if (state instanceof AuthError)
     return (
       <main className="paper-error panel">
+        <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
         <h1>Can’t open this exam</h1>
         <p>{state.message}</p>
         <a className="btn" href="/learn/exams">

@@ -13,29 +13,36 @@ function request(action: "enter" | "refresh" | "end", ticket?: string) {
     keepalive: action === "end",
   });
 }
-function Screen({ error }: { error: string }) {
+function Screen({
+  error,
+  signedOut = false,
+}: {
+  error?: string;
+  signedOut?: boolean;
+}) {
   return (
     <main className="assessment-check" role="status">
-      <img src="/brand/logo.png" width="135" height="31" alt="Skilltimate" />
+      <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
       <h1>
-        {error ? "Secure mode unavailable" : "Checking Windows secure mode…"}
+        {signedOut
+          ? "You’re signed out"
+          : error
+            ? "Secure mode unavailable"
+            : "Checking Windows secure mode…"}
       </h1>
+      {error && <p>{error}</p>}
       {error && (
-        <>
-          <p>{error}</p>
-          <p>
-            Exit with Ctrl + Alt + Delete, then reopen Skilltimate Exams. An
-            active timer keeps running.
-          </p>
-          <button
-            className="btn"
-            onClick={() => {
-              window.SecureBrowser?.security?.close?.(false);
-            }}
-          >
-            Exit secure mode
-          </button>
-        </>
+        <p>
+          Reopen Skilltimate Exams to try again. An active timer keeps running.
+        </p>
+      )}
+      {(error || signedOut) && (
+        <button
+          className="btn"
+          onClick={() => window.SecureBrowser?.security?.close?.(false)}
+        >
+          Exit secure mode
+        </button>
       )}
     </main>
   );
@@ -66,17 +73,7 @@ export function AssessmentEntry() {
     }
     void begin().catch(() => setError("Check your internet connection."));
   }, []);
-  if (signedOut)
-    return (
-      <main className="assessment-check" role="status">
-        <h1>You’re signed out</h1>
-        <p>
-          If this window stays open, press Ctrl + Alt + Delete to leave Windows
-          Take a Test.
-        </p>
-      </main>
-    );
-  return <Screen error={error} />;
+  return <Screen error={error} signedOut={signedOut} />;
 }
 
 export function AssessmentGuard({ children }: { children: React.ReactNode }) {

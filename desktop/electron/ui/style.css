@@ -13,7 +13,7 @@ body {
   background: #f7f7fa;
   color: #181722;
   margin: 0;
-  padding: 26px 32px 20px;
+  padding: 26px 32px 32px;
   font:
     16px/1.45 DM,
     sans-serif;
@@ -22,7 +22,6 @@ body {
   flex-direction: column;
 }
 header,
-footer,
 main,
 .badge,
 button {
@@ -104,22 +103,17 @@ button:disabled {
   object-fit: contain;
   filter: drop-shadow(0 12px 9px #30295122);
 }
-footer {
-  font-size: 14px;
-  color: #464451;
-  padding: 20px 3px 0;
-  justify-content: space-between;
+#connecting:not([hidden]) {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
   gap: 12px;
-  flex-wrap: wrap;
-}
-kbd {
-  display: inline-block;
   background: white;
-  border: 1px solid #d7d6de;
-  border-bottom-width: 2px;
-  border-radius: 6px;
-  padding: 3px 7px;
-  font: 600 13px DM;
+  border-radius: 26px;
+}
+body:has(#connecting:not([hidden])) :is(header, main) {
+  display: none;
 }
 #status:not(:empty) {
   font-size: 14px;
