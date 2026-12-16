@@ -52,6 +52,7 @@ export function AssessmentEntry() {
   const [signedOut, setSignedOut] = useState(false);
   const [returnToApp, setReturnToApp] = useState(false);
   const started = useRef(false);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -62,25 +63,58 @@ export function AssessmentEntry() {
     }
     const ticket = params.get("launch");
     history.replaceState(history.state, "", "/assessment");
+    if (!ticket || !/^[\w-]{43}$/.test(ticket)) return setReturnToApp(true);
+    let checking = false;
     async function begin() {
-      if (!ticket || !/^[\w-]{43}$/.test(ticket)) return setReturnToApp(true);
-      if (!(await checkStartup(() => window.SecureBrowser?.security))) {
-        // Normal mode is a cancelled launch, not a failed exam. No login or ticket claim.
-        setReturnToApp(true);
-        try {
-          window.SecureBrowser?.security?.close?.(false);
-        } catch {
-          // A browser or host without close support keeps the return instructions.
+      if (checking) return;
+      checking = true;
+      setRetry(null);
+      try {
+        if (!(await checkStartup(() => window.SecureBrowser?.security))) {
+          // A negative result can also mean Windows is still initializing.
+          // Closing Take a Test here can expose the Windows lock screen.
+          setRetry(() => begin);
+          return;
         }
-        return;
+        const result = await request("enter", ticket!);
+        if (!result.ok)
+          return setError("This launch has expired or has already been used.");
+        location.replace("/");
+      } catch {
+        setError("Check your internet connection.");
+      } finally {
+        checking = false;
       }
-      const result = await request("enter", ticket);
-      if (!result.ok)
-        return setError("This launch has expired or has already been used.");
-      location.replace("/");
     }
-    void begin().catch(() => setError("Check your internet connection."));
+    void begin();
   }, []);
+  if (retry)
+    return (
+      <main className="assessment-check" role="status">
+        <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
+        <h1>Waiting for Windows</h1>
+        <p>
+          Windows hasn’t confirmed secure mode yet. If you allowed it, check
+          again. If you chose Normal, exit and reopen Skilltimate Exams.
+        </p>
+        <div className="exam-start">
+          <button type="button" className="btn" onClick={retry}>
+            Check again
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => {
+              setRetry(null);
+              setReturnToApp(true);
+              window.SecureBrowser?.security?.close?.(false);
+            }}
+          >
+            Exit secure mode
+          </button>
+        </div>
+      </main>
+    );
   if (returnToApp)
     return (
       <main className="assessment-check" role="status">
