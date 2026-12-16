@@ -84,7 +84,7 @@ function Panel({
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy || disabled) return;
-          const data = new FormData(e.currentTarget);
+          const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
           setBusy(true);
           setError("");
           try {

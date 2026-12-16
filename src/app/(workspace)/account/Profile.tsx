@@ -8,13 +8,17 @@ import type { readProfile } from "@/services/profile";
 export default function Profile({
   profile,
   contact,
+  pending,
   prompt,
 }: {
   contact?: string | null;
+  pending: string | null;
   prompt: boolean;
   profile: Awaited<ReturnType<typeof readProfile>>;
 }) {
   const [editing, setEditing] = useState(prompt);
+  const [localDraft, setDraft] = useState<string | null | undefined>();
+  const draft = localDraft === undefined ? pending : localDraft;
   const [sent, setSent] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   function closeEmail() {
@@ -24,25 +28,35 @@ export default function Profile({
   }
   async function changeEmail(fields: FormData) {
     const email = sent || String(fields.get("personal")).trim();
+    const later = !sent && fields.get("intent") === "later";
     const reply = await fetch("/api/account/personal-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: sent ? "verify" : "request",
+        action: sent ? "verify" : later ? "save" : "request",
         email,
         code: fields.get("code"),
         password: fields.get("password"),
       }),
     });
-    if (!reply.ok)
+    if (!reply.ok) {
+      if (!sent) { setDraft(undefined); router.refresh(); }
       throw new Error(
         (await reply.json().catch(() => null))?.error || "Please try again.",
       );
+    }
     if (!sent) {
+      setDraft(email.toLowerCase());
+      if (later) {
+        closeEmail();
+        router.refresh();
+        return;
+      }
       setSent(email);
       return;
     }
     closeEmail();
+    setDraft(null);
     setConfirmed(true);
     router.refresh();
   }
@@ -107,10 +121,17 @@ export default function Profile({
               Personal email
             </dt>
             <dd>
-              {contact || "Not added"}{" "}
-              {contact && <span className="tag ok">Verified</span>}
+              {contact && <div>{contact} <span className="tag ok">Verified</span></div>}
+              {!contact && !draft && "Not added"}
+              {draft && (
+                <div style={{ overflowWrap: "anywhere" }}>
+                  {draft} <span className="tag">Unverified</span>
+                </div>
+              )}
               <p className="mut">
-                For password resets and exam reports. Your username stays the same.
+                {draft && contact
+                  ? "Your verified email stays active until you verify the new one."
+                  : "Only verified addresses receive password resets and exam reports."}
               </p>
               <button
                 type="button"
@@ -120,7 +141,7 @@ export default function Profile({
                   setEditing(true);
                 }}
               >
-                {contact ? "Change personal email" : "Add personal email"}
+                {draft ? "Verify or edit email" : contact ? "Change personal email" : "Add personal email"}
               </button>
             </dd>
           </div>
@@ -141,7 +162,7 @@ export default function Profile({
       {editing && (
         <Editor
           key={sent || "request"}
-          title={sent ? "Verify personal email" : "Add personal email"}
+          title={sent ? "Verify personal email" : draft ? "Personal email" : "Add personal email"}
           action={sent ? "Verify and save" : "Send verification code"}
           close={closeEmail}
           save={changeEmail}
@@ -149,7 +170,7 @@ export default function Profile({
           {sent ? (
             <>
               <p role="status" style={{ overflowWrap: "anywhere" }}>
-                Enter the six-digit code sent to <strong>{sent}</strong>. It
+                Address saved. Enter the six-digit code sent to <strong>{sent}</strong>. It
                 expires in 10 minutes.
               </p>
               <label>
@@ -182,6 +203,7 @@ export default function Profile({
               >
                 Change address or request a new code
               </button>
+              <button type="button" className="btn small ghost" onClick={closeEmail}>Verify later</button>
             </>
           ) : (
             <>
@@ -196,14 +218,18 @@ export default function Profile({
                   type="email"
                   autoComplete="email"
                   name="personal"
+                  defaultValue={draft ?? ""}
                   required
                   maxLength={254}
                   placeholder="you@example.com"
                 />
               </label>
               <p className="mut">
-                We’ll send a verification code only to this address.
+                Send a code now, or save this address and verify it later from Account.
               </p>
+              <button className="btn ghost small" type="submit" name="intent" value="later">
+                Save and verify later
+              </button>
             </>
           )}
         </Editor>
