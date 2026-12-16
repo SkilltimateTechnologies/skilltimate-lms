@@ -6,7 +6,7 @@ process.env.DATABASE_URL = "file::memory:?cache=shared";
 delete process.env.TURSO_AUTH_TOKEN;
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
 process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
-test("Student activation and recovery require separate email proof; no staff reset or shared session", async () => {
+test("Recovery accepts only a college identifier and sends only to its verified personal email", async () => {
   const { db, schema: s } = await import("@/db");
   const { auth } = await import("@/lib/auth");
   const recovery = await import("@/services/student-passwords");
@@ -19,6 +19,7 @@ test("Student activation and recovery require separate email proof; no staff res
       "0002_exam_audience",
       "0003_course_projects",
       "0004_student_password_setup",
+      "0006_personal_email",
     ])
       await db.$client.executeMultiple(
         readFileSync(`drizzle/${file}.sql`, "utf8"),
@@ -50,7 +51,7 @@ test("Student activation and recovery require separate email proof; no staff res
     global.fetch = async (url, opts) => {
       assert.equal(url, "https://api.zavu.dev/v2/messages");
       const data = JSON.parse(String(opts?.body));
-      assert.equal(data.to, email);
+      assert.equal(data.to,"personal@example.test");
       assert.ok(!data.text.includes(initial));
       code = data.text.match(/\b\d{6}\b/)[0];
       sentMessages.push(data);
@@ -66,29 +67,11 @@ test("Student activation and recovery require separate email proof; no staff res
     for (const target of [admin.email, "not-on-list@example.test"])
       await request(target, "recovery");
     assert.equal(sent, 0);
-    await request(email, "first");
-    assert.equal(sent, 1);
-    assert.equal((await db.query.session.findMany()).length, 0);
-    const personal = secret(),
-      replacement = secret();
-    const activate = {
-      email,
-      code,
-      newPassword: personal,
-      purpose: "first" as const,
-    };
-    await assert.rejects(finish({ ...activate, purpose: "recovery" }), {
-      status: 403,
-    });
-    await assert.rejects(finish({ ...activate, email: admin.email }), {
-      status: 403,
-    });
-    await assert.rejects(finish({ ...activate, newPassword: "short" }), {
-      status: 422,
-    });
-    await finish(activate);
-    assert.equal((await db.query.studentPasswordSetup.findMany()).length, 1);
-    await assert.rejects(finish(activate), { status: 403 });
+    const personal=secret(), replacement=secret();
+    await recovery.finishSetup(student,{currentPassword:initial,newPassword:personal});
+    await request(email,"recovery");assert.equal(sent,0);
+    await db.insert(s.personalEmails).values({userId:student.id,email:"personal@example.test",verifiedAt:Date.now()});
+    await request("personal@example.test","recovery");assert.equal(sent,0);
     const login = (password: string) =>
       auth.api.signInEmail({ body: { email, password } });
     await login(personal);
@@ -97,14 +80,11 @@ test("Student activation and recovery require separate email proof; no staff res
       .update(s.activityLog)
       .set({ createdAt: Date.now() - 70000 })
       .where(eq(s.activityLog.userId, student.id));
-    await request(email, "first");
-    assert.equal(sent, 1);
     await request(email.toUpperCase(), "recovery");
-    assert.equal(sent, 2);
+    assert.equal(sent, 1);
     await request(email, "recovery");
-    assert.equal(sent, 2);
+    assert.equal(sent, 1);
     for (const [i, title] of [
-      "Verify your email",
       "Reset your password",
     ].entries()) {
       const message = sentMessages[i];

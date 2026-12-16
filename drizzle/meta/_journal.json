@@ -43,6 +43,13 @@
       "when": 1797361847414,
       "tag": "0005_exam_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797402918835,
+      "tag": "0006_personal_email",
+      "breakpoints": true
     }
   ]
 }

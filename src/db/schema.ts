@@ -25,6 +25,13 @@ export const studentPasswordSetup = sqliteTable("student_password_setup", {
 });
 
 // Private contact details stay separate from authentication/session payloads.
+// Only confirmed addresses belong here. Login IDs remain in user.email.
+export const personalEmails = sqliteTable("student_personal_emails", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  email: text("email").notNull().unique(),
+  verifiedAt: integer("verified_at").notNull(),
+});
+
 export const accountPhones = sqliteTable("account_phones", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   phone: text("phone").notNull(),
