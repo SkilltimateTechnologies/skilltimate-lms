@@ -285,10 +285,6 @@
   margin-top: 18px;
   min-height: 44px;
 }
-.paper-actions .submit-wait {
-  margin: 0 0 0 auto;
-  font-size: 0.88rem;
-}
 .paper-actions .btn.ghost:not(.small),
 .paper-shell footer .btn.ghost:has(.lucide-list-checks) {
   background: var(--lilac);
@@ -455,9 +451,6 @@
     padding-inline: 13px;
     font-size: 0.84rem;
   }
-  .paper-actions .submit-wait {
-    margin-left: 0;
-  }
   .paper-prompt {
     display: block;
     padding: 17px;
@@ -510,21 +503,6 @@
   .paper-dialog .paper-line {
     flex-wrap: wrap;
   }
-}
-.submit-wait {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  padding: 9px 14px;
-  margin: 16px 0;
-  border-radius: 12px;
-  font-size: 0.93rem;
-  line-height: 1.4;
-  background: #ede7ff;
-  color: #443476;
-  font-weight: 660;
-  font-variant-numeric: tabular-nums;
 }
 .paper-dialog .btn:disabled {
   background: #e6e6ee;

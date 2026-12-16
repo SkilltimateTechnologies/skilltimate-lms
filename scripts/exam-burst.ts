@@ -186,10 +186,6 @@ async function main() {
           !row.alert,
       ),
     );
-    await db.update(s.examAttempts).set({
-      startedAt: Date.now() - 2000000,
-      deadlineAt: Date.now() + 1600000,
-    });
     await burst("Submit", (i) => api.submitAttempt(users[i], id(i)));
     const final = await monitor(admin, "e");
     assert.equal(

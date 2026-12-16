@@ -1,5 +1,4 @@
 "use client";
-import { submissionOpensAt } from "@/lib/exam-time";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -260,9 +259,6 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const flagged = paper.filter((item) => item.isFlagged).length;
   const result = `/learn/results/${attempt.id}#completed`;
   const locked = !!busy || remaining <= 0;
-  const unlockAt = submissionOpensAt(attempt);
-  const untilSubmit = remaining - (attempt.deadlineAt - unlockAt);
-  const waitMessage = `Submit in ${clock(untilSubmit)}`;
 
   const post = useCallback(
     async (route: string, body: object) => {
@@ -371,7 +367,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       });
   }
   async function finish() {
-    if (locked || untilSubmit > 0) return;
+    if (locked) return;
     setBusy(true);
     setError("");
     try {
@@ -520,12 +516,6 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
               Clear answer
             </button>
           )}
-          {untilSubmit > 0 && (
-            <div className="submit-wait">
-              <Clock3 aria-hidden="true" />
-              {waitMessage}
-            </div>
-          )}
         </div>
         <p className="mut paper-hint">
           Saved answers submit automatically when time runs out.
@@ -659,12 +649,6 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           can’t change answers after you submit.
         </p>
         {message}
-        {untilSubmit > 0 && (
-          <div className="submit-wait" id="submit-rule">
-            <Clock3 aria-hidden="true" />
-            {waitMessage}
-          </div>
-        )}
         <div className="paper-line">
           <button
             className="btn ghost"
@@ -673,12 +657,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           >
             Keep working
           </button>
-          <button
-            className="btn"
-            aria-describedby={untilSubmit > 0 ? "submit-rule" : undefined}
-            disabled={locked || untilSubmit > 0}
-            onClick={finish}
-          >
+          <button className="btn" disabled={locked} onClick={finish}>
             {busy ? "Submitting…" : "Submit exam"}
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { canPreviewContent } from "@/lib/test-student";
-import { isPractice, examMinutes, submissionOpensAt, MIN_SUBMISSION_PERCENT } from "@/lib/exam-time";
+import { isPractice, examMinutes } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -479,18 +479,14 @@ export async function submitAttempt(user: SessionUser, attemptId: string) {
 async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false) {
   return writeExam(() => db.transaction(async (tx) => {
     const { examAttempts: a, exams: e } = schema;
-    const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet, startedAt: a.startedAt,
+    const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet,
       deadlineAt: a.deadlineAt, endsAt: e.endsAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
       .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
     if (!attempt) throw new AuthError("Attempt not found", 404);
     if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: attempt.scaled, passed: attempt.passed };
 
-    // Enforce inside the scoring transaction, before writing results or question stats.
     const now = Date.now();
     const auto = now >= attempt.deadlineAt;
-    if (!auto && now < submissionOpensAt(attempt)) {
-      throw new AuthError(`You can submit after ${MIN_SUBMISSION_PERCENT}% of the exam time has elapsed.`, 422);
-    }
     if (sweep && !auto) throw new AuthError("Attempt is still active", 409);
     const rules = (attempt.questionSet[0] as Slot)?.rules ?? attempt;
     const qids = attempt.questionSet.map((f) => f.qid);
