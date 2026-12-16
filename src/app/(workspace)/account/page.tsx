@@ -1,4 +1,3 @@
-import { verifiedPersonalEmail } from "@/services/setup-email";
 import { isTestStudent } from "@/lib/test-student";
 import { requireUser } from "@/lib/session";
 import AuthForm from "@/components/AuthForm";
@@ -16,11 +15,11 @@ export default async function Account({
   const session = await requireUser();
   const student =
     session.user.role === "student" && !isTestStudent(session.user);
-  const [profile, contact, query] = await Promise.all([
+  const [profile, query] = await Promise.all([
     readProfile(session.user),
-    student ? verifiedPersonalEmail(session.user.id) : undefined,
     searchParams,
   ]);
+  const contact = student ? profile.email : undefined;
   return (
     <section className="auth-wrap">
       <div className="auth-card">

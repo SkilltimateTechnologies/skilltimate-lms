@@ -95,12 +95,10 @@ export default function Profile({
         </div>
         <div>
           <dt>
-            <Mail size={18} />
-            {contact === undefined
-              ? "Email address"
-              : "College email · Sign-in ID"}
+            <UserRound size={18} />
+            Username
           </dt>
-          <dd>{profile.email}</dd>
+          <dd>{profile.username}</dd>
         </div>
         {contact !== undefined && (
           <div>
@@ -112,8 +110,7 @@ export default function Profile({
               {contact || "Not added"}{" "}
               {contact && <span className="tag ok">Verified</span>}
               <p className="mut">
-                For password resets and exam reports. Keep signing in with your
-                college email.
+                For password resets and exam reports. Your username stays the same.
               </p>
               <button
                 type="button"
@@ -138,7 +135,7 @@ export default function Profile({
       </dl>
       {confirmed && (
         <p role="status">
-          Personal email verified. Your sign-in ID hasn’t changed.
+          Personal email verified. Your username hasn’t changed.
         </p>
       )}
       {editing && (
@@ -189,8 +186,7 @@ export default function Profile({
           ) : (
             <>
               <p>
-                {prompt ? "Password saved. " : ""}Your college email stays your
-                sign-in ID. Add an inbox you can open for password resets and
+                {prompt ? "Password saved. " : ""}Your username stays the same. Add an inbox you can open for password resets and
                 exam reports.
               </p>
               <label>
@@ -236,17 +232,17 @@ export default function Profile({
             />
           </label>
           <label>
-            Email address
+            Username
             <input
-              type="email"
+              type="text"
               className="input"
               readOnly
-              value={profile.email}
+              value={profile.username}
               aria-describedby="email-help"
             />
           </label>
           <p id="email-help" className="mut">
-            Contact your administrator to change your sign-in email.
+            Contact your administrator to change your username.
           </p>
           <label>
             Phone number

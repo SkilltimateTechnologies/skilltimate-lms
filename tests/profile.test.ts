@@ -28,7 +28,16 @@ test("Account only changes the signed-in user’s name and optional phone", asyn
     await db.$client.executeMultiple(
       readFileSync("drizzle/0001_account_phone.sql", "utf8"),
     );
+    await db.$client.executeMultiple(
+      readFileSync("drizzle/0006_personal_email.sql", "utf8"),
+    );
+    await db.$client.executeMultiple(
+      readFileSync("drizzle/0007_account_directory.sql", "utf8"),
+    );
     const user = { id: "learner" };
+    await db.insert(schema.personalEmails).values({
+      userId: user.id, email: "private@example.test", verifiedAt: Date.now(),
+    });
     assert.equal((await readProfile(user)).phone, "");
     for (const input of [
       { name: " ", phone: "" },
@@ -43,6 +52,7 @@ test("Account only changes the signed-in user’s name and optional phone", asyn
     await saveProfile(user, {
       id: "peer",
       userId: "peer",
+      username: "different@example.test",
       email: "other@example.test",
       role: "admin",
       name: "  Test Learner ",
@@ -50,12 +60,14 @@ test("Account only changes the signed-in user’s name and optional phone", asyn
     });
     assert.deepEqual(await readProfile(user), {
       name: "Test Learner",
-      email: "learner@example.test",
+      username: "learner@example.test",
+      email: "private@example.test",
       phone: "+91 98765 43210",
     });
     assert.deepEqual(await readProfile({ id: "peer" }), {
       name: "peer",
-      email: "peer@example.test",
+      username: "peer@example.test",
+      email: null,
       phone: "",
     });
     assert.ok(

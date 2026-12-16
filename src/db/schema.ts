@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, index, blob } from "drizzle-orm/sqlite-core";
+import { sqliteView, sqliteTable, text, integer, real, uniqueIndex, index, blob } from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey();
 const now = () => integer("created_at").notNull().$defaultFn(() => Date.now());
@@ -25,12 +25,20 @@ export const studentPasswordSetup = sqliteTable("student_password_setup", {
 });
 
 // Private contact details stay separate from authentication/session payloads.
-// Only confirmed addresses belong here. Login IDs remain in user.email.
+// Only confirmed addresses belong here. Better Auth stores full usernames in user.email.
 export const personalEmails = sqliteTable("student_personal_emails", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   email: text("email").notNull().unique(),
   verifiedAt: integer("verified_at").notNull(),
 });
+
+// Read-only, live projection; contact changes cannot change the login.
+export const accountDirectory = sqliteView("account_directory", {
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  username: text("username").notNull(),
+  email: text("email"),
+}).existing();
 
 export const accountPhones = sqliteTable("account_phones", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),

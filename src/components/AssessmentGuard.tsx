@@ -26,9 +26,11 @@ function request(
 function Screen({
   error,
   signedOut = false,
+  waitingForFocus = false,
 }: {
   error?: string;
   signedOut?: boolean;
+  waitingForFocus?: boolean;
 }) {
   return (
     <main className="assessment-check" role="status">
@@ -38,8 +40,13 @@ function Screen({
           ? "You’re signed out"
           : error
             ? "Secure mode unavailable"
-            : "Checking Windows secure mode…"}
+            : waitingForFocus
+              ? "Return to the exam window"
+              : "Checking Windows secure mode…"}
       </h1>
+      {waitingForFocus && !error && (
+        <p>Click inside this window if it doesn’t continue automatically.</p>
+      )}
       {error && <p>{error}</p>}
       {error && (
         <p>
@@ -140,6 +147,7 @@ export function AssessmentEntry() {
 }
 
 export function AssessmentGuard({ children }: { children: React.ReactNode }) {
+  const [waitingForFocus, setWaitingForFocus] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
@@ -196,7 +204,12 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       if (!active || away || checking === generation) return;
       const turn = generation;
       checking = turn;
-      const current = () => active && turn === generation && foreground();
+      const current = () => {
+        if (!active || turn !== generation) return false;
+        if (foreground()) return true;
+        cover();
+        return false;
+      };
       try {
         const secure = await checkWindows(window.SecureBrowser?.security);
         if (!current()) return;
@@ -230,8 +243,27 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
         if (checking === turn) checking = undefined;
       }
     }
+    // Take a Test can restore foreground status without dispatching focus.
+    // Poll only while covered; never request a lease until focus is genuine.
+    let focusProbe: number | undefined;
+    let hintTimer: number | undefined;
+    function clearProbe() {
+      window.clearInterval(focusProbe);
+      window.clearTimeout(hintTimer);
+      focusProbe = undefined;
+    }
+    function waitForFocus() {
+      if (!active || document.hidden || focusProbe !== undefined) return;
+      focusProbe = window.setInterval(sync, 200);
+      hintTimer = window.setTimeout(() => {
+        if (active && away) setWaitingForFocus(true);
+      }, 1000);
+    }
     function cover() {
-      if (!active || away) return;
+      if (!active) return;
+      if (document.hidden) clearProbe();
+      else waitForFocus();
+      if (away) return;
       signal("away");
       away = true;
       // Ignore any Windows or network result that predates this interruption.
@@ -252,17 +284,21 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       if (!foreground()) return cover();
       if (!away) return;
       away = false;
+      clearProbe();
+      setWaitingForFocus(false);
       window.clearTimeout(focusTimer);
       void verify();
     }
     function leave() {
+      clearProbe();
       signal("left");
       window.clearTimeout(focusTimer);
       generation++;
       away = true;
       setReady(false);
     }
-    void verify();
+    if (away) waitForFocus();
+    else void verify();
     const timer = setInterval(verify, 15000);
     window.addEventListener("offline", offline);
     window.addEventListener("online", online);
@@ -273,6 +309,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", sync);
     return () => {
       active = false;
+      clearProbe();
       window.clearTimeout(focusTimer);
       clearInterval(timer);
       window.clearTimeout(retryTimer);
@@ -305,7 +342,9 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
           </p>
         </main>
       ) : (
-        (!ready || error) && <Screen error={error} />
+        (!ready || error) && (
+          <Screen error={error} waitingForFocus={waitingForFocus} />
+        )
       )}
     </>
   );

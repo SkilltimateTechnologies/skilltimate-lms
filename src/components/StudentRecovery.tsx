@@ -67,23 +67,25 @@ export default function StudentRecovery({ initialEmail, back }: Props) {
       {!sent ? (
         <>
           <p>
-            Enter your college sign-in email. We’ll send the code to your
+            Enter your full username. We’ll send the code to your
             verified personal email. If you haven’t added one, ask your
             administrator for a temporary password.
           </p>
           <label className="field">
-            College sign-in email
+            Username
             <input
-              name="email"
-              type="email"
-              autoComplete="email"
+              name="username"
+              type="text"
+              autoCapitalize="none"
+              spellCheck={false}
+              autoComplete="username"
               autoFocus
               className="input"
               required
               value={email}
               maxLength={254}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@college.edu"
+              placeholder="Enter your full username"
             />
           </label>
         </>

@@ -1,14 +1,19 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AuthError } from "@/lib/session";
-const { user, accountPhones } = schema;
+const { user, accountPhones, accountDirectory: directory } = schema;
 type Owner = { id: string };
 export async function readProfile(owner: Owner) {
   const [row] = await db
-    .select({ name: user.name, email: user.email, phone: accountPhones.phone })
-    .from(user)
-    .leftJoin(accountPhones, eq(user.id, accountPhones.userId))
-    .where(eq(user.id, owner.id));
+    .select({
+      name: directory.name,
+      username: directory.username,
+      email: directory.email,
+      phone: accountPhones.phone,
+    })
+    .from(directory)
+    .leftJoin(accountPhones, eq(directory.userId, accountPhones.userId))
+    .where(eq(directory.userId, owner.id));
   if (!row) throw new AuthError("Account not found.", 404);
   return { ...row, phone: row.phone ?? "" };
 }

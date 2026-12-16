@@ -22,7 +22,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
     const target = e.currentTarget;
     const form = new FormData(target);
     const read = (key: string) => String(form.get(key) ?? "");
-    const email = read("email").trim(),
+    const email = read("username").trim(),
       password = read("password");
     try {
       const r = change
@@ -33,7 +33,11 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
           })
         : await authClient.signIn.email({ email, password });
       if (r.error) {
-        setError(r.error.message || "Check the details and try again.");
+        setError(
+          !change && (r.error.status === 401 || r.error.code === "INVALID_EMAIL")
+            ? "Check your username and password. Include the @ and domain."
+            : r.error.message || "Check the details and try again.",
+        );
         setBusy(false);
         return;
       }
@@ -86,16 +90,18 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
         </label>
       ) : (
         <label className="field">
-          Email
+          Username
           <input
-            name="email"
-            id="email"
+            name="username"
+            id="username"
             defaultValue={address}
             className="input"
-            type="email"
+            type="text"
+            autoCapitalize="none"
+            spellCheck={false}
             required
-            autoComplete="email"
-            placeholder="you@example.com"
+            autoComplete="username"
+            placeholder="Enter your full username"
           />
         </label>
       )}
@@ -143,7 +149,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
           disabled={busy}
           onClick={(e) => {
             setAddress(
-              String(new FormData(e.currentTarget.form!).get("email") ?? ""),
+              String(new FormData(e.currentTarget.form!).get("username") ?? ""),
             );
             setStep("recovery");
           }}

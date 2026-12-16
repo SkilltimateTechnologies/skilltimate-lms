@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     email.length > 254 ||
     purpose !== "recovery"
   )
-    return reply(422, "Enter your registered student email.");
+    return reply(422, "Enter your full username, including the @ and domain.");
   if (!mailReady())
     return reply(
       503,
