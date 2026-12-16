@@ -322,7 +322,7 @@ test("practice starts a personal timer, resumes, scores and allows unlimited fre
       (await api.getRunnerState(learner, attemptId)).attempt.deadlineAt,
       end,
     );
-    now += 90000;
+    if (n !== 1) now += 90000;
     assert.equal(
       (await api.startAttempt(learner, id, true)).attemptId,
       attemptId,
@@ -337,10 +337,10 @@ test("practice starts a personal timer, resumes, scores and allows unlimited fre
       now = end;
       await api.sweepOverdue();
     } else {
-      now += 90000;
       await api.submitAttempt(learner, attemptId);
     }
     const result = await api.getResult(learner, attemptId);
+    if (n === 1) assert.equal(result.attempt.submittedAt, end - 600000);
     assert.equal(result.attempt.scaledScore, n === 1 ? 0 : 1000);
     assert.equal(result.review[0].explanationMd, "hidden");
     assert.equal(result.trend.length, n);

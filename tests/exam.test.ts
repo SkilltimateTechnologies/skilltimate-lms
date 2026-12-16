@@ -100,7 +100,6 @@ test("legacy practice papers no longer offer feedback before the scheduled end",
   await api.saveResponse(learner, id, "q", { value: false });
   await api.toggleFlag(learner, id, "q", true);
   await assert.rejects(api.checkAnswer(learner,id,"q",{value:false}),{status:403});
-  await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 1000);
   assert.equal(await api.activePaper(learner),undefined);
@@ -209,7 +208,6 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
   const { attemptId } = await api.startAttempt(learner, exam.id);
   const state = await api.getRunnerState(learner, attemptId);
   await api.saveResponse(learner, attemptId, state.questions[0].questionId, { choice: "a" });
-  await allowSubmission(attemptId);
   assert.equal((await api.submitAttempt(learner, attemptId)).scaled, 1000);
 });
 
@@ -283,7 +281,6 @@ test("every question type renders, saves and resumes on the same mock; final sco
       item.type === "fill_blank" ? { text: "not correct" } : answer,
     );
   }
-  await allowSubmission(id);
   const result = await api.submitAttempt(learner, id);
   assert.equal(result.scaled, 833);
   assert.equal(result.passed, false);
@@ -333,21 +330,11 @@ test("question editor rejects invalid keys and broken pairs before publication",
     ),
   );
 });
-// Shift both ends of the fixture so grading tests preserve the original duration.
-async function allowSubmission(id: string) {
-  const { attempt } = await api.getRunnerState(learner, id);
-  const duration = attempt.deadlineAt - attempt.startedAt;
-  const startedAt = Date.now() - duration / 2;
-  await db
-    .update(s.examAttempts)
-    .set({ startedAt, deadlineAt: startedAt + duration })
-    .where(eq(s.examAttempts.id, id));
-}
-for (const [mode, minutes, waitMs] of [
-  ["exam", 45, 810000],
-  ["simulation", 17, 306000],
+for (const [mode, minutes] of [
+  ["exam", 45],
+  ["simulation", 17],
 ] as const) {
-  test(`${mode}: 30% of the original duration controls submission after edits and resume`, async (t) => {
+  test(`${mode}: students can submit immediately after starting or resuming`, async (t) => {
     const { upsertExam } = await import("@/services/studio");
     const staff = { id: "staff", role: "instructor" };
     const input = {
@@ -368,21 +355,12 @@ for (const [mode, minutes, waitMs] of [
     const { attemptId } = await api.startAttempt(learner, id);
     const { attempt } = await api.getRunnerState(learner, attemptId);
     assert.equal(attempt.deadlineAt,input.endsAt);
-    assert.equal((input.endsAt-input.startsAt)*0.3,waitMs);
     await assert.rejects(upsertExam(staff, { ...input, id, ...slot(1), durationMinutes: 1 }),{status:422});
-    const at = attempt.startedAt + Math.ceil((attempt.deadlineAt-attempt.startedAt)*0.3);
-    let now = at - 1;
+    const at = attempt.startedAt;
+    let now = at;
     t.mock.method(Date, "now", () => now);
     assert.equal((await api.startAttempt(learner, id)).attemptId, attemptId);
-    await assert.rejects(api.submitAttempt(learner, attemptId), {
-      status: 422,
-    });
-    assert.equal(
-      (await api.getRunnerState(learner, attemptId)).attempt.status,
-      "in_progress",
-    );
     await assert.rejects(api.getResult(learner, attemptId), { status: 409 });
-    now = at;
     await api.submitAttempt(learner, attemptId);
     const result = await api.getResult(learner, attemptId);
     assert.equal(result.attempt.status, "submitted");
@@ -410,7 +388,7 @@ test("hand-picked exams persist exact IDs across banks, edits and fresh attempts
   const edited=[pick("A","A3","A1")];
   await upsertExam(staff,{...input,id,blueprint:edited});
   assert.deepEqual(await ids((await api.startAttempt(learner,id)).attemptId),["A2","B1"]);
-  await allowSubmission(first.attemptId);await api.submitAttempt(learner,first.attemptId);
+  await api.submitAttempt(learner,first.attemptId);
   await assert.rejects(api.startAttempt(learner,id),{status:409});
   const next=await upsertExam(staff,{...input,blueprint:edited});
   const second=await api.startAttempt(learner,next.id);assert.deepEqual(await ids(second.attemptId),["A1","A3"]);
@@ -420,7 +398,7 @@ test("hand-picked exams persist exact IDs across banks, edits and fresh attempts
   assert.deepEqual((await db.query.exams.findFirst({where:eq(s.exams.id,id)}))?.blueprint,edited);
   await db.update(s.questions).set({status:"retired"}).where(eq(s.questions.id,"A3"));
   assert.deepEqual(await ids(second.attemptId),["A1","A3"]);
-  await allowSubmission(second.attemptId);await api.submitAttempt(learner,second.attemptId);
+  await api.submitAttempt(learner,second.attemptId);
   const future=await upsertExam(staff,{...input,blueprint:[pick("A","A1")]});
   await db.update(s.questions).set({status:"retired"}).where(eq(s.questions.id,"A1"));
   await assert.rejects(api.startAttempt(learner,future.id),{status:422});
@@ -481,7 +459,6 @@ test("500-question scoring writes in bulk, keeps prior stats and skips duplicate
   assert.ok(!calls.some(q=>/question_set|blueprint|explanation_md/.test(q)),"Autosave must not load paper or explanations");
   spy.mock.restore();
   await api.saveResponse(learner, attemptId, ids[1], { value: false });
-  await allowSubmission(attemptId);
   const begin = db.$client.transaction.bind(db.$client);
   let writes = 0;
   t.mock.method(db.$client, "transaction", async (...args: Parameters<typeof begin>) => {
