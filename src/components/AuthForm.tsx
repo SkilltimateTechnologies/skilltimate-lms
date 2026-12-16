@@ -35,7 +35,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
       if (r.error) {
         setError(
           !change && (r.error.status === 401 || r.error.code === "INVALID_EMAIL")
-            ? "Check your username and password. Include the @ and domain."
+            ? "Check your username and password."
             : r.error.message || "Check the details and try again.",
         );
         setBusy(false);
