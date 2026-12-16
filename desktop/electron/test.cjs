@@ -1,77 +1,77 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { assessmentUrl, allowSender, launch } = require("./policy.cjs");
-const token = "B".repeat(43);
-test("Only launch the pinned Windows assessment URL with mandatory lockdown", async () => {
-  assert.equal(
-    assessmentUrl(token),
-    `ms-edu-secureassessment:https://learn.skilltimate.com/assessment?launch=${token}#enforceLockdown`,
-  );
+const fs = require("node:fs");
+const policy = require("./policy.cjs");
+const ticket = "B".repeat(43);
+const live = "https://learn.skilltimate.com";
+
+test("The installed app is pinned to the production LMS; only unpackaged QA may use loopback", () => {
+  assert.equal(policy.pick(true, "http://127.0.0.1:4000"), live);
+  assert.equal(policy.pick(true, undefined), live);
+  assert.equal(policy.pick(false, undefined), live);
+  assert.equal(policy.pick(false, "http://127.0.0.1:4000"), "http://127.0.0.1:4000");
   for (const bad of [
-    null,
-    "https://example.org",
-    token + "#x",
-    token + "?foo",
-    token + "&enableScreenCapture",
-    token.slice(1),
-    token + "\n",
+    "https://evil.example",
+    "http://127.0.0.1:4000/x",
+    "http://127.0.0.1.evil.example:4000",
+    "http://localhost:4000",
+    "http://127.0.0.1:4000@evil.example",
   ])
-    assert.throws(() => assessmentUrl(bad));
-  assert.equal(allowSender("examapp://local/index.html"), true);
+    assert.equal(policy.pick(false, bad), live);
+});
+
+test("Only a well-formed single-use ticket becomes an entry URL", () => {
+  assert.equal(policy.entry(live, ticket), `${live}/assessment?launch=${ticket}`);
+  for (const bad of [null, "x", ticket + "#x", ticket + "&a=1", ticket.slice(1), ticket + "\n"])
+    assert.throws(() => policy.entry(live, bad));
+});
+
+test("The window can reach the LMS and the fixed local files, nothing else", () => {
+  for (const url of [live + "/", live + "/exam/abc?x=1", "examapp://local/index.html", "examapp://local/paused.html", "examapp://local/style.css", "data:image/png;base64,AA==", "blob:" + live + "/1"])
+    assert.equal(policy.allowed(live, url), true, url);
   for (const url of [
-    "https://learn.skilltimate.com",
-    "examapp://local/index.html#bad",
-    "examapp://local.evil/index.html",
+    "https://learn.skilltimate.com.evil.example/",
+    "https://evil.example/",
+    "http://learn.skilltimate.com/",
+    "https://user:pw@learn.skilltimate.com/",
+    "https://www.google.com/search?q=answer",
+    "file:///C:/Windows/win.ini",
+    "examapp://local/../main.cjs",
+    "examapp://local/%2e%2e/main.cjs",
+    "examapp://evil/index.html",
+    "examapp://local/index.html?x",
+    "ms-edu-secureassessment:" + live,
+    "javascript:alert(1)",
   ])
-    assert.equal(allowSender(url), false);
-  const calls = [];
-  const open = async (uri) => calls.push(uri);
-  await assert.rejects(launch(async () => ({ ok: false }), open));
-  await assert.rejects(
-    launch(
-      async () => ({ ok: true, json: async () => ({ ticket: "broken" }) }),
-      open,
-    ),
-  );
-  assert.deepEqual(calls, []);
-  await launch(async (url, options) => {
-    assert.equal(url, "https://learn.skilltimate.com/api/assessment/launch");
-    assert.equal(options.redirect, "error");
-    assert.equal(options.headers["X-Skilltimate-Launcher"], "portable-4");
-    return { ok: true, json: async () => ({ ticket: token }) };
-  }, open);
-  assert.deepEqual(calls, [assessmentUrl(token)]);
-});
-test("No full-screen web fallback or local exam after handoff", () => {
-  const source = require("node:fs").readFileSync("main.cjs", "utf8");
-  assert.ok(source.includes("shell.openExternal(uri)"));
-  assert.doesNotMatch(
-    source,
-    /win\.setFullScreen|win\.loadURL\(entry|setKiosk|globalShortcut/,
-  );
+    assert.equal(policy.allowed(live, url), false, url);
+  assert.equal(policy.inside(live, "examapp://local/index.html"), false);
 });
 
-test("A missing Windows display name must not block a secure handoff", async () => {
-  const source = require("node:fs").readFileSync("main.cjs", "utf8");
-  assert.equal(source.includes("getApplicationNameForProtocol"), false);
-  const { startWindows } = require("./policy.cjs");
-  let opened = 0;
-  const req = async () => ({ ok: true, json: async () => ({ ticket: token }) });
-  const open = async (uri) => { assert.equal(uri, assessmentUrl(token)); opened++; };
-  assert.equal(await startWindows("win32", req, open), "started");
-  assert.equal(await startWindows("win32", req, async () => { throw Error("No handler"); }), "unsupported");
-  assert.equal(await startWindows("win32", async () => ({ ok: false }), open), "unavailable");
-  assert.equal(await startWindows("linux", req, open), "unsupported");
-  assert.equal(opened, 1);
+test("The exam runs inside the guarded window: no external handoff, no unlocked fallback", () => {
+  const main = fs.readFileSync("main.cjs", "utf8");
+  assert.doesNotMatch(main, /openExternal|ms-edu-secureassessment|resizable:\s*false|globalShortcut/);
+  assert.match(main, /const handoff = !guardPipe && app\.isPackaged/);
+  assert.match(main, /const secure = \(\) => !!guard && locked && alive\(\) && fills\(\)/);
+  assert.match(main, /pipe\.once\("close", \(\) => app\.exit\(0\)\)/);
+  const preload = fs.readFileSync("preload.cjs", "utf8");
+  assert.equal((preload.match(/exposeInMainWorld/g) || []).length, 2);
+  assert.doesNotMatch(preload, /secure:\s*true/);
 });
 
-test("Setup installs per user with Desktop and Start menu shortcuts", () => {
-  const { build } = require("./package.json");
+test("Setup installs per user over the old launcher and ships the guard", () => {
+  const { build, version } = require("./package.json");
+  assert.match(version, /^5\./);
+  assert.equal(build.appId, "com.skilltimate.exams");
   assert.ok(build.win.target.includes("nsis"));
+  assert.equal(build.win.requestedExecutionLevel, "asInvoker");
   assert.equal(build.nsis.perMachine, false);
   assert.equal(build.nsis.oneClick, true);
   assert.equal(build.nsis.createDesktopShortcut, true);
   assert.equal(build.nsis.createStartMenuShortcut, true);
-  assert.equal(build.nsis.runAfterFinish, true);
   assert.equal(build.nsis.artifactName, "Skilltimate-Exams-Setup.exe");
+  assert.deepEqual(build.extraResources, [
+    { from: "guard/SkilltimateGuard.exe", to: "guard/SkilltimateGuard.exe" },
+  ]);
+  for (const name of Object.keys(policy.files))
+    assert.ok(fs.existsSync("ui/" + name), name);
 });

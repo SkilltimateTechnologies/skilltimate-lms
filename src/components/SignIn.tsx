@@ -18,7 +18,7 @@ export default function SignIn({
           {desktop && (
             <div className="welcome-copy">
               <h1>Skilltimate Exams</h1>
-              <p>Windows secure mode is on. Sign in with your Learn account.</p>
+              <p>Secure mode is on. Sign in with your Learn account.</p>
             </div>
           )}
           {setup && (

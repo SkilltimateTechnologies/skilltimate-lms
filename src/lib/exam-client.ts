@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// An expiring server lease is not device attestation. Only Windows applies the lock.
+// An expiring server lease is not device attestation. The desktop client applies the lock.
 export const bindingCookie = "skilltimate-tat4";
 export const ttl = 60;
 export const cookieOptions = {

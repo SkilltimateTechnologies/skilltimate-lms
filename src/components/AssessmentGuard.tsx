@@ -43,7 +43,7 @@ function Screen({
             ? "Secure mode unavailable"
             : waitingForFocus
               ? "Return to the exam window"
-              : "Checking Windows secure mode…"}
+              : "Checking secure mode…"}
       </h1>
       {waitingForFocus && !error && (
         <p>Click inside this window if it doesn’t continue automatically.</p>
@@ -110,10 +110,10 @@ export function AssessmentEntry() {
     return (
       <main className="assessment-check" role="status">
         <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
-        <h1>Waiting for Windows</h1>
+        <h1>Waiting for secure mode</h1>
         <p>
-          Windows hasn’t confirmed secure mode yet. If you allowed it, check
-          again. If you chose Normal, exit and reopen Skilltimate Exams.
+          Secure mode isn’t confirmed yet. Check again, or exit and reopen
+          Skilltimate Exams.
         </p>
         <div className="exam-start">
           <button type="button" className="btn" onClick={retry}>
@@ -139,8 +139,7 @@ export function AssessmentEntry() {
         <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
         <h1>Return to Skilltimate Exams</h1>
         <p>
-          Close this window and choose <strong>Enter secure mode</strong> in the
-          app. Allow Windows Take a Test to continue.
+          Close this window and open <strong>Skilltimate Exams</strong> again.
         </p>
       </main>
     );
@@ -215,9 +214,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
         const secure = await checkWindows(window.SecureBrowser?.security);
         if (!current()) return;
         if (!secure)
-          return stop(
-            "Windows could not confirm that other apps are restricted.",
-          );
+          return stop("Secure mode could not be confirmed.");
         const id = paper();
         const res = await request(
           "refresh",

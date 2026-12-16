@@ -1,7 +1,7 @@
 {
   "name": "skilltimate-exams",
   "productName": "Skilltimate Exams",
-  "version": "4.1.0",
+  "version": "5.3.0",
   "private": true,
   "description": "Skilltimate Exams for Windows",
   "author": "Skilltimate",
@@ -9,8 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test.cjs",
-    "dist": "electron-builder --win nsis --x64 --publish never",
-    "dist:portable": "electron-builder --win portable --x64 --publish never"
+    "build:guard": "node guard/build.cjs",
+    "dist": "npm run build:guard && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -21,7 +21,7 @@
     "directories": {
       "output": "dist"
     },
-    "artifactName": "Skilltimate-Exams.exe",
+    "artifactName": "Skilltimate-Exams-Setup.exe",
     "asar": true,
     "files": [
       "main.cjs",
@@ -49,10 +49,6 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
     },
-    "portable": {
-      "requestExecutionLevel": "user",
-      "unpackDirName": false
-    },
     "nsis": {
       "artifactName": "Skilltimate-Exams-Setup.exe",
       "oneClick": true,
@@ -66,6 +62,12 @@
       "installerIcon": "ui/icon.ico",
       "uninstallerIcon": "ui/icon.ico",
       "allowElevation": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "guard/SkilltimateGuard.exe",
+        "to": "guard/SkilltimateGuard.exe"
+      }
+    ]
   }
 }

@@ -121,4 +121,21 @@ button:disabled {
   main {
     padding: 24px;
   }
+}#actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#actions[hidden] {
+  display: none;
+}
+button.ghost {
+  background: #ffffffbf;
+  color: #181722;
+}
+button.ghost:hover {
+  background: #fff;
+}
+button:disabled {
+  cursor: default;
 }

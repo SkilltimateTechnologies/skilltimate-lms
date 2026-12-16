@@ -17,8 +17,8 @@ export default function ExamDownload() {
           Download Exam Client Setup
         </span>
         <span id="client-platform">
-          Windows x64 · v4.1 · Install once, then open Skilltimate Exams.
-          Requires Windows Take a Test.
+          Windows x64 · v5.3 · Install once, then open Skilltimate Exams. Your
+          screen is locked to the exam until you exit.
         </span>
       </span>
     </a>
