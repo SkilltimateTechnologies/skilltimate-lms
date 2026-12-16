@@ -57,7 +57,9 @@ export default function ExamCards({
                     ) +
                     " min left"
                   : latest
-                    ? `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
+                    ? latest.scaledScore === null
+                      ? "Submitted · results after the exam ends"
+                      : `Last score: ${latest.scaledScore}/1000 · ${mine.length} ${mine.length === 1 ? "attempt" : "attempts"}`
                     : isPractice(e)
                       ? "Unlimited attempts"
                       : scheduleLabel(e.startsAt, e.endsAt)}

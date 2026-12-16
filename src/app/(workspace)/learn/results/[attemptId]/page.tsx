@@ -64,11 +64,7 @@ export default async function ResultPage({
     (q) =>
       filter === "all" || (filter === "missed" ? !q.isCorrect : q.isFlagged),
   );
-  const when = (ms: number) =>
-    new Date(ms).toLocaleString("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+  const when = (ms: number) => examDate(ms) + " IST";
   return (
     <div className="exam-page">
       <Link className="exam-back" href={examList}>
@@ -76,34 +72,45 @@ export default async function ResultPage({
         All exams
       </Link>
       <ReportBrand
-        caption={`Score report · ${session.user.name} · ${exam.certCode}`}
+        caption={`${reviewAt ? "Exam" : "Score report"} · ${session.user.name} · ${exam.certCode}`}
       />
       <div className="main-head">
         <h1>{exam.title}</h1>
       </div>
       <section className="panel exam-outcome">
         <div>
-          <h2 data-pass={!!attempt.passed}>
-            {attempt.passed ? (
-              <>
+          {reviewAt ? (
+            <>
+              <h2>
                 <CheckCircle2 />
-                Passed
-              </>
-            ) : (
-              "Below pass mark"
-            )}{" "}
-            · {attempt.scaledScore}/1000
-          </h2>
-          <p>
-            {reviewAt ? (
-              `Your score is saved. Pass mark: ${exam.passScaled}/1000.`
-            ) : (
-              <>
+                Exam submitted
+              </h2>
+              <p>
+                Your answers are saved. You can check your results at{" "}
+                <strong>{examDate(reviewAt)} IST</strong>, or any time after
+                that under <strong>Results</strong> in your Skilltimate Learn
+                account.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 data-pass={!!attempt.passed}>
+                {attempt.passed ? (
+                  <>
+                    <CheckCircle2 />
+                    Passed
+                  </>
+                ) : (
+                  "Below pass mark"
+                )}{" "}
+                · {attempt.scaledScore}/1000
+              </h2>
+              <p>
                 {correct} correct, {review.length - correct - skipped}{" "}
                 incorrect, {skipped} skipped. Pass mark: {exam.passScaled}/1000.
-              </>
-            )}
-          </p>
+              </p>
+            </>
+          )}
           <div className="exam-facts">
             <span>
               {attempt.status === "auto_submitted"
@@ -132,18 +139,11 @@ export default async function ResultPage({
           <StartExam examId={exam.id} resume={false} label="Retake" />
         )}
       </section>
-      {reviewAt ? (
+      {!reviewAt && mode === "desktop" && (
         <p className="pdf-note">
-          Answers and explanations unlock in Results at {examDate(reviewAt)}{" "}
-          IST.
+          Your score is saved. To download your answers and explanations,
+          choose <strong>Results → Download PDF</strong> in Learn.
         </p>
-      ) : (
-        mode === "desktop" && (
-          <p className="pdf-note">
-            Your score is saved. To download your answers and explanations,
-            choose <strong>Results → Download PDF</strong> in Learn.
-          </p>
-        )
       )}
       {!show && <PassBurst fromExam />}
       {topics.length > 0 && (

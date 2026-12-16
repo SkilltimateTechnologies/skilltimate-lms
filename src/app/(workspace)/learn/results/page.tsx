@@ -79,12 +79,19 @@ export default async function Results() {
                       )}
                     </div>
                   </div>
-                  <div className="result-score">
-                    <strong>{row.scaledScore}/1000</strong>
-                    <span data-pass={!!row.passed}>
-                      {row.passed ? "Passed" : "Below pass mark"}
-                    </span>
-                  </div>
+                  {row.scaledScore === null ? (
+                    <div className="result-score">
+                      <strong>Submitted</strong>
+                      <span>Results at {examDate(row.endsAt ?? now)} IST</span>
+                    </div>
+                  ) : (
+                    <div className="result-score">
+                      <strong>{row.scaledScore}/1000</strong>
+                      <span data-pass={!!row.passed}>
+                        {row.passed ? "Passed" : "Below pass mark"}
+                      </span>
+                    </div>
+                  )}
 
                   {mode === "desktop" ? (
                     <Link
@@ -95,7 +102,7 @@ export default async function Results() {
                     </Link>
                   ) : row.endsAt && row.endsAt > now ? (
                     <span className="mut">
-                      PDF available {examDate(row.endsAt)} IST
+                      Score and PDF available {examDate(row.endsAt)} IST
                     </span>
                   ) : (
                     <ResultDownload

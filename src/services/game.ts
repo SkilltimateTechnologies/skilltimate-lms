@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
  *   Mock passed (≥700) ......... +30 XP bonus
  */
 import { XP_RULES } from "@/lib/xp";
+import { resultsHidden } from "@/lib/exam-time";
 
 const LEVELS = [0, 60, 150, 280, 460, 700, 1000, 1360, 1780, 2260, 2800];
 
@@ -19,12 +20,15 @@ function dayKey(ms: number) {
 export async function playerStats(userId: string) {
   const [progress, attempts] = await Promise.all([
     db.query.lessonProgress.findMany({ columns: { completedAt: true }, where: and(eq(schema.lessonProgress.userId, userId), eq(schema.lessonProgress.status, "completed")) }),
-    db.query.examAttempts.findMany({ columns: { submittedAt: true, passed: true }, where: and(eq(schema.examAttempts.userId, userId), isNotNull(schema.examAttempts.submittedAt)) }),
+    db.select({ submittedAt: schema.examAttempts.submittedAt, passed: schema.examAttempts.passed, endsAt: schema.exams.endsAt })
+      .from(schema.examAttempts).innerJoin(schema.exams, eq(schema.exams.id, schema.examAttempts.examId))
+      .where(and(eq(schema.examAttempts.userId, userId), isNotNull(schema.examAttempts.submittedAt))),
   ]);
 
   const lessonsDone = progress.length;
   const attemptsDone = attempts.length;
-  const passes = attempts.filter((a) => a.passed).length;
+  // The pass bonus would give away a fixed paper's result before its window ends.
+  const passes = attempts.filter((a) => a.passed && !resultsHidden(null, a.endsAt)).length;
   const xp = lessonsDone * XP_RULES.lesson + attemptsDone * XP_RULES.attempt + passes * XP_RULES.pass;
 
   let level = 1;
