@@ -24,6 +24,21 @@ function request(
     keepalive: action === "end",
   });
 }
+// A renewal answered after a sign-in would replace the pass issued for the new session with
+// one for "nobody signed in", and the next check would end secure mode. A session change
+// waits for the renewal in flight and holds the next one until it has finished.
+let renewal: Promise<unknown> | undefined;
+let paused = 0;
+let resume: (() => void) | undefined;
+export async function withLeasePaused<T>(change: () => Promise<T>): Promise<T> {
+  paused++;
+  try {
+    await renewal?.catch(() => {});
+    return await change();
+  } finally {
+    if (!--paused) resume?.();
+  }
+}
 function Screen({
   error,
   signedOut = false,
@@ -201,7 +216,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       void request("end").catch(() => {});
     };
     async function verify() {
-      if (!active || away || checking === generation) return;
+      if (!active || away || paused || checking === generation) return;
       const turn = generation;
       checking = turn;
       const current = () => {
@@ -215,8 +230,9 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
         if (!current()) return;
         if (!secure)
           return stop("Secure mode could not be confirmed.");
+        if (paused) return;
         const id = paper();
-        const res = await request(
+        const sent = request(
           "refresh",
           undefined,
           id
@@ -227,6 +243,8 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
               }
             : undefined,
         );
+        renewal = sent;
+        const res = await sent;
         if (!current()) return;
         if (res.status >= 500) return retryConnection();
         if (!res.ok) return stop("Your secure session has expired.");
@@ -295,6 +313,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       away = true;
       setReady(false);
     }
+    resume = () => void verify();
     if (away) waitForFocus();
     else void verify();
     const timer = setInterval(verify, 15000);
@@ -307,6 +326,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", sync);
     return () => {
       active = false;
+      resume = undefined;
       clearProbe();
       window.clearTimeout(focusTimer);
       clearInterval(timer);

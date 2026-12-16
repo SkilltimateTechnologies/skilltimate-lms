@@ -74,6 +74,11 @@ app.whenReady().then(async () => {
     const signIn = async (password) => {
       await until(() => js(`!!document.querySelector('#username')&&!!document.querySelector('#password')&&new URL(location.href).search===''`), 40000, "sign-in form");
       await type("#username", "student@example.invalid"); await type("#password", password);
+      if (process.env.SKILLTIMATE_QA_RACE === "1") {
+        // Start a secure-mode renewal whose answer the test proxy holds back, then sign in at once.
+        await js(`fetch('/__qa/arm').then(r=>r.text())`);
+        await js(`window.dispatchEvent(new Event('online'))`); await sleep(250);
+      }
       await press(`[...document.querySelectorAll('form button[type=submit],form button.btn')].pop()`);
     };
     const chosen = () => js(`[...document.querySelectorAll('.paper-option input')].findIndex(i=>i.checked)`);

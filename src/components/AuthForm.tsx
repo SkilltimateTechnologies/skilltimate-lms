@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { withLeasePaused } from "./AssessmentGuard";
 export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
   const search = useSearchParams();
   const [saved, setSaved] = useState(false);
@@ -31,7 +32,9 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
             newPassword: password,
             revokeOtherSessions: true,
           })
-        : await authClient.signIn.email({ email, password });
+        : await withLeasePaused(() =>
+            authClient.signIn.email({ email, password }),
+          );
       if (r.error) {
         setError(
           !change && (r.error.status === 401 || r.error.code === "INVALID_EMAIL")

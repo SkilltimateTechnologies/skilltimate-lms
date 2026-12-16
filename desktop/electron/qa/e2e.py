@@ -7,6 +7,7 @@ submit, results, Finish & exit. Nothing changes on screen.
   --setup               hidden: a student with a temporary password sets a new one inside the client first
   --resume              hidden: the app closes mid-exam; reopened, the same attempt and deadline continue
   --soak                hidden: stays on the paper for 80 s, longer than the session lease
+  --signin-race         hidden: a secure-mode renewal is answered after the sign-in (slow network)
   --offline             no server: the status page, Try again and Exit
   --emergency           live (about 5 s), no server: Ctrl+Alt+Shift+Q ends the session
   --production-signin   hidden desktop, the real LMS, stops at the sign-in page; never logs in
@@ -20,12 +21,15 @@ here = Path(__file__).resolve().parent.parent
 lms = Path(os.environ.get('SKILLTIMATE_LMS') or here.parent.parent)
 live, offline, production = '--live' in sys.argv, '--offline' in sys.argv, '--production-signin' in sys.argv
 setup, resume, soak = '--setup' in sys.argv, '--resume' in sys.argv, '--soak' in sys.argv
+race = '--signin-race' in sys.argv
 emergency = '--emergency' in sys.argv
 if emergency: live = offline = True
 guard = here / 'guard' / 'SkilltimateGuard.exe'
 guard_log = Path(os.environ['LOCALAPPDATA']) / 'Skilltimate Exams' / 'guard.log'
 with socket.socket() as sock:
     sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1', 0)); inner = sock.getsockname()[1]
 url = f'http://127.0.0.1:{port}'
 ok = False
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -62,7 +66,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         senv = dict(os.environ, ZAVUDEV_API_KEY='', ZAVU_EMAIL_SENDER_ID='', ZAVU_EMAIL_FROM='', LMS_EMAIL_SETUP='off', LMS_EXAM_SWEEP='off', LMS_REPORT_EMAIL='off',
                     DATABASE_URL='file:' + fn.as_posix(), TURSO_AUTH_TOKEN='', BETTER_AUTH_URL=url, BETTER_AUTH_SECRET=secrets.token_hex(36))
         assert senv['DATABASE_URL'].startswith('file:') and 'exam.db' in senv['DATABASE_URL'] and not senv['TURSO_AUTH_TOKEN'] and senv['BETTER_AUTH_URL'] == url
-        server = subprocess.Popen(['node', 'node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', str(port)], env=senv, cwd=lms, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = subprocess.Popen(['node', 'node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', str(inner if race else port)], env=senv, cwd=lms, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if race:
+            env['SKILLTIMATE_QA_RACE'] = '1'
+            proxy_log = open(folder / 'proxy.log', 'w')
+            proxy = subprocess.Popen(['node', str(here / 'qa' / 'race-proxy.cjs'), str(port), str(inner)], stdout=proxy_log, stderr=subprocess.STDOUT)
         for _ in range(80):
             try:
                 if urllib.request.urlopen(url + '/', timeout=2).status == 200: break
@@ -112,6 +120,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 print('RESUME same single attempt and deadline:', same); ok = ok and same and 'PASS reopened the same attempt' in text
             if setup: ok = ok and 'PASS first password set' in text
             if soak: ok = ok and 'PASS paper still open after' in text
+            if race:
+                proxy.terminate(); proxy.wait(timeout=10); proxy_log.close()
+                held = (folder / 'proxy.log').read_text(); print('PROXY', held.strip().replace('\n', ' | '))
+                # Fixed behaviour: the sign-in waits for the renewal, so the proxy gives up holding it.
+                ok = ok and 'released by timeout' in held and 'renewals waiting 0' in held
             if live: ok = ok and 'selftest input=SkilltimateExam-' in glog and 'blocked=2' in glog and 'restore True' in glog
         if live and (folder / 'screen-exam.png').exists():
             keep = Path(tempfile.gettempdir()) / 'skilltimate-screen-exam.png'
