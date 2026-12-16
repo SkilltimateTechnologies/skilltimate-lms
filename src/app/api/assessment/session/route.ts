@@ -1,3 +1,4 @@
+import { recordSignal } from "@/services/exam-activity";
 import { markPresence } from "@/services/monitor";
 import { after, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -44,9 +45,18 @@ export async function POST(req: Request) {
   if (session?.user.role === "student") {
     // Presence must not slow down or invalidate a secure session refresh.
     after(async () => {
-      await markPresence(session.session.id, true).catch(() =>
-        console.error("Client activity unavailable"),
-      );
+      const paper = body.paper;
+      await Promise.all([
+        markPresence(session.session.id, true),
+        typeof paper?.id === "string" && paper.id.length <= 128
+          ? recordSignal(
+              session.user,
+              paper.id,
+              paper.opened === true ? "open" : "here",
+              paper.offlineMs,
+            )
+          : Promise.resolve(),
+      ]).catch(() => console.error("Client activity unavailable"));
     });
   }
   res.cookies.set(bindingCookie, lease(token, secret), cookieOptions);

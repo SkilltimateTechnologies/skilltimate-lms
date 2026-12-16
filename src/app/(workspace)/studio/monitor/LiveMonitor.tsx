@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { RefreshCw, Radio, Search } from "lucide-react";
 import { examDate, scheduleLabel } from "@/lib/exam-time";
+import AttemptLog from "@/components/studio/AttemptLog";
+import { activityLabels } from "@/lib/exam-activity";
 import type { MonitorSnapshot } from "@/services/monitor";
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -13,6 +15,7 @@ const time = (ms: number | null) => (ms ? clock.format(ms) : "—");
 type Row = MonitorSnapshot["rows"][number];
 const tests: Record<string, (r: Row) => boolean> = {
   Assigned: () => true,
+  Alerts: (r) => !!r.alert,
   Online: (r) => r.connection !== "Offline",
   "Not started": (r) => r.startedAt === null,
   Started: (r) => r.startedAt !== null,
@@ -100,6 +103,7 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
   }, [exam, now]);
   const chips = [
     "Assigned",
+    "Alerts",
     "Online",
     "Not started",
     "Started",
@@ -107,6 +111,7 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
     "Disconnected",
     "Submitted",
   ];
+  const alerts = rows.filter(tests.Alerts);
   const text = query.trim().toLowerCase();
   const matches = rows.filter(
     (row) =>
@@ -172,6 +177,37 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
             <p role="status">Loading roster…</p>
           ) : (
             <>
+              <div role="status" aria-live="polite">
+                {alerts.length > 0 && (
+                  <div className="mon-warning">
+                    <div>
+                      <b>
+                        {alerts.length}{" "}
+                        {alerts.length === 1
+                          ? "student needs"
+                          : "students need"}{" "}
+                        attention
+                      </b>
+                      <span>
+                        {alerts
+                          .slice(0, 3)
+                          .map((r) => `${r.name}: ${activityLabels[r.alert!]}`)
+                          .join(" · ")}
+                        {alerts.length > 3 ? " …" : ""}
+                      </span>
+                    </div>
+                    <button
+                      className="btn ghost"
+                      onClick={() => {
+                        search("");
+                        setFilter("Alerts");
+                      }}
+                    >
+                      View alerts
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="mon-tabs" role="group" aria-label="Filter roster">
                 {chips.map((label) => (
                   <button
@@ -207,6 +243,7 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
                       <th>Connection</th>
 
                       <th>Exam status</th>
+                      <th>Activity</th>
                       <th>Answered</th>
                       <th>Started</th>
                       <th>Submitted</th>
@@ -231,8 +268,21 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
 
                         <td data-label="Status">
                           <span className="mon-status" data-state={r.state}>
-                            {r.state}
+                            {r.alert ? activityLabels[r.alert] : r.state}
                           </span>
+                        </td>
+                        <td data-label="Activity">
+                          {r.attemptId ? (
+                            <AttemptLog
+                              key={r.attemptId}
+                              attemptId={r.attemptId}
+                              name={r.name}
+                              exam={exam.title}
+                              events={r.events}
+                            />
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td
                           data-label="Answered"
@@ -270,8 +320,9 @@ export default function LiveMonitor({ initial }: { initial: MonitorSnapshot }) {
               </div>
               <p className="mut">
                 All times in IST. Online means Learn or the exam client checked
-                in within the last minute. A missing client signal can mean a
-                network interruption.
+                in within the last minute. An alert means the exam window lost
+                focus, the device reported an outage, or check-ins stopped for a
+                minute. It does not establish why.
               </p>
             </>
           )}

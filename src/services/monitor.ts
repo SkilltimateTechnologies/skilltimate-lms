@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
+import { currentAlert } from "./exam-activity";
 import { visibleExam } from "./exams";
 
 // Online means recent contact from a signed-in session, not proof of attention.
@@ -31,6 +32,7 @@ export async function monitor(
     studentPresence: p,
     courses: c,
     attemptResponses: r,
+    activityLog: l,
   } = schema;
   const now = Date.now();
   const exams = await db
@@ -84,6 +86,10 @@ export async function monitor(
     db
       .select({
         userId: a.userId,
+        attemptId: a.id,
+        signal: l.action,
+        checked: l.createdAt,
+        events: sql<number>`coalesce(json_array_length(${l.detail}),0)`,
         startedAt: a.startedAt,
         deadlineAt: a.deadlineAt,
         submittedAt: a.submittedAt,
@@ -93,6 +99,10 @@ export async function monitor(
         lastSave: sql<number | null>`max(${r.answeredAt})`,
       })
       .from(a)
+      .leftJoin(
+        l,
+        sql`${l.id}='paper:'||${a.id} and ${l.entity}='paper_activity' and ${l.userId}=${a.userId}`,
+      )
       .leftJoin(r, eq(r.attemptId, a.id))
       .where(
         and(
@@ -114,6 +124,14 @@ export async function monitor(
         : (seen?.lastSeen ?? 0) > now - freshness
           ? "LMS"
           : "Offline";
+    const alert =
+      attempt?.status === "in_progress" && attempt.deadlineAt > now
+        ? currentAlert(
+            attempt.signal,
+            attempt.checked ?? attempt.startedAt,
+            now,
+          )
+        : null;
     const state = !attempt
       ? "Not started"
       : attempt.status === "auto_submitted"
@@ -122,11 +140,22 @@ export async function monitor(
           ? "Submitted"
           : attempt.deadlineAt <= now
             ? "Finalizing"
-            : connection === "Exam client"
-              ? "Writing"
-              : "Disconnected";
+            : alert === "away" || alert === "left"
+              ? "Away"
+              : alert
+                ? "Disconnected"
+                : connection === "Exam client"
+                  ? "Writing"
+                  : "Disconnected";
     return {
       ...person,
+      alert,
+      attemptId: attempt?.attemptId ?? null,
+      events:
+        (attempt?.events ?? 0) +
+        (attempt ? 1 : 0) +
+        (attempt?.submittedAt ? 1 : 0) +
+        (alert === "missing" ? 1 : 0),
       connection,
       state,
       lastSeen: seen?.lastSeen ?? null,

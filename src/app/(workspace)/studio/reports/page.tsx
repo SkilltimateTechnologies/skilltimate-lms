@@ -1,3 +1,4 @@
+import AttemptLog from "@/components/studio/AttemptLog";
 import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -163,6 +164,14 @@ export default async function Reports({
                         <td data-label={columns[1]}>
                           {row.exam}
                           <small>{row.code}</small>
+                          {user.role === "admin" && (
+                            <AttemptLog
+                              key={row.attemptId}
+                              attemptId={row.attemptId}
+                              name={row.name}
+                              exam={row.exam}
+                            />
+                          )}
                         </td>
                         <td data-label={columns[2]}>{date(row.submitted)}</td>
                         <td data-label={columns[3]}>{row.score}/1000</td>

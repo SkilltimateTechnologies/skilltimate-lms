@@ -1,0 +1,60 @@
+.exam-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: #5034ad;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+}
+.exam-history:hover,
+.exam-history:focus-visible {
+  background: #eae3ff;
+}
+.exam-history-body {
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+.exam-history-body h2 {
+  font-size: 1.18rem;
+  margin: 0 0 6px;
+}
+.exam-history-body p {
+  font-size: 0.9rem;
+  color: #555368;
+  line-height: 1.5;
+  margin: 4px 0 14px;
+}
+.exam-history-body ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.exam-history-body li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  background: #d6f9e5;
+  color: #095a45;
+  padding: 12px 14px;
+  border-radius: 13px;
+  font-size: 0.89rem;
+}
+.exam-history-body li[data-alert="true"] {
+  background: #fff0cd;
+  color: #714400;
+}
+.exam-history-body time {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -3,11 +3,15 @@ import { useEffect, useState, useRef } from "react";
 import { checkStartup, checkWindows } from "@/lib/windows-assessment";
 import "./exam-desktop.css";
 
-function request(action: "enter" | "refresh" | "end", ticket?: string) {
+function request(
+  action: "enter" | "refresh" | "end",
+  ticket?: string,
+  paper?: { id: string; opened: boolean; offlineMs: number },
+) {
   return fetch("/api/assessment/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ticket, secure: action !== "end" }),
+    body: JSON.stringify({ action, ticket, paper, secure: action !== "end" }),
     signal: AbortSignal.timeout(7000),
     cache: "no-store",
     keepalive: action === "end",
@@ -130,6 +134,7 @@ export function AssessmentEntry() {
 }
 
 export function AssessmentGuard({ children }: { children: React.ReactNode }) {
+  const [reconnecting, setReconnecting] = useState(false);
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -139,8 +144,43 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
     let focusTimer: number | undefined;
     const foreground = () => !document.hidden && document.hasFocus();
     let away = !foreground();
+    const paper = () =>
+      document.querySelector<HTMLElement>(".paper-shell[data-attempt]")?.dataset
+        .attempt;
+    let opened = true;
+    let lostAt = 0;
+    let retryTimer: number | undefined;
+    function signal(kind: "away" | "left" | "offline" | "interrupted") {
+      const id = paper();
+      if (!active || !id) return;
+      // Best effort only. Missing check-ins are tracked independently on the server.
+      void fetch(`/api/attempts/${encodeURIComponent(id)}/activity`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind }),
+        keepalive: true,
+        cache: "no-store",
+      }).catch(() => {});
+    }
+    function offline() {
+      if (!lostAt) {
+        lostAt = Date.now();
+        signal("offline");
+      }
+    }
+    function online() {
+      if (active && !away) void verify();
+    }
+    function retryConnection() {
+      offline();
+      setReconnecting(true);
+      setReady(false);
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(online, 4000);
+    }
     const stop = (message: string) => {
       if (!active) return;
+      signal("interrupted");
       active = false;
       setError(message);
       setReady(false);
@@ -158,21 +198,35 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
           return stop(
             "Windows could not confirm that other apps are restricted.",
           );
-        const res = await request("refresh");
+        const id = paper();
+        const res = await request(
+          "refresh",
+          undefined,
+          id
+            ? {
+                id,
+                opened,
+                offlineMs: lostAt ? Math.max(1, Date.now() - lostAt) : 0,
+              }
+            : undefined,
+        );
         if (!current()) return;
+        if (res.status >= 500) return retryConnection();
         if (!res.ok) return stop("Your secure session has expired.");
+        if (id) opened = false;
+        lostAt = 0;
+        setReconnecting(false);
+        window.clearTimeout(retryTimer);
         setReady(true);
       } catch {
-        if (current())
-          stop(
-            "The secure connection was interrupted. Only answers already saved are guaranteed.",
-          );
+        if (current()) retryConnection();
       } finally {
         if (checking === turn) checking = undefined;
       }
     }
     function cover() {
       if (!active || away) return;
+      signal("away");
       away = true;
       // Ignore any Windows or network result that predates this interruption.
       const turn = ++generation;
@@ -196,6 +250,7 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       void verify();
     }
     function leave() {
+      signal("left");
       window.clearTimeout(focusTimer);
       generation++;
       away = true;
@@ -203,6 +258,8 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
     }
     void verify();
     const timer = setInterval(verify, 15000);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     window.addEventListener("blur", cover);
     window.addEventListener("focus", sync);
     window.addEventListener("pagehide", leave);
@@ -212,6 +269,9 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       active = false;
       window.clearTimeout(focusTimer);
       clearInterval(timer);
+      window.clearTimeout(retryTimer);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
       window.removeEventListener("blur", cover);
       window.removeEventListener("focus", sync);
       window.removeEventListener("pagehide", leave);
@@ -224,7 +284,23 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       <div hidden={!ready || !!error} inert={!ready || !!error}>
         {children}
       </div>
-      {(!ready || error) && <Screen error={error} />}
+      {reconnecting && !error ? (
+        <main className="assessment-check" role="status">
+          <img
+            src="/brand/logo.png"
+            width="164"
+            height="38"
+            alt="Skilltimate"
+          />
+          <h1>Connection interrupted</h1>
+          <p>
+            Reconnecting automatically. Your timer keeps running. Only saved
+            answers are confirmed.
+          </p>
+        </main>
+      ) : (
+        (!ready || error) && <Screen error={error} />
+      )}
     </>
   );
 }

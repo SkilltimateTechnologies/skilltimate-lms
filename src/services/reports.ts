@@ -18,6 +18,7 @@ type Progress = Person & {
   best: number | null;
 };
 type Result = Person & {
+  attemptId: string;
   exam: string;
   submitted: number;
   score: number;
@@ -36,7 +37,7 @@ export function studentReport(
  ${student ? sql`and u.id=${student}` : sql``}
  ${batch ? sql`and exists (select 1 from batch_members bm where bm.user_id=u.id and bm.batch_id=${batch})` : sql``}`;
   if (view === "exams")
-    return db.all<Result>(sql`select u.id as userId,u.name,u.email,c.title as course,c.cert_code as code,e.title as exam,a.submitted_at as submitted,a.scaled_score as score,a.passed
+    return db.all<Result>(sql`select a.id as attemptId,u.id as userId,u.name,u.email,c.title as course,c.cert_code as code,e.title as exam,a.submitted_at as submitted,a.scaled_score as score,a.passed
  from exam_attempts a join exams e on e.id=a.exam_id join courses c on c.id=e.course_id join user u on u.id=a.user_id
  where ${where} and a.status in ('submitted','auto_submitted') and a.scaled_score is not null
  order by a.submitted_at desc,u.name`);
