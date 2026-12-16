@@ -1,5 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ExamVisible } from "./ExamVisibility";
+import { readPosition, savePosition, tabStorage, type ReviewFilter } from "@/lib/exam-position";
 import {
   ArrowDown,
   ArrowUp,
@@ -241,9 +243,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const [remaining, setRemaining] = useState(
     attempt.deadlineAt - attempt.serverNow,
   );
-  const [reviewFilter, setReviewFilter] = useState<
-    "all" | "flagged" | "unanswered"
-  >("all");
+  const visible = useContext(ExamVisible);
+  const restored = useRef(false);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -423,7 +425,39 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       window.clearTimeout(typing.current);
     };
   }, [attempt.deadlineAt, attempt.serverNow, result, flush]);
+  // Restore only after the server has returned this owned, active attempt
+  // and the secure host has confirmed it is safe to show the paper.
+  useLayoutEffect(() => {
+    if (restored.current || !visible || locked) return;
+    restored.current = true;
+    const storage = tabStorage();
+    const saved = readPosition(storage, attempt.id, { count: paper.length, flagged, left });
+    if (!saved) {
+      savePosition(storage, attempt.id, index, null);
+      return;
+    }
+    setIndex(saved.index);
+    if (saved.filter) {
+      setReviewFilter(saved.filter);
+      review.current?.showModal();
+    }
+  }, [attempt.id, visible, locked, index, paper.length, flagged, left]);
+
+  function showReview(filter: ReviewFilter) {
+    if (locked || !visible) return;
+    if (!review.current?.open) {
+      void flush();
+      review.current?.showModal();
+    }
+    setReviewFilter(filter);
+    savePosition(tabStorage(), attempt.id, index, filter);
+  }
+  function closeReview() {
+    savePosition(tabStorage(), attempt.id, index, null);
+    review.current?.close();
+  }
   function jump(i: number) {
+    savePosition(tabStorage(), attempt.id, i, null);
     void flush();
     review.current?.close();
     setIndex(i);
@@ -534,11 +568,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           <button
             className="btn ghost"
             disabled={locked}
-            onClick={() => {
-              void flush();
-              setReviewFilter("all");
-              review.current?.showModal();
-            }}
+            onClick={() => showReview("all")}
           >
             <ListChecks />
             Review{flagged > 0 ? ` (${flagged})` : ""}
@@ -559,11 +589,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             <button
               className="btn"
               disabled={locked}
-              onClick={() => {
-                void flush();
-                setReviewFilter("all");
-                review.current?.showModal();
-              }}
+              onClick={() => showReview("all")}
             >
               Finish
             </button>
@@ -572,6 +598,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
       </footer>
       <dialog
         ref={review}
+        onCancel={closeReview}
         className="paper-dialog"
         aria-labelledby="paper-review"
       >
@@ -581,7 +608,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             className="btn ghost"
             disabled={locked}
             aria-label="Close review"
-            onClick={() => review.current?.close()}
+            onClick={closeReview}
           >
             <X />
           </button>
@@ -598,7 +625,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           <button
             type="button"
             aria-pressed={reviewFilter === "all"}
-            onClick={() => setReviewFilter("all")}
+            onClick={() => showReview("all")}
           >
             All ({paper.length})
           </button>
@@ -606,7 +633,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             type="button"
             aria-pressed={reviewFilter === "flagged"}
             disabled={!flagged}
-            onClick={() => setReviewFilter("flagged")}
+            onClick={() => showReview("flagged")}
           >
             Review later ({flagged})
           </button>
@@ -614,7 +641,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             type="button"
             aria-pressed={reviewFilter === "unanswered"}
             disabled={!left}
-            onClick={() => setReviewFilter("unanswered")}
+            onClick={() => showReview("unanswered")}
           >
             Unanswered ({left})
           </button>
@@ -653,7 +680,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
           <button
             className="btn ghost"
             disabled={locked}
-            onClick={() => review.current?.close()}
+            onClick={closeReview}
           >
             Keep working
           </button>

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { checkStartup, checkWindows } from "@/lib/windows-assessment";
+import { ExamVisible } from "./ExamVisibility";
 import "./exam-desktop.css";
 
 function request(
@@ -325,7 +326,9 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div hidden={!ready || !!error} inert={!ready || !!error}>
-        {children}
+        <ExamVisible.Provider value={ready && !error}>
+          {children}
+        </ExamVisible.Provider>
       </div>
       {reconnecting && !error ? (
         <main className="assessment-check" role="status">
