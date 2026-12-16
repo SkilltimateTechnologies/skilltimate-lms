@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-// Reject the retired shared phrase. Only individual passwords can sign in.
+// Only the numbered demo cohort may present this temporary phrase.
+// Better Auth must still verify the actual stored credential.
 export function isStarter(value: unknown) {
   return (
     typeof value === "string" &&

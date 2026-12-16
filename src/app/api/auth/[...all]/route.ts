@@ -32,7 +32,16 @@ export async function POST(req: Request) {
       .clone()
       .json()
       .catch(() => null);
-    if (path === "/api/auth/sign-in/email" && isStarter(fields?.password)) {
+    if (
+      path === "/api/auth/sign-in/email" &&
+      isStarter(fields?.password) &&
+      !(
+        typeof fields.email === "string" &&
+        /^demo(?:[1-9]|1[0-9]|2[0-5])@skilltimate\.com$/i.test(
+          fields.email.trim(),
+        )
+      )
+    ) {
       return Response.json(
         {
           message:
