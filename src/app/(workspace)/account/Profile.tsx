@@ -7,9 +7,45 @@ import "@/app/(workspace)/studio/bank/author.css";
 import type { readProfile } from "@/services/profile";
 export default function Profile({
   profile,
+  contact,
+  prompt,
 }: {
+  contact?: string | null;
+  prompt: boolean;
   profile: Awaited<ReturnType<typeof readProfile>>;
 }) {
+  const [editing, setEditing] = useState(prompt);
+  const [sent, setSent] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  function closeEmail() {
+    setEditing(false);
+    setSent("");
+    if (prompt) router.replace("/account");
+  }
+  async function changeEmail(fields: FormData) {
+    const email = sent || String(fields.get("personal")).trim();
+    const reply = await fetch("/api/account/personal-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: sent ? "verify" : "request",
+        email,
+        code: fields.get("code"),
+        password: fields.get("password"),
+      }),
+    });
+    if (!reply.ok)
+      throw new Error(
+        (await reply.json().catch(() => null))?.error || "Please try again.",
+      );
+    if (!sent) {
+      setSent(email);
+      return;
+    }
+    closeEmail();
+    setConfirmed(true);
+    router.refresh();
+  }
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const router = useRouter();
@@ -60,10 +96,38 @@ export default function Profile({
         <div>
           <dt>
             <Mail size={18} />
-            Email address
+            {contact === undefined
+              ? "Email address"
+              : "College email · Sign-in ID"}
           </dt>
           <dd>{profile.email}</dd>
         </div>
+        {contact !== undefined && (
+          <div>
+            <dt>
+              <Mail size={18} />
+              Personal email
+            </dt>
+            <dd>
+              {contact || "Not added"}{" "}
+              {contact && <span className="tag ok">Verified</span>}
+              <p className="mut">
+                For password resets and exam reports. Keep signing in with your
+                college email.
+              </p>
+              <button
+                type="button"
+                className="btn small ghost"
+                onClick={() => {
+                  setConfirmed(false);
+                  setEditing(true);
+                }}
+              >
+                {contact ? "Change personal email" : "Add personal email"}
+              </button>
+            </dd>
+          </div>
+        )}
         <div>
           <dt>
             <Phone size={18} />
@@ -72,6 +136,82 @@ export default function Profile({
           <dd>{profile.phone || "Not added"}</dd>
         </div>
       </dl>
+      {confirmed && (
+        <p role="status">
+          Personal email verified. Your sign-in ID hasn’t changed.
+        </p>
+      )}
+      {editing && (
+        <Editor
+          key={sent || "request"}
+          title={sent ? "Verify personal email" : "Add personal email"}
+          action={sent ? "Verify and save" : "Send verification code"}
+          close={closeEmail}
+          save={changeEmail}
+        >
+          {sent ? (
+            <>
+              <p role="status" style={{ overflowWrap: "anywhere" }}>
+                Enter the six-digit code sent to <strong>{sent}</strong>. It
+                expires in 10 minutes.
+              </p>
+              <label>
+                Verification code
+                <input
+                  className="input"
+                  name="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                />
+              </label>
+              <label>
+                Current LMS password
+                <input
+                  type="password"
+                  className="input"
+                  name="password"
+                  autoComplete="current-password"
+                  maxLength={128}
+                  required
+                />
+              </label>
+              <button
+                className="btn small ghost"
+                type="button"
+                onClick={() => setSent("")}
+              >
+                Change address or request a new code
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                {prompt ? "Password saved. " : ""}Your college email stays your
+                sign-in ID. Add an inbox you can open for password resets and
+                exam reports.
+              </p>
+              <label>
+                Personal email
+                <input
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  name="personal"
+                  required
+                  maxLength={254}
+                  placeholder="you@example.com"
+                />
+              </label>
+              <p className="mut">
+                We’ll send a verification code only to this address.
+              </p>
+            </>
+          )}
+        </Editor>
+      )}
       {saved && (
         <span role="status" className="tag ok">
           Profile saved

@@ -1,4 +1,3 @@
-import { mailReady } from "@/services/zavu";
 import { openRequests } from "@/services/course-interest";
 import { requireRole } from "@/lib/session";
 import { listPeople } from "@/services/studio";
@@ -25,7 +24,6 @@ export default async function PeoplePage({
   return (
     <PeopleManager
       startOnBatches={(await searchParams).tab === "batches"}
-      emailStarter={mailReady()}
       canCreate={user.role === "admin"}
       users={users}
       courses={courses}

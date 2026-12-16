@@ -59,7 +59,7 @@ test("Students must personalize each temporary password; resets are admin-only, 
       finishSetup(learner, { ...body, newPassword: "short" }),
       { status: 422 },
     );
-    process.env.LMS_EMAIL_SETUP="required"; // legacy setting must not revive college OTP
+    process.env.LMS_EMAIL_SETUP = "required"; // legacy setting must not revive college OTP
     await finishSetup(learner, body);
     assert.equal(await needsSetup(learner), false);
     assert.equal((await db.query.session.findMany()).length, 0);

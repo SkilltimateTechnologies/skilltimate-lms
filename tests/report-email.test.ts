@@ -42,8 +42,18 @@ before(async () => {
       updatedAt: new Date(),
     })),
   );
-  await db.$client.executeMultiple(readFileSync("drizzle/0006_personal_email.sql","utf8"));
-  await db.insert(s.personalEmails).values([learner,other].map(({id})=>({userId:id,email:`${id}-home@example.test`,verifiedAt:Date.now()})));
+  await db.$client.executeMultiple(
+    readFileSync("drizzle/0006_personal_email.sql", "utf8"),
+  );
+  await db
+    .insert(s.personalEmails)
+    .values(
+      [learner, other].map(({ id }) => ({
+        userId: id,
+        email: `${id}-home@example.test`,
+        verifiedAt: Date.now(),
+      })),
+    );
   await db.insert(s.courses).values({
     id: "c",
     slug: "course",
@@ -167,9 +177,17 @@ test("email: no early release, stale recipients or duplicate reports; practice o
   await assert.rejects(requestPracticeReport(admin, token, key), {
     status: 403,
   });
-  await db.delete(s.personalEmails).where(eq(s.personalEmails.userId,learner.id));
-  await assert.rejects(requestPracticeReport(who,token,key),{status:403});
-  await db.insert(s.personalEmails).values({userId:learner.id,email:"replacement@example.test",verifiedAt:Date.now()});
+  await db
+    .delete(s.personalEmails)
+    .where(eq(s.personalEmails.userId, learner.id));
+  await assert.rejects(requestPracticeReport(who, token, key), { status: 403 });
+  await db
+    .insert(s.personalEmails)
+    .values({
+      userId: learner.id,
+      email: "replacement@example.test",
+      verifiedAt: Date.now(),
+    });
   await requestPracticeReport(who, token, key);
   await requestPracticeReport(who, token, key);
   fail = true;
@@ -181,7 +199,7 @@ test("email: no early release, stale recipients or duplicate reports; practice o
   now += 120000;
   await dispatchReports();
   assert.equal(sent.length, 3);
-  assert.equal(sent[2].to,"replacement@example.test");
+  assert.equal(sent[2].to, "replacement@example.test");
   assert.match(sent[2].text, /1000\/1000/);
   await requestPracticeReport(who, token, key);
   await dispatchReports();

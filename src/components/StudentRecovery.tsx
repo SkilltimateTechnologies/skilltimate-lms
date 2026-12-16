@@ -3,22 +3,17 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import "./student-recovery.css";
 type Props = {
-  purpose: "first" | "recovery";
   initialEmail: string;
   back: () => void;
 };
-export default function StudentRecovery({
-  purpose,
-  initialEmail,
-  back,
-}: Props) {
+export default function StudentRecovery({ initialEmail, back }: Props) {
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, warn] = useState("");
   const [wait, setWait] = useState(0);
   const [visible, show] = useState(false);
-  const first = purpose === "first";
+  const purpose = "recovery";
   useEffect(() => {
     if (wait > 0) {
       const t = setTimeout(() => setWait(wait - 1), 1000);
@@ -39,7 +34,6 @@ export default function StudentRecovery({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
-          purpose,
           email,
           code: form?.get("code"),
           newPassword: form?.get("password"),
@@ -68,22 +62,16 @@ export default function StudentRecovery({
         else void send("request");
       }}
     >
-      <h1>
-        {first
-          ? "Set your password"
-          : sent
-            ? "Reset your password"
-            : "Forgot password?"}
-      </h1>
+      <h1>{sent ? "Reset your password" : "Forgot password?"}</h1>
       {!sent ? (
         <>
           <p>
-            {first
-              ? "Verify your student email before choosing a personal password."
-              : "Enter your registered student email to request a six-digit reset code."}
+            Enter your college sign-in email. We’ll send the code to your
+            verified personal email. If you haven’t added one, ask your
+            administrator for a temporary password.
           </p>
           <label className="field">
-            Student email
+            College sign-in email
             <input
               name="email"
               type="email"
@@ -101,11 +89,8 @@ export default function StudentRecovery({
       ) : (
         <>
           <p role="status">
-            {first
-              ? "If this student account still needs setup"
-              : "If this email is registered to a student"}
-            , check <strong>{email}</strong> for a code. It expires in 10
-            minutes.
+            If you have a verified personal email, check that inbox for your
+            code. It expires in 10 minutes.
           </p>
           <div className="recovery-code">
             <label className="field">

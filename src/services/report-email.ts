@@ -9,10 +9,16 @@ import { resultKey } from "@/lib/result-key";
 import { listMyResults, visibleExam } from "./exams";
 import { deliverEmail, mailReady } from "./zavu";
 
-const { activityLog: log, examAttempts: a, exams: e, user: u } = schema;
+const {
+  activityLog: log,
+  examAttempts: a,
+  exams: e,
+  user: u,
+  personalEmails: p,
+} = schema;
 const verified = and(
   eq(u.role, "student"),
-  eq(u.emailVerified, true),
+
   sql`coalesce(${u.banned},0) = 0`,
 );
 
@@ -21,7 +27,8 @@ export async function requestPracticeReport(
   token: string,
   key: string,
 ) {
-  if (user.role !== "student" || isTestStudent(user)) throw new AuthError("Forbidden", 403);
+  if (user.role !== "student" || isTestStudent(user))
+    throw new AuthError("Forbidden", 403);
   if (!reportMailEnabled() || !mailReady())
     throw new AuthError(
       "Email reports are unavailable. You can still download the PDF.",
@@ -30,6 +37,7 @@ export async function requestPracticeReport(
   const [student] = await db
     .select({ id: u.id })
     .from(u)
+    .innerJoin(p, eq(p.userId, u.id))
     .where(and(eq(u.id, user.id), verified));
   if (!student)
     throw new AuthError("A verified student email is required.", 403);
@@ -102,7 +110,7 @@ export function reportEmail(r: Summary) {
 async function sendReport(userId: string, attemptId: string) {
   const [row] = await db
     .select({
-      email: u.email,
+      email: p.email,
       title: e.title,
       mode: e.mode,
       startsAt: e.startsAt,
@@ -114,6 +122,7 @@ async function sendReport(userId: string, attemptId: string) {
     })
     .from(a)
     .innerJoin(u, eq(u.id, a.userId))
+    .innerJoin(p, eq(p.userId, u.id))
     .innerJoin(e, eq(e.id, a.examId))
     .where(
       and(

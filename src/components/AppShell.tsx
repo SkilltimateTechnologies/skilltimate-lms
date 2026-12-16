@@ -63,7 +63,7 @@ export default function AppShell({
   const accountHref = staff && !studio ? "/account?view=learn" : "/account";
   const links = studio
     ? role === "admin"
-      ? [...teacher.slice(0, 4), live, ...teacher.slice(4)]
+      ? [teacher[0], live, ...teacher.slice(1)]
       : teacher
     : learner;
   useEffect(() => {

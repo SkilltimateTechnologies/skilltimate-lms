@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-// This public onboarding phrase selects an email challenge. It is never a login credential.
+// Reject the retired shared phrase. Only individual passwords can sign in.
 export function isStarter(value: unknown) {
   return (
     typeof value === "string" &&

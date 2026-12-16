@@ -9,12 +9,12 @@ export function mailReady() {
 }
 
 const messages = {
-  first: {
-    subject: "Your Skilltimate verification code",
-    title: "Verify your email",
+  personal: {
+    subject: "Verify your Skilltimate personal email",
+    title: "Verify your personal email",
     instruction:
-      "Enter this code on Skilltimate Learn to verify your email and choose your password.",
-    note: "If you didn’t start signing in, ignore this email.",
+      "Enter this code in Account on Skilltimate Learn to receive password resets and exam reports here. Your college sign-in stays the same.",
+    note: "If you didn’t request this change, ignore this email.",
     color: "#e5dfff",
     friend: "pixel",
   },
@@ -26,15 +26,6 @@ const messages = {
     note: "Didn’t request a reset? Ignore this email. Your password hasn’t changed.",
     color: "#def3ff",
     friend: "tempo",
-  },
-  setup: {
-    subject: "Your Skilltimate code to set a new password",
-    title: "Choose a new password",
-    instruction:
-      "Use this code to verify your email, then choose a personal password to replace your temporary one.",
-    note: "If you didn’t start this step, contact your course administrator.",
-    color: "#fff7ba",
-    friend: "ace",
   },
 };
 

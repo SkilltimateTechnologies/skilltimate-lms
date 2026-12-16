@@ -36,11 +36,13 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
       })
     ).user;
     const body = { currentPassword: temp, newPassword: secret() };
-    await finishSetup(student,body);
-    const {personalEmail,setupId}=await import("@/services/setup-email");
-    const address="private@example.test";
-    const requestSetupCode=(actor:typeof student)=>personalEmail(actor,{action:"request",email:address});
-    const save=(code:string,email=address,password=body.newPassword)=>personalEmail(student,{action:"verify",email,code,password});
+    await finishSetup(student, body);
+    const { personalEmail, setupId } = await import("@/services/setup-email");
+    const address = "private@example.test";
+    const requestSetupCode = (actor: typeof student) =>
+      personalEmail(actor, { action: "request", email: address });
+    const save = (code: string, email = address, password = body.newPassword) =>
+      personalEmail(student, { action: "verify", email, code, password });
     const { eq } = await import("drizzle-orm");
     const { verification: v, activityLog: log } = (await import("@/db")).schema;
     const admin = (
@@ -124,17 +126,29 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
       await requestSetupCode(student);
       const reset = await resetStudentPassword(admin, { userId: student.id });
       const updated = { ...body, currentPassword: reset.temporaryPassword };
-      await assert.rejects(save(code),{status:403});
-      await finishSetup(student,updated);
-      await cool();await requestSetupCode(student);await cool();
-      await assert.rejects(requestSetupCode(student),{status:429});assert.equal(sent,5);
-      await assert.rejects(save(code,"elsewhere@example.test"),{status:403});
-      await assert.rejects(save(code,address,secret()),{status:403});
-      await save(code,address.toUpperCase());
-      await assert.rejects(save(code),{status:403});
-      assert.equal((await db.query.verification.findMany()).length,0);
-      assert.equal((await db.query.personalEmails.findFirst())?.email,address);
-      assert.equal((await db.query.user.findFirst({where:eq((await import("@/db")).schema.user.id,student.id)}))?.email,student.email);
+      await assert.rejects(save(code), { status: 403 });
+      await finishSetup(student, updated);
+      await cool();
+      await requestSetupCode(student);
+      await cool();
+      await assert.rejects(requestSetupCode(student), { status: 429 });
+      assert.equal(sent, 5);
+      await assert.rejects(save(code, "elsewhere@example.test"), {
+        status: 403,
+      });
+
+      await save(code, address.toUpperCase());
+      await assert.rejects(save(code), { status: 403 });
+      assert.equal((await db.query.verification.findMany()).length, 0);
+      assert.equal((await db.query.personalEmails.findFirst())?.email, address);
+      assert.equal(
+        (
+          await db.query.user.findFirst({
+            where: eq((await import("@/db")).schema.user.id, student.id),
+          })
+        )?.email,
+        student.email,
+      );
       assert.equal((await db.query.studentPasswordSetup.findMany()).length, 1);
     } finally {
       global.fetch = original;

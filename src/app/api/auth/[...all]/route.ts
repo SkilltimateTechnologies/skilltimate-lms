@@ -33,11 +33,10 @@ export async function POST(req: Request) {
       .json()
       .catch(() => null);
     if (path === "/api/auth/sign-in/email" && isStarter(fields?.password)) {
-      // This is a navigation hint, not a session. Do not look up or identify the account.
       return Response.json(
         {
-          code: "FIRST_LOGIN",
-          message: "Verify your student email to set a personal password.",
+          message:
+            "Sign in with your individual temporary password, or your personal password if you’ve already changed it.",
         },
         { status: 403, headers: { "Cache-Control": "no-store" } },
       );

@@ -1,3 +1,4 @@
+import { verifiedPersonalEmail } from "@/services/setup-email";
 import { isTestStudent } from "@/lib/test-student";
 import { examScheduleReady } from "@/services/exam-ready";
 import ExamUnavailable from "@/components/ExamUnavailable";
@@ -22,9 +23,9 @@ export default async function Results() {
     mode !== "desktop" &&
     session.user.role === "student" &&
     !isTestStudent(session.user) &&
-    session.user.emailVerified &&
     reportMailEnabled() &&
-    mailReady();
+    mailReady() &&
+    !!(await verifiedPersonalEmail(session.user.id));
   const now = Date.now();
   const releases = rows.map((r) => r.endsAt ?? 0).filter((t) => t > now);
   return (
@@ -47,7 +48,7 @@ export default async function Results() {
               ? "Leave secure mode and open Results in Learn to download your answer PDFs."
               : "Each PDF includes your answers, the correct answers and explanations."}
             {emailReports &&
-              " Fixed-time score reports are emailed after the exam ends. For practice, choose Email my report on the attempt you want."}
+              " Fixed-time score reports are sent to your verified personal email after the exam ends. For practice, choose Email my report on the attempt you want."}
           </p>
           <section
             aria-label="My exam results"

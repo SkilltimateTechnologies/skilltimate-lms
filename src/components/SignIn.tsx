@@ -5,12 +5,10 @@ import { LockKeyhole, Sparkle, Orbit, Plus } from "lucide-react";
 import FirstPassword from "./FirstPassword";
 export default function SignIn({
   desktop = false,
-  setup = false,
-  verifyEmail = false,
+  setup,
 }: {
   desktop?: boolean;
-  setup?: boolean;
-  verifyEmail?: boolean;
+  setup?: string;
 }) {
   return (
     <main className="welcome">
@@ -43,7 +41,7 @@ export default function SignIn({
             <Brand />
             <Suspense>
               {setup ? (
-                <FirstPassword verifyEmail={verifyEmail} />
+                <FirstPassword email={setup} desktop={desktop} />
               ) : (
                 <AuthForm mode="sign-in" />
               )}

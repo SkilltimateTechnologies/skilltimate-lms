@@ -1,53 +1,20 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 export default function FirstPassword({
-  verifyEmail = false,
+  email,
+  desktop,
 }: {
-  verifyEmail?: boolean;
+  email: string;
+  desktop: boolean;
 }) {
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [wait, setWait] = useState(0);
-  useEffect(() => {
-    if (wait < 1) return;
-    const timer = setTimeout(() => setWait(wait - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
-  async function send() {
-    if (wait || sending || busy) return;
-    setSending(true);
-    warn("");
-    try {
-      const res = await fetch("/api/account/first-password/code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (res.status === 401) {
-        window.location.replace("/");
-        return;
-      }
-      if (!res.ok) {
-        const data = await res.json();
-        warn(data.error || "Please try again.");
-        return;
-      }
-      setSent(true);
-      setWait(60);
-    } catch {
-      warn("Could not connect. Try again.");
-    } finally {
-      setSending(false);
-    }
-  }
   const [busy, setBusy] = useState(false);
   const [error, warn] = useState("");
   const [show, reveal] = useState(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || sending) return;
+    if (busy) return;
     warn("");
     const form = new FormData(e.currentTarget);
     const currentPassword = form.get("current"),
@@ -68,7 +35,6 @@ export default function FirstPassword({
         body: JSON.stringify({
           currentPassword,
           newPassword,
-          code: form.get("code"),
         }),
       });
       if (!res.ok) {
@@ -83,6 +49,15 @@ export default function FirstPassword({
       }
       // The server revoked all previous sessions. Remove the stale browser cookie too.
       await authClient.signOut().catch(() => {});
+      if (!desktop && typeof newPassword === "string") {
+        const result = await authClient.signIn
+          .email({ email, password: newPassword })
+          .catch(() => null);
+        if (result && !result.error) {
+          window.location.replace("/account?setup=personal");
+          return;
+        }
+      }
       window.location.replace("/?password=changed");
     } catch {
       warn("Check your connection and try again.");
@@ -93,47 +68,8 @@ export default function FirstPassword({
     <form onSubmit={submit}>
       <h2 style={{ margin: "0 0 8px" }}>Set your password</h2>
       <p className="mut" style={{ margin: "0 0 18px" }}>
-        {verifyEmail
-          ? "Verify your registered email and choose a new password."
-          : "Replace your temporary password before you start learning."}
+        Replace your individual temporary password. No email code is needed.
       </p>
-      {verifyEmail && (
-        <div className="setup-verification">
-          <label className="field">
-            Email code
-            <input
-              className="input"
-              type="text"
-              name="code"
-              placeholder="6 digits"
-              inputMode="numeric"
-              maxLength={6}
-              pattern="[0-9]{6}"
-              autoComplete="one-time-code"
-              required
-            />
-          </label>
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={sending || !!wait || busy}
-            onClick={send}
-          >
-            {sending
-              ? "Sending…"
-              : wait
-                ? `Resend in ${wait}s`
-                : sent
-                  ? "Resend code"
-                  : "Send code"}
-          </button>
-          {sent && (
-            <small role="status">
-              Check your inbox. Only the latest code works, for 10 minutes.
-            </small>
-          )}
-        </div>
-      )}
       <label className="field">
         Temporary password
         <input
@@ -184,7 +120,7 @@ export default function FirstPassword({
           {error}
         </p>
       )}
-      <button className="btn" type="submit" disabled={busy || sending}>
+      <button className="btn" type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save password"}
         <ArrowRight size={18} />
       </button>

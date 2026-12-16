@@ -51,7 +51,7 @@ test("Recovery accepts only a college identifier and sends only to its verified 
     global.fetch = async (url, opts) => {
       assert.equal(url, "https://api.zavu.dev/v2/messages");
       const data = JSON.parse(String(opts?.body));
-      assert.equal(data.to,"personal@example.test");
+      assert.equal(data.to, "personal@example.test");
       assert.ok(!data.text.includes(initial));
       code = data.text.match(/\b\d{6}\b/)[0];
       sentMessages.push(data);
@@ -67,11 +67,23 @@ test("Recovery accepts only a college identifier and sends only to its verified 
     for (const target of [admin.email, "not-on-list@example.test"])
       await request(target, "recovery");
     assert.equal(sent, 0);
-    const personal=secret(), replacement=secret();
-    await recovery.finishSetup(student,{currentPassword:initial,newPassword:personal});
-    await request(email,"recovery");assert.equal(sent,0);
-    await db.insert(s.personalEmails).values({userId:student.id,email:"personal@example.test",verifiedAt:Date.now()});
-    await request("personal@example.test","recovery");assert.equal(sent,0);
+    const personal = secret(),
+      replacement = secret();
+    await recovery.finishSetup(student, {
+      currentPassword: initial,
+      newPassword: personal,
+    });
+    await request(email, "recovery");
+    assert.equal(sent, 0);
+    await db
+      .insert(s.personalEmails)
+      .values({
+        userId: student.id,
+        email: "personal@example.test",
+        verifiedAt: Date.now(),
+      });
+    await request("personal@example.test", "recovery");
+    assert.equal(sent, 0);
     const login = (password: string) =>
       auth.api.signInEmail({ body: { email, password } });
     await login(personal);
@@ -84,9 +96,7 @@ test("Recovery accepts only a college identifier and sends only to its verified 
     assert.equal(sent, 1);
     await request(email, "recovery");
     assert.equal(sent, 1);
-    for (const [i, title] of [
-      "Reset your password",
-    ].entries()) {
+    for (const [i, title] of ["Reset your password"].entries()) {
       const message = sentMessages[i];
       assert.ok(
         message.htmlBody?.includes(title),

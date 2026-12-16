@@ -1,7 +1,4 @@
-import { route } from "../../../_helpers";
-import { requestSetupCode } from "@/services/setup-email";
-export const POST = route(requestSetupCode, {
-  roles: ["student"],
-  setupOnly: true,
-  sensitive: true,
-});
+// The legacy first-login OTP endpoint is retired. Never send to a college inbox.
+export function POST() {
+  return new Response(null, { status: 410 });
+}

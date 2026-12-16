@@ -1,14 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AuthError } from "@/lib/session";
-import {
-  issueEmailCode,
-  emailRequired,
-  verifyCode,
-  setupId,
-} from "./setup-email";
+import { issueEmailCode, verifyCode, setupId } from "./setup-email";
 import { needsSetup, type Principal } from "@/lib/student-setup";
 const {
   user,
@@ -53,7 +48,7 @@ async function replaceCredential(
       const active = await tx.query.user.findFirst({
         where: and(
           eq(user.id, userId),
-          eq(user.email, proof.email),
+          sql`exists(select 1 from student_personal_emails where user_id=${userId} and email=${proof.email})`,
           eq(user.role, "student"),
         ),
         columns: { banned: true },
@@ -71,10 +66,6 @@ async function replaceCredential(
         )
         .returning({ id: v.id });
       if (!used) throw new AuthError("Request a new email code.", 409);
-      await tx
-        .update(user)
-        .set({ emailVerified: true })
-        .where(eq(user.id, userId));
     } else
       await tx
         .delete(schema.verification)
@@ -155,14 +146,11 @@ export async function finishSetup(
       "Choose a different password from the temporary one.",
       422,
     );
-  const proof = emailRequired()
-    ? await verifyCode(actor.id, credential.password, input.code)
-    : undefined;
-  await replaceCredential(actor, actor.id, credential, next, false, proof);
+  await replaceCredential(actor, actor.id, credential, next, false);
   return { ok: true };
 }
 
-type Purpose = "first" | "recovery";
+type Purpose = "recovery";
 async function studentByEmail(email: string) {
   const [row] = await db
     .select({ id: user.id, role: user.role, banned: user.banned })
@@ -174,7 +162,7 @@ async function studentByEmail(email: string) {
 }
 export async function requestStudentCode(email: string, purpose: Purpose) {
   const student = await studentByEmail(email);
-  if (!student || (purpose === "first" && !(await needsSetup(student)))) return;
+  if (purpose !== "recovery" || !student || (await needsSetup(student))) return;
   try {
     await issueEmailCode(student.id, purpose);
   } catch (error) {
@@ -193,7 +181,7 @@ export async function finishStudentRecovery(input: {
   if (typeof next !== "string" || next.trim().length < 15 || next.length > 128)
     throw new AuthError("Use 15 to 128 characters for your new password.", 422);
   const student = await studentByEmail(input.email);
-  if (!student || (input.purpose === "first" && !(await needsSetup(student))))
+  if (input.purpose !== "recovery" || !student || (await needsSetup(student)))
     throw new AuthError("Invalid or expired code.", 403);
   const credential = await studentCredential(student.id);
   const proof = await verifyCode(
@@ -202,8 +190,6 @@ export async function finishStudentRecovery(input: {
     input.code,
     input.purpose,
   );
-  if (proof.email.toLowerCase() !== input.email.trim().toLowerCase())
-    throw new AuthError("Request another code.", 403);
   if (await verifyPassword({ hash: credential.password, password: next }))
     throw new AuthError("Choose a different password.", 422);
   await replaceCredential(

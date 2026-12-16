@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   if (
     !/^\S+@[^@\s]+\.[^@\s]+$/.test(email) ||
     email.length > 254 ||
-    !["first", "recovery"].includes(purpose)
+    purpose !== "recovery"
   )
     return reply(422, "Enter your registered student email.");
   if (!mailReady())
