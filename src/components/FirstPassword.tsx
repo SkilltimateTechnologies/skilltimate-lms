@@ -2,6 +2,7 @@
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { useState } from "react";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
+import ExitAssessment from "./ExitAssessment";
 import { authClient } from "@/lib/auth-client";
 export default function FirstPassword({
   email,
@@ -50,7 +51,11 @@ export default function FirstPassword({
       }
       // The server revoked all previous sessions. Remove the stale browser cookie too.
       await authClient.signOut().catch(() => {});
-      if (!desktop && typeof newPassword === "string") {
+      if (desktop) {
+        window.location.replace("/assessment");
+        return;
+      }
+      if (typeof newPassword === "string") {
         const result = await authClient.signIn
           .email({ email, password: newPassword })
           .catch(() => null);
@@ -128,17 +133,21 @@ export default function FirstPassword({
         {busy ? "Saving…" : "Save password"}
         <ArrowRight size={18} />
       </button>
-      <button
-        type="button"
-        className="btn ghost"
-        disabled={busy}
-        onClick={async () => {
-          await authClient.signOut();
-          window.location.replace("/");
-        }}
-      >
-        Sign out
-      </button>
+      {desktop ? (
+        <ExitAssessment />
+      ) : (
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={busy}
+          onClick={async () => {
+            await authClient.signOut();
+            window.location.replace("/");
+          }}
+        >
+          Sign out
+        </button>
+      )}
     </form>
   );
 }

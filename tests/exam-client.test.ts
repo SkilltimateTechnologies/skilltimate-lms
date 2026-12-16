@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { lease, acceptsLease, examAccess } from "../src/lib/exam-client";
-import { checkWindows, checkStartup } from "../src/lib/windows-assessment";
+import { checkDesktop, closeExamClient } from "../src/lib/desktop-assessment";
 
 const token = randomBytes(32).toString("hex"),
   secret = randomBytes(32).toString("hex");
@@ -29,35 +29,18 @@ test("Only fresh assessment leases bound to the current login can open papers", 
   for (const role of ["student", "instructor", null, undefined])
     assert.equal(examAccess(role, false), "download");
 });
-test("Missing, indeterminate or negative Windows assessment status blocks entry", async () => {
-  for (const state of [
-    '{"secure":false}',
-    '{"secure":"false"}',
-    "{}",
-    "true",
-    "broken",
-    null,
-  ])
-    assert.equal(
-      await checkWindows({ isEnvironmentSecure: (cb) => cb(state) }),
-      false,
-    );
-  assert.equal(await checkWindows(undefined), false);
+test("Unavailable, windowed and invalid clients are not desktop assessments", async () => {
+  assert.equal(await checkDesktop(undefined), false);
+  assert.equal(await checkDesktop({ isFullScreen: async () => false }), false);
   assert.equal(
-    await checkWindows({
-      isEnvironmentSecure: () => {
+    await checkDesktop({
+      isFullScreen: async () => {
         throw Error();
       },
     }),
     false,
   );
-  for (const secure of [true, "true"])
-    assert.equal(
-      await checkWindows({
-        isEnvironmentSecure: (cb) => cb(JSON.stringify({ secure })),
-      }),
-      true,
-    );
+  assert.equal(await checkDesktop({ isFullScreen: async () => true }), true);
 });
 test("Launch ticket is single use, including concurrent claims, and expires", async () => {
   process.env.DATABASE_URL = "file::memory:?cache=shared";
@@ -85,20 +68,24 @@ test("Launch ticket is single use, including concurrent claims, and expires", as
     db.$client.close();
   }
 });
-test("Start-up waits for Windows readiness but never permits normal mode", async () => {
-  let n = 0;
-  const late = {
-    isEnvironmentSecure(cb: (value: unknown) => void) {
-      cb({ secure: ++n === 2 });
-    },
-  };
-  assert.equal(await checkStartup(() => late), true);
-  assert.equal(n, 2);
+test("Exit sends only a close request to this app", () => {
+  let closed = 0;
+  assert.equal(closeExamClient(undefined), false);
   assert.equal(
-    await checkStartup(() => ({
-      isEnvironmentSecure: (cb) => cb({ secure: false }),
-    })),
+    closeExamClient({
+      close: () => {
+        closed++;
+      },
+    }),
+    true,
+  );
+  assert.equal(closed, 1);
+  assert.equal(
+    closeExamClient({
+      close: () => {
+        throw Error();
+      },
+    }),
     false,
   );
-  assert.equal(await checkStartup(() => undefined), false);
 });

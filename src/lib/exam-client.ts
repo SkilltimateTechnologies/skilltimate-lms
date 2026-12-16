@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// An expiring server lease is not device attestation. Only Windows applies the lock.
-export const bindingCookie = "skilltimate-tat2";
+// An expiring server lease is not device attestation. Full screen is not a device lock.
+export const bindingCookie = "skilltimate-exam3";
 export const ttl = 60;
 export const cookieOptions = {
   httpOnly: true,
@@ -11,7 +11,7 @@ export const cookieOptions = {
 };
 export function lease(token: string | null, secret: string, now = Date.now()) {
   const mac = createHmac("sha256", secret)
-    .update(JSON.stringify(["assessment-v2", token, now]))
+    .update(JSON.stringify(["assessment-v3", token, now]))
     .digest("hex");
   return `${now}.${mac}`;
 }

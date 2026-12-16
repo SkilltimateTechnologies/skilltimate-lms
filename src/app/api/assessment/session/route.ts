@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     res.cookies.set(bindingCookie, "", { ...cookieOptions, maxAge: 0 });
     return res;
   }
-  if (body?.secure !== true) return new Response(null, { status: 403 });
+  if (body?.client !== "portable-3") return new Response(null, { status: 403 });
   const { session } = await loginState();
   const token = session?.session.token ?? null;
   if (body.action === "enter") {
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   )
     return new Response(null, { status: 403 });
   if (session?.user.role === "student") {
-    // Presence must not slow down or invalidate a secure session refresh.
+    // Presence must not slow down or invalidate an exam session refresh.
     after(async () => {
       await markExamPresence(
         session.session.id,

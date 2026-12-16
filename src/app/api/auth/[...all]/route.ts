@@ -71,7 +71,7 @@ export async function POST(req: Request) {
     ].includes(path)
   )
     return unavailable();
-  // An ordinary web login never gets assessment privileges. Retire the old full-screen client.
+  // An ordinary web login never gets assessment privileges. Reject the retired header-only client.
   if (
     path === "/api/auth/sign-in/email" &&
     req.headers.has("x-skilltimate-exam")
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (signIn && (!secret || !acceptsLease(current, null, secret)))
     return Response.json(
-      { message: "Secure mode expired. Reopen Skilltimate Exams." },
+      { message: "Exam session expired. Reopen Skilltimate Exams." },
       { status: 403 },
     );
   const response = await handlers.POST(req);

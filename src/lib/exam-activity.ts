@@ -9,7 +9,7 @@ export const activityLabels = {
   submitted: "Submitted",
   auto_submitted: "Auto-submitted",
   reopened: "Reopened exam",
-  interrupted: "Secure mode interrupted",
+  interrupted: "Exam client interrupted",
 } as const;
 export type ExamEvent = { kind: keyof typeof activityLabels; at: number };
 export type ExamAlert = "away" | "left" | "offline" | "missing" | "interrupted";
