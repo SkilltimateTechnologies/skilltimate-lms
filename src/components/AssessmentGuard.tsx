@@ -83,8 +83,12 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
-    let active = true,
-      checking = false;
+    let active = true;
+    let generation = 0;
+    let checking: number | undefined;
+    let focusTimer: number | undefined;
+    const foreground = () => !document.hidden && document.hasFocus();
+    let away = !foreground();
     const stop = (message: string) => {
       if (!active) return;
       active = false;
@@ -93,36 +97,76 @@ export function AssessmentGuard({ children }: { children: React.ReactNode }) {
       void request("end").catch(() => {});
     };
     async function verify() {
-      if (!active || checking) return;
-      checking = true;
+      if (!active || away || checking === generation) return;
+      const turn = generation;
+      checking = turn;
+      const current = () => active && turn === generation && foreground();
       try {
-        if (!(await checkWindows(window.SecureBrowser?.security)))
+        const secure = await checkWindows(window.SecureBrowser?.security);
+        if (!current()) return;
+        if (!secure)
           return stop(
             "Windows could not confirm that other apps are restricted.",
           );
-        if (!active) return;
         const res = await request("refresh");
+        if (!current()) return;
         if (!res.ok) return stop("Your secure session has expired.");
-        if (active) setReady(true);
+        setReady(true);
       } catch {
-        stop(
-          "The secure connection was interrupted. Only answers already saved are guaranteed.",
-        );
+        if (current())
+          stop(
+            "The secure connection was interrupted. Only answers already saved are guaranteed.",
+          );
       } finally {
-        checking = false;
+        if (checking === turn) checking = undefined;
       }
     }
-    const visibility = () => {
-      if (document.hidden) setReady(false);
-      else void verify();
-    };
+    function cover() {
+      if (!active || away) return;
+      away = true;
+      // Ignore any Windows or network result that predates this interruption.
+      const turn = ++generation;
+      setReady(false);
+      document.querySelector<HTMLDialogElement>(".paper-dialog[open]")?.close();
+      if (!document.querySelector(".paper-shell")) return;
+      // A single hint to the existing secure host, never a relaunch or a focus loop.
+      focusTimer = window.setTimeout(async () => {
+        if (!active || turn !== generation || !away) return;
+        const secure = await checkWindows(window.SecureBrowser?.security);
+        if (secure && active && turn === generation && away && !foreground())
+          window.focus();
+      }, 650);
+    }
+    function sync() {
+      if (!active) return;
+      if (!foreground()) return cover();
+      if (!away) return;
+      away = false;
+      window.clearTimeout(focusTimer);
+      void verify();
+    }
+    function leave() {
+      window.clearTimeout(focusTimer);
+      generation++;
+      away = true;
+      setReady(false);
+    }
     void verify();
     const timer = setInterval(verify, 15000);
-    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("blur", cover);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", sync);
+    document.addEventListener("visibilitychange", sync);
     return () => {
       active = false;
+      window.clearTimeout(focusTimer);
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", cover);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", sync);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, []);
   return (
