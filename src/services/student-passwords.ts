@@ -39,40 +39,38 @@ async function replaceCredential(
   recovery = false,
 ) {
   const hash = await hashPassword(password);
-  await db.transaction(async (tx) => {
-    const student = await tx.query.user.findFirst({
-      where: and(eq(user.id, userId), eq(user.role, "student")),
-      columns: { id: true },
-    });
-    if (!student) throw new AuthError("Student login not found.", 404);
-    if (proof) {
-      const active = await tx.query.user.findFirst({
-        where: and(
+  const [student] = await db
+    .select({ banned: user.banned })
+    .from(user)
+    .where(and(eq(user.id, userId), eq(user.role, "student")));
+  if (!student) throw new AuthError("Student login not found.", 404);
+  const v = schema.verification;
+  const code = and(
+    eq(v.id, setupId(userId)),
+    eq(v.value, proof?.value ?? ""),
+    gt(v.expiresAt, new Date()),
+  );
+  if (proof) {
+    const [mailbox] = await db
+      .select({ userId: user.id })
+      .from(user)
+      .where(
+        and(
           eq(user.id, userId),
           sql`exists(select 1 from student_personal_emails where user_id=${userId} and email=${proof.email})`,
-          eq(user.role, "student"),
         ),
-        columns: { banned: true },
-      });
-      if (!active || active.banned) throw new AuthError("Sign in again.", 403);
-      const v = schema.verification;
-      const [used] = await tx
-        .delete(v)
-        .where(
-          and(
-            eq(v.id, setupId(userId)),
-            eq(v.value, proof.value),
-            gt(v.expiresAt, new Date()),
-          ),
-        )
-        .returning({ id: v.id });
-      if (!used) throw new AuthError("Request a new email code.", 409);
-    } else
-      await tx
-        .delete(schema.verification)
-        .where(eq(schema.verification.id, setupId(userId)));
-    // Compare against the verified credential so concurrent resets cannot overwrite a newer one.
-    const [updated] = await tx
+      );
+    if (!mailbox || student.banned) throw new AuthError("Sign in again.", 403);
+    const [unused] = await db.select({ id: v.id }).from(v).where(code);
+    if (!unused) throw new AuthError("Request a new email code.", 409);
+  }
+  // One round trip. A transaction kept open across several would make every other write
+  // (sign-ins, saved answers) wait while students set their passwords before an exam.
+  // The password changes only if it is still the verified one and, for recovery, the code is
+  // unused; each later statement applies only when that change happened.
+  const changed = sql`EXISTS (SELECT 1 FROM ${account} WHERE ${account.id} = ${credential.id} AND ${account.password} = ${hash})`;
+  const [updated] = await db.batch([
+    db
       .update(account)
       .set({ password: hash, updatedAt: new Date() })
       .where(
@@ -80,33 +78,30 @@ async function replaceCredential(
           eq(account.id, credential.id),
           eq(account.userId, userId),
           eq(account.providerId, "credential"),
+          // Compare against the verified credential so concurrent resets cannot overwrite a newer one.
           eq(account.password, credential.password),
+          proof ? sql`EXISTS (SELECT 1 FROM ${v} WHERE ${code})` : undefined,
         ),
-      )
-      .returning({ id: account.id });
-    if (!updated)
-      throw new AuthError("Password already changed. Sign in again.", 409);
-    await tx.delete(session).where(eq(session.userId, userId));
-    if (temporary) await tx.delete(setup).where(eq(setup.userId, userId));
-    else {
-      const marker = tx
-        .insert(setup)
-        .values({ userId, completedAt: Date.now() });
-      if (recovery) await marker.onConflictDoNothing();
-      else await marker;
-    }
-    await tx.insert(activityLog).values({
-      id: randomUUID(),
-      userId: actor.id,
-      entity: "student",
-      entityId: userId,
-      action: temporary
-        ? "reset_password"
-        : recovery
-          ? "student_password_recovery"
-          : "password_setup",
-    });
-  });
+      ),
+    db.delete(v).where(and(eq(v.id, setupId(userId)), changed)),
+    db.delete(session).where(and(eq(session.userId, userId), changed)),
+    temporary
+      ? db.delete(setup).where(and(eq(setup.userId, userId), changed))
+      : db.run(
+          sql`INSERT INTO student_password_setup (user_id, completed_at) SELECT ${userId}, ${Date.now()} WHERE ${changed} ${recovery ? sql`ON CONFLICT DO NOTHING` : sql``}`,
+        ),
+    db.run(
+      sql`INSERT INTO activity_log (id, user_id, entity, entity_id, action, created_at) SELECT ${randomUUID()}, ${actor.id}, 'student', ${userId}, ${
+        temporary
+          ? "reset_password"
+          : recovery
+            ? "student_password_recovery"
+            : "password_setup"
+      }, ${Date.now()} WHERE ${changed}`,
+    ),
+  ]);
+  if (!updated.rowsAffected)
+    throw new AuthError("Password already changed. Sign in again.", 409);
 }
 export async function resetStudentPassword(
   actor: Principal,

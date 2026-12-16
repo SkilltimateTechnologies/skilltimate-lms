@@ -12,6 +12,8 @@ export const auth = betterAuth({
     customRules: {
       "/sign-in/email": { window: 10, max: 1500 },
       "/sign-out": { window: 10, max: 1500 },
+      // The built-in limit is 3 per 10s per address, and a whole campus shares one address.
+      "/change-password": { window: 10, max: 300 },
       "/get-session": { window: 10, max: 3000 },
     },
   },

@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 // An expiring server lease is not device attestation. The desktop client applies the lock.
 export const bindingCookie = "skilltimate-tat4";
-export const ttl = 60;
+// Seconds a pass stays valid without renewal (the client renews every 15 s). Long enough for a
+// laptop to lose Wi-Fi for a few minutes and continue by itself; the paper stays hidden meanwhile.
+export const ttl = 300;
 export const cookieOptions = {
   httpOnly: true,
   path: "/",

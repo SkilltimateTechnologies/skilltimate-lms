@@ -135,13 +135,28 @@ app.whenReady().then(async () => {
       process.emit("skilltimate:qa", "selftest"); await sleep(1500);
       say("PASS real mouse and keyboard answered a question; photographed screen is covered edge to edge");
     }
+    const outage = Number(process.env.SKILLTIMATE_QA_OUTAGE || 0);
+    if (outage) {
+      // The laptop loses its connection for longer than a minute, then gets it back.
+      // Every request fails, as with no network. (The app allows one filter per session; put its own back afterwards.)
+      const policy = require(path.join(process.cwd(), "policy.cjs"));
+      wc.session.webRequest.onBeforeRequest((_info, answer) => answer({ cancel: true }));
+      await see("Connection interrupted", 30000);
+      assert(!(await paperShown()), "paper must be hidden while disconnected");
+      await sleep(outage * 1000);
+      assert((await text()).includes("Connection interrupted") && !(await text()).includes("Secure mode unavailable"), "must still be waiting, not ended");
+      wc.session.webRequest.onBeforeRequest((info, answer) => answer({ cancel: !policy.allowed(origin, info.url) }));
+      await until(paperShown, 20000, "paper back after reconnecting");
+      assert.equal(await chosen(), 1, "answer must survive the outage");
+      say("PASS connection lost for", outage, "seconds: paper hidden, then continued by itself with the answer kept");
+    }
     const soak = Number(process.env.SKILLTIMATE_QA_SOAK || 0);
     if (soak) {
-      // Longer than the 60 s session lease: the client must keep renewing it by itself.
+      // Several renewal cycles: the client must keep its secure-mode pass alive by itself.
       await sleep(soak * 1000);
       assert(await paperShown(), "paper must still be open after " + soak + " s");
       assert(!(await text()).includes("Secure mode unavailable"), "secure session must not have ended");
-      say("PASS paper still open after", soak, "seconds (lease renewed)");
+      say("PASS paper still open after", soak, "seconds");
     }
     step = "next"; await click("Next");
     step = "second answer"; await press(`document.querySelectorAll('.paper-option')[2]`);
@@ -159,7 +174,11 @@ app.whenReady().then(async () => {
     await see("Finish & exit");
     const page = await text();
     assert(!/download|\.pdf/i.test(page.replace(/Leave secure mode[^.]*\./, "")) && !(await js(`!!document.querySelector('a[download],[data-pdf]')`)), "no PDF download in the client");
-    say("PASS submitted", attempt.slice(0, 8), "result page has no PDF download");
+    // The exam window is still open: no score, pass mark or topic result may show yet.
+    assert(/You can check your results at .* IST, or any time after that under Results in your Skilltimate Learn account/.test(page.replace(/\s+/g, " ")), "result notice missing: " + page.slice(0, 300));
+    assert(!/\/1000|Passed|Below pass mark|Results by topic|correct,/.test(page), "a score is visible before the exam window ends");
+    fs.writeFileSync(path.join(dir, "result.png"), (await wc.capturePage()).toPNG());
+    say("PASS submitted", attempt.slice(0, 8), "result page shows when results open, no score and no PDF download");
     // Going back through history must never leave the LMS for the client's own status page.
     for (let i = 0; i < 8; i++) { await js(`history.back()`).catch(() => {}); await sleep(350); }
     assert.equal(new URL(wc.getURL()).origin, origin, "history must stay inside the LMS, got " + wc.getURL().slice(0, 40));
@@ -167,6 +186,8 @@ app.whenReady().then(async () => {
     await js(`location.assign('/learn/results')`); await until(() => new URL(wc.getURL()).pathname === "/learn/results", 15000, "results list");
     await see("Results");
     assert(!(await js(`[...document.querySelectorAll('button,a')].some(b=>/pdf|download/i.test(b.innerText))`)), "results list must not offer a PDF in the client");
+    const list = (await text()).replace(/\s+/g, " ");
+    assert(/Submitted Results at .* IST/.test(list) && !/\/1000|Passed|Below pass mark/.test(list), "results list shows a score before the window ends: " + list.slice(0, 300));
     say("PASS results list in the client offers View report only");
     await click("View report"); await see("Finish & exit");
     await click("Finish & exit");

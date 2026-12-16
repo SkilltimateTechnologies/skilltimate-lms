@@ -6,7 +6,8 @@ submit, results, Finish & exit. Nothing changes on screen.
   --live                same, on the real screen (about 40 s) with real mouse/keys and blocked-key test
   --setup               hidden: a student with a temporary password sets a new one inside the client first
   --resume              hidden: the app closes mid-exam; reopened, the same attempt and deadline continue
-  --soak                hidden: stays on the paper for 80 s, longer than the session lease
+  --soak                hidden: stays on the paper for 80 s, across several secure-mode renewals
+  --outage              hidden: the connection drops for 75 s on the paper, then returns
   --signin-race         hidden: a secure-mode renewal is answered after the sign-in (slow network)
   --offline             no server: the status page, Try again and Exit
   --emergency           live (about 5 s), no server: Ctrl+Alt+Shift+Q ends the session
@@ -22,6 +23,7 @@ lms = Path(os.environ.get('SKILLTIMATE_LMS') or here.parent.parent)
 live, offline, production = '--live' in sys.argv, '--offline' in sys.argv, '--production-signin' in sys.argv
 setup, resume, soak = '--setup' in sys.argv, '--resume' in sys.argv, '--soak' in sys.argv
 race = '--signin-race' in sys.argv
+outage = '--outage' in sys.argv
 emergency = '--emergency' in sys.argv
 if emergency: live = offline = True
 guard = here / 'guard' / 'SkilltimateGuard.exe'
@@ -47,6 +49,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         env['SKILLTIMATE_QA_PW'] = password
         if setup: env['SKILLTIMATE_QA_PW2'] = secrets.token_urlsafe(24)
         if soak: env['SKILLTIMATE_QA_SOAK'] = '80'
+        if outage: env['SKILLTIMATE_QA_OUTAGE'] = '75'
         with closing(sqlite3.connect(fn)) as db:
             for f in sorted((lms / 'drizzle').glob('*.sql')):
                 db.executescript(f.read_text(encoding='utf-8'))
@@ -120,6 +123,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 print('RESUME same single attempt and deadline:', same); ok = ok and same and 'PASS reopened the same attempt' in text
             if setup: ok = ok and 'PASS first password set' in text
             if soak: ok = ok and 'PASS paper still open after' in text
+            if outage: ok = ok and 'PASS connection lost for' in text
             if race:
                 proxy.terminate(); proxy.wait(timeout=10); proxy_log.close()
                 held = (folder / 'proxy.log').read_text(); print('PROXY', held.strip().replace('\n', ' | '))
@@ -129,6 +133,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         if live and (folder / 'screen-exam.png').exists():
             keep = Path(tempfile.gettempdir()) / 'skilltimate-screen-exam.png'
             keep.write_bytes((folder / 'screen-exam.png').read_bytes()); print('SCREEN PHOTO', keep)
+        if (folder / 'result.png').exists():
+            keep = Path(tempfile.gettempdir()) / 'skilltimate-result.png'
+            keep.write_bytes((folder / 'result.png').read_bytes()); print('RESULT SCREENSHOT', keep)
         if (folder / 'fail.png').exists():
             keep = Path(tempfile.gettempdir()) / 'skilltimate-e2e-fail.png'
             keep.write_bytes((folder / 'fail.png').read_bytes()); print('FAIL SCREENSHOT', keep)

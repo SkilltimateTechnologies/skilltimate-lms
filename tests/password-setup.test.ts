@@ -6,7 +6,7 @@ process.env.DATABASE_URL = "file::memory:?cache=shared";
 delete process.env.TURSO_AUTH_TOKEN;
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
 process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
-test("Students must personalize each temporary password; resets are admin-only, targeted and revoke sessions", async () => {
+test("Students must personalize each temporary password; resets are admin-only, targeted and revoke sessions", async (t) => {
   const { db, schema: s } = await import("@/db");
   const { auth } = await import("@/lib/auth");
   const { needsSetup } = await import("@/lib/student-setup");
@@ -60,7 +60,22 @@ test("Students must personalize each temporary password; resets are admin-only, 
       { status: 422 },
     );
     process.env.LMS_EMAIL_SETUP = "required"; // legacy setting must not revive college OTP
-    await finishSetup(learner, body);
+    // A class setting passwords before an exam must not hold the database's only write lock:
+    // no open transaction, and a double submit changes the password once.
+    const transaction = t.mock.method(db.$client, "transaction");
+    const twice = await Promise.allSettled([
+      finishSetup(learner, body),
+      finishSetup(learner, body),
+    ]);
+    assert.equal(transaction.mock.callCount(), 0);
+    transaction.mock.restore();
+    assert.deepEqual(twice.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+    assert.equal(twice.find((r) => r.status === "rejected")?.reason.status, 409);
+    assert.equal(
+      (await db.query.activityLog.findMany()).filter((a) => a.action === "password_setup").length,
+      1,
+    );
+    assert.equal((await db.query.studentPasswordSetup.findMany()).length, 1);
     assert.equal(await needsSetup(learner), false);
     assert.equal((await db.query.session.findMany()).length, 0);
     await assert.rejects(

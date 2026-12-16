@@ -12,12 +12,14 @@ test("Only fresh assessment leases bound to the current login can open papers", 
   const live = lease(token, secret, now);
   assert.equal(acceptsLease(ready, null, secret, now), true);
   assert.equal(acceptsLease(live, token, secret, now), true);
+  // A few minutes without contact (lost Wi-Fi) must not end the session.
+  assert.equal(acceptsLease(lease(token, secret, now - 299000), token, secret, now), true);
   for (const cookie of [
     ready,
     undefined,
     live + "1",
     "old-v1",
-    lease(token, secret, now - 61000),
+    lease(token, secret, now - 301000),
     lease(token, secret, now + 61000),
   ])
     assert.equal(acceptsLease(cookie, token, secret, now), false);
