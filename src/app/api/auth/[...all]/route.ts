@@ -1,3 +1,4 @@
+import { campusSignIn } from "@/lib/campus-signin";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
@@ -22,6 +23,7 @@ export function GET(req: Request) {
 }
 export async function POST(req: Request) {
   const path = new URL(req.url).pathname;
+  let username = "";
   if (
     path === "/api/auth/sign-in/email" ||
     path === "/api/auth/change-password"
@@ -32,6 +34,11 @@ export async function POST(req: Request) {
       .clone()
       .json()
       .catch(() => null);
+    if (path === "/api/auth/sign-in/email") {
+      if (typeof fields?.email !== "string" || !fields.email.trim() || fields.email.length > 320)
+        return Response.json({ message: "Enter your full username." }, { status: 400 });
+      username = fields.email;
+    }
     if (
       path === "/api/auth/sign-in/email" &&
       isStarter(fields?.password) &&
@@ -80,6 +87,11 @@ export async function POST(req: Request) {
       { message: "Download the new portable app from Learn → Exams." },
       { status: 403 },
     );
+  if (username) return campusSignIn(username, () => handleAuth(req, path));
+  return handleAuth(req, path);
+}
+
+async function handleAuth(req: Request, path: string) {
   const current = (await cookies()).get(bindingCookie)?.value;
   if (
     !current ||

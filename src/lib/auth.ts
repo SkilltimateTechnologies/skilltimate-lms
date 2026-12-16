@@ -6,6 +6,15 @@ import { db, schema } from "@/db";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
+  // The public route enforces 3 sign-ins per username per 10s before hashing.
+  // Leave headroom for shared campus networks and the second login after setup.
+  rateLimit: {
+    customRules: {
+      "/sign-in/email": { window: 10, max: 1500 },
+      "/sign-out": { window: 10, max: 1500 },
+      "/get-session": { window: 10, max: 3000 },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,
