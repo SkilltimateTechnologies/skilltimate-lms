@@ -100,19 +100,32 @@ test("legacy practice papers no longer offer feedback before the scheduled end",
   await api.saveResponse(learner, id, "q", { value: false });
   await api.toggleFlag(learner, id, "q", true);
   await assert.rejects(api.checkAnswer(learner,id,"q",{value:false}),{status:403});
-  const result = await api.submitAttempt(learner, id);
-  assert.equal(result.scaled, 1000);
+  // Until the shared window ends the student learns nothing about the outcome.
+  assert.deepEqual(await api.submitAttempt(learner, id), { attemptId: id, scaled: null, passed: null });
   assert.equal(await api.activePaper(learner),undefined);
   assert.deepEqual(await api.listMyResults(other), []);
   assert.deepEqual(await api.listMyResults(learner), [{
-    id, practice:false, endsAt:firstSlot.endsAt, title: "practice", status: "submitted", scaledScore: 1000,
-    passed: true, submittedAt: (await api.getResult(learner, id)).attempt.submittedAt,
+    id, practice:false, endsAt:firstSlot.endsAt, title: "practice", status: "submitted", scaledScore: null,
+    passed: null, submittedAt: (await api.getResult(learner, id)).attempt.submittedAt,
   }]);
-  assert.equal((await api.submitAttempt(learner, id)).alreadyScored, true);
+  assert.deepEqual(await api.submitAttempt(learner, id), { attemptId: id, alreadyScored: true, scaled: null, passed: null });
   const beforeClose = await api.getResult(learner,id);
   assert.equal(beforeClose.review.length,0);
+  const stored = await db.query.examAttempts.findFirst({ where: eq(s.examAttempts.id, id) });
+  assert.deepEqual([stored?.scaledScore, stored?.rawScore, stored?.passed], [1000, 1, true]);
+  const { playerStats } = await import("@/services/game");
+  const early = JSON.stringify([beforeClose, await api.listExamsForUser(learner), await api.listMyResults(learner), await playerStats(learner.id)]);
+  assert.doesNotMatch(early, /"scaledScore":1000|"rawScore":1|"passed":true|"passes":1|"correct":1|hidden/, "no score, pass, topic result or key before the end");
+  assert.equal(beforeClose.reviewAt, firstSlot.endsAt);
+  // Staff are not embargoed.
+  assert.equal((await api.listMyResults({ ...learner, role: "admin" }))[0].scaledScore, 1000);
   await db.update(s.exams).set({endsAt: Date.now()-1}).where(eq(s.exams.id,beforeClose.exam.id));
   const report = await api.getResult(learner, id);
+  assert.deepEqual([report.attempt.scaledScore, report.attempt.passed, report.reviewAt], [1000, true, null]);
+  assert.deepEqual((await api.listMyResults(learner)).map(r => [r.scaledScore, r.passed]), [[1000, true]]);
+  assert.equal((await api.listExamsForUser(learner)).attempts.find(a => a.id === id)?.scaledScore, 1000);
+  assert.equal((await playerStats(learner.id)).passes, 1);
+  assert.deepEqual(await api.submitAttempt(learner, id), { attemptId: id, alreadyScored: true, scaled: 1000, passed: true });
   assert.equal(report.review[0].explanationMd, "hidden");
   assert.equal(report.attempt.domainScores?.[0].correct, 1);
   assert.deepEqual((await db.query.questions.findFirst())?.stats, { attempts: 1, correct: 1 });
@@ -138,11 +151,12 @@ test("mock checks denied, expired grant revokes access, deadline scores only sav
   const closed = await api.getRunnerState(learner, id);
   assert.equal(closed.attempt.status, "auto_submitted");
   const timedOut = (await api.listMyResults(learner)).find((r) => r.status === "auto_submitted");
-  assert.equal(timedOut?.scaledScore, 0);
+  assert.equal(timedOut?.scaledScore, null, "the window is still open for others");
   assert.equal(closed.questions.length, 0);
   const { attempt } = await api.getResult(learner, id);
-  assert.equal(attempt.scaledScore, 0);
+  assert.equal(attempt.scaledScore, null);
   assert.equal(attempt.submittedAt, attempt.deadlineAt);
+  assert.equal((await db.query.examAttempts.findFirst({ where: eq(s.examAttempts.id, id) }))?.scaledScore, 0);
 });
 
 test("open courses need no grant, unpublished courses hide exams even with a grant", async () => {
@@ -208,7 +222,8 @@ test("staff creates pool and CSV drafts, publishes, learner gets only assigned e
   const { attemptId } = await api.startAttempt(learner, exam.id);
   const state = await api.getRunnerState(learner, attemptId);
   await api.saveResponse(learner, attemptId, state.questions[0].questionId, { choice: "a" });
-  assert.equal((await api.submitAttempt(learner, attemptId)).scaled, 1000);
+  await api.submitAttempt(learner, attemptId);
+  assert.equal((await db.query.examAttempts.findFirst({ where: eq(s.examAttempts.id, attemptId) }))?.scaledScore, 1000);
 });
 
 test("every question type renders, saves and resumes on the same mock; final score uses only persisted work", async () => {
@@ -281,9 +296,9 @@ test("every question type renders, saves and resumes on the same mock; final sco
       item.type === "fill_blank" ? { text: "not correct" } : answer,
     );
   }
-  const result = await api.submitAttempt(learner, id);
-  assert.equal(result.scaled, 833);
-  assert.equal(result.passed, false);
+  await api.submitAttempt(learner, id);
+  const graded = await db.query.examAttempts.findFirst({ where: eq(s.examAttempts.id, id) });
+  assert.deepEqual([graded?.scaledScore, graded?.passed], [833, false]);
   const beforeClose = await api.getResult(learner,id);
   assert.equal(beforeClose.review.length,0);
   await db.update(s.exams).set({endsAt: Date.now()-1}).where(eq(s.exams.id,beforeClose.exam.id));
@@ -470,8 +485,8 @@ test("500-question scoring writes in bulk, keeps prior stats and skips duplicate
     });
     return tx;
   });
-  const result = await api.submitAttempt(learner, attemptId);
-  assert.equal(result.scaled, 2);
+  await api.submitAttempt(learner, attemptId);
+  assert.equal((await db.query.examAttempts.findFirst({ where: eq(s.examAttempts.id, attemptId) }))?.scaledScore, 2);
   assert.equal((await api.submitAttempt(learner, attemptId)).alreadyScored, true);
   const answers = await db.query.attemptResponses.findMany({ where: eq(s.attemptResponses.attemptId, attemptId) });
   assert.deepEqual(answers.filter(a => a.isCorrect).map(a => a.questionId), [ids[0]]);

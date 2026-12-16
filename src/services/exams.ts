@@ -494,8 +494,11 @@ const SETTLE_MS = 1500;
 type Source = Pick<typeof db, "select" | "update" | "insert">;
 async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false) {
   const a = schema.examAttempts;
-  const [head] = await db.select({ status: a.status, deadlineAt: a.deadlineAt }).from(a).where(owner(user, attemptId)).limit(1);
-  if (head?.status === "in_progress" && Date.now() >= head.deadlineAt) {
+  const [head] = await db.select({ status: a.status, deadlineAt: a.deadlineAt, scaled: a.scaledScore, passed: a.passed })
+    .from(a).where(owner(user, attemptId)).limit(1);
+  if (!head) throw new AuthError("Attempt not found", 404);
+  if (head.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: head.scaled, passed: head.passed };
+  if (Date.now() >= head.deadlineAt) {
     // Let a save that was accepted in the last instant finish before reading the answers.
     const settle = head.deadlineAt + SETTLE_MS - Date.now();
     if (settle > 0) await new Promise(resolve => setTimeout(resolve, settle));
