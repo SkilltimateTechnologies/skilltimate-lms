@@ -417,3 +417,37 @@ test("assigned schedule blocks practice through early submission, but not for ot
     startsAt - 60000 + 1200000,
   );
 });
+test("Exam activity: owner only, dedupe, report network gaps and preserve the timeline after cutoff",async(t)=>{
+ const {upsertExam}=await import("@/services/studio");
+ const {monitor}=await import("@/services/monitor");
+ const {recordSignal,activityFor}=await import("@/services/exam-activity");
+ let now=Math.ceil(Date.now()/60000)*60000+10*86400000;
+ t.mock.method(Date,"now",()=>now);
+ const {id}=await upsertExam(admin,{...base,startsAt:now,endsAt:now+600000});
+ const {attemptId}=await api.startAttempt(learner,id);
+ const student={...learner,role:"student"};
+ const log=()=>activityFor(admin,attemptId);
+ const row=async()=>(await monitor(admin,id)).rows.find(r=>r.id===student.id)!;
+ await assert.rejects(activityFor(student,attemptId),{status:403});
+ await assert.rejects(recordSignal(student,attemptId,"submitted"),{status:422});
+ await recordSignal({...other,role:"student"},attemptId,"away");
+ assert.deepEqual((await log()).map(e=>e.kind),["started"]);
+ await recordSignal(student,attemptId,"here");
+ now+=5000;await recordSignal(student,attemptId,"away");
+ now+=500;await recordSignal(student,attemptId,"away");
+ assert.equal((await row()).alert,"away");
+ now+=4000;await recordSignal(student,attemptId,"here");
+ assert.equal((await row()).alert,null);
+ now+=61000;assert.equal((await row()).alert,"missing");
+ await recordSignal(student,attemptId,"here");
+ now+=3000;await recordSignal(student,attemptId,"offline");
+ assert.equal((await row()).alert,"offline");
+ now+=5000;await recordSignal(student,attemptId,"here");
+ now+=5000;await recordSignal(student,attemptId,"left");now+=2000;await recordSignal(student,attemptId,"here");
+ assert.deepEqual((await log()).map(e=>e.kind),["started","away","rejoined","missing","restored","offline","restored","left","rejoined"]);
+ now+=120000;await api.submitAttempt(learner,attemptId);await recordSignal(student,attemptId,"left");
+ assert.equal((await row()).alert,null);assert.equal((await log()).at(-1)?.kind,"submitted");
+ const late=await api.startAttempt(other,id);now+=600000;await api.submitAttempt(other,late.attemptId);assert.equal((await activityFor(admin,late.attemptId)).at(-1)?.kind,"auto_submitted");
+ assert.equal((await log()).at(-1)?.kind,"submitted");assert.doesNotMatch(JSON.stringify(await log()),/answer|token|response|question|score/);
+});
+
