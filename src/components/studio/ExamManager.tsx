@@ -1,3 +1,4 @@
+import ExamCountdown from "./ExamCountdown";
 import { examAudience } from "@/lib/exam-audience";
 import { isPractice, scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export default function ExamManager({
   savedId,
   admin,
 }: Props) {
+  const serverNow = Date.now();
   const names = new Map(
     batches.map((b) => [b.id, b.orgName ? `${b.name} · ${b.orgName}` : b.name]),
   );
@@ -102,6 +104,16 @@ export default function ExamManager({
                 }
                 detail={
                   <>
+                    {e.status === "published" &&
+                      e.startsAt != null &&
+                      e.endsAt != null &&
+                      e.startsAt < e.endsAt && (
+                        <ExamCountdown
+                          start={e.startsAt}
+                          end={e.endsAt}
+                          serverNow={serverNow}
+                        />
+                      )}
                     {e.certCode} · {course}
                     <span>For: {audience}</span>
                     {shortage && (

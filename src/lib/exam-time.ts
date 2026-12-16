@@ -66,3 +66,21 @@ export function isPractice(paper: {
     paper.endsAt === null
   );
 }
+
+export function examCountdown(start: number, end: number, now: number) {
+  if (now >= end) return "Ended";
+  const upcoming = now < start;
+  const left = (upcoming ? start : end) - now;
+  const unit = (count: number, name: string) =>
+    `${count} ${name}${count === 1 ? "" : "s"}`;
+  const total = Math.ceil(left / 60_000);
+  const hours = Math.floor(total / 60),
+    minutes = total % 60;
+  const time =
+    left < 60_000
+      ? unit(Math.ceil(left / 1000), "second")
+      : [hours && unit(hours, "hour"), minutes && unit(minutes, "minute")]
+          .filter(Boolean)
+          .join(" ");
+  return `${upcoming ? "Starts in" : "Live now · Ends in"} ${time}`;
+}
