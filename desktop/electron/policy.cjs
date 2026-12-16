@@ -23,4 +23,19 @@ async function launch(request, open) {
   const { ticket } = await response.json();
   await open(assessmentUrl(ticket));
 }
-module.exports = { assessmentUrl, allowSender, launch };
+// Windows can activate a packaged URI handler without exposing a display name.
+// Only an actual activation failure should show the device-specific message.
+async function startWindows(platform, request, open) {
+  if (platform !== "win32") return "unsupported";
+  let activating = false;
+  try {
+    await launch(request, async (uri) => {
+      activating = true;
+      await open(uri);
+    });
+    return "started";
+  } catch {
+    return activating ? "unsupported" : "unavailable";
+  }
+}
+module.exports = { assessmentUrl, allowSender, launch, startWindows };

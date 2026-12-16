@@ -9,7 +9,7 @@ const {
 } = require("electron");
 const path = require("node:path");
 const { readFile } = require("node:fs/promises");
-const { launch, allowSender } = require("./policy.cjs");
+const { startWindows, allowSender } = require("./policy.cjs");
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([
   { scheme: "examapp", privileges: { standard: true, secure: true } },
@@ -90,12 +90,10 @@ else {
         return "blocked";
       busy = true;
       try {
-        if (
-          process.platform !== "win32" ||
-          !app.getApplicationNameForProtocol("ms-edu-secureassessment:")
-        )
-          return "unsupported";
-        await launch(fetch, (uri) => shell.openExternal(uri));
+        const result = await startWindows(process.platform, fetch, (uri) =>
+          shell.openExternal(uri),
+        );
+        if (result !== "started") return result;
         // The Windows assessment owns the session now, not this launcher.
         setTimeout(() => {
           if (!win.isDestroyed()) win.close();

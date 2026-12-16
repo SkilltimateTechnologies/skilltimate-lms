@@ -6,9 +6,9 @@ button.onclick = async () => {
   const result = await window.exams.start().catch(() => "unavailable");
   const messages = {
     unsupported:
-      "Windows Take a Test is missing. Use a supported PC or contact your lab administrator.",
+      "Windows couldn’t open Take a Test. Ask your instructor for a compatible PC. No exam started.",
     unavailable:
-      "Could not open secure mode. Check your connection or contact your instructor. No exam started.",
+      "Could not connect to Skilltimate. Check your internet connection and try again. No exam started.",
     started: "Continue in Windows Take a Test.",
   };
   statusLine.textContent = messages[result] || "Secure mode is not available.";

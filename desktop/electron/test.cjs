@@ -50,3 +50,28 @@ test("No full-screen web fallback or local exam after handoff", () => {
     /win\.setFullScreen|win\.loadURL\(entry|setKiosk|globalShortcut/,
   );
 });
+
+test("A missing Windows display name must not block a secure handoff", async () => {
+  const source = require("node:fs").readFileSync("main.cjs", "utf8");
+  assert.equal(source.includes("getApplicationNameForProtocol"), false);
+  const { startWindows } = require("./policy.cjs");
+  let opened = 0;
+  const req = async () => ({ ok: true, json: async () => ({ ticket: token }) });
+  const open = async (uri) => { assert.equal(uri, assessmentUrl(token)); opened++; };
+  assert.equal(await startWindows("win32", req, open), "started");
+  assert.equal(await startWindows("win32", req, async () => { throw Error("No handler"); }), "unsupported");
+  assert.equal(await startWindows("win32", async () => ({ ok: false }), open), "unavailable");
+  assert.equal(await startWindows("linux", req, open), "unsupported");
+  assert.equal(opened, 1);
+});
+
+test("Setup installs per user with Desktop and Start menu shortcuts", () => {
+  const { build } = require("./package.json");
+  assert.ok(build.win.target.includes("nsis"));
+  assert.equal(build.nsis.perMachine, false);
+  assert.equal(build.nsis.oneClick, true);
+  assert.equal(build.nsis.createDesktopShortcut, true);
+  assert.equal(build.nsis.createStartMenuShortcut, true);
+  assert.equal(build.nsis.runAfterFinish, true);
+  assert.equal(build.nsis.artifactName, "Skilltimate-Exams-Setup.exe");
+});

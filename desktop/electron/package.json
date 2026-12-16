@@ -1,7 +1,7 @@
 {
   "name": "skilltimate-exams",
   "productName": "Skilltimate Exams",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "description": "Skilltimate Exams for Windows",
   "author": "Skilltimate",
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test.cjs",
-    "dist": "electron-builder --win portable --x64 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "electron-builder --win portable --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -37,7 +38,7 @@
       "icon": "ui/icon.ico",
       "requestedExecutionLevel": "asInvoker",
       "target": [
-        "portable"
+        "nsis"
       ]
     },
     "electronFuses": {
@@ -51,6 +52,20 @@
     "portable": {
       "requestExecutionLevel": "user",
       "unpackDirName": false
+    },
+    "nsis": {
+      "artifactName": "Skilltimate-Exams-Setup.exe",
+      "oneClick": true,
+      "differentialPackage": false,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Skilltimate Exams",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "ui/icon.ico",
+      "uninstallerIcon": "ui/icon.ico",
+      "allowElevation": false
     }
   }
 }

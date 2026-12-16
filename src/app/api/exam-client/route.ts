@@ -16,7 +16,7 @@ export async function GET() {
       headers: {
         "Content-Type": "application/octet-stream",
         "Cache-Control": "private, no-store",
-        "Content-Disposition": 'attachment; filename="Skilltimate-Exams.exe"',
+        "Content-Disposition": 'attachment; filename="Skilltimate-Exams-Setup.exe"',
         "Content-Length": String(size),
         "X-Content-Type-Options": "nosniff",
       },
