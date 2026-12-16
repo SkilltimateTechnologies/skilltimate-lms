@@ -29,9 +29,7 @@ export default function ExamManager({
   admin,
 }: Props) {
   const serverNow = Date.now();
-  const names = new Map(
-    batches.map((b) => [b.id, b.orgName ? `${b.name} · ${b.orgName}` : b.name]),
-  );
+  const byBatchId = new Map(batches.map((batch) => [batch.id, batch]));
   const courseNames = new Map(courses.map((c) => [c.id, c.title]));
   const live = new Map(pools.map((p) => [p.id, p.live]));
   const ready = courses.some((c) =>
@@ -86,11 +84,9 @@ export default function ExamManager({
                 ? "Everyone"
                 : mode === "course"
                   ? "Course students"
-                  : ids.length > 3
-                    ? `${ids.length} selected batches`
-                    : ids
-                        .map((id) => names.get(id) ?? "Missing batch")
-                        .join(", ") || "No batches selected";
+                  : !ids.length
+                    ? "No batches selected"
+                    : null;
             return (
               <CourseCard
                 key={e.id}
@@ -115,7 +111,44 @@ export default function ExamManager({
                         />
                       )}
                     {e.certCode} · {course}
-                    <span>For: {audience}</span>
+                    <span
+                      className="exam-audience"
+                      role="list"
+                      aria-label="Assigned to"
+                    >
+                      {audience ? (
+                        <span className="exam-pill" role="listitem">
+                          {audience}
+                        </span>
+                      ) : (
+                        ids.slice(0, 3).map((id) => {
+                          const batch = byBatchId.get(id);
+                          return (
+                            <span
+                              key={id}
+                              className="exam-pill"
+                              role="listitem"
+                            >
+                              {batch?.name ?? "Missing batch"}
+                              {batch?.orgName && (
+                                <span className="exam-pill-org">
+                                  {" "}
+                                  · {batch.orgName}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })
+                      )}
+                      {ids.length > 3 && (
+                        <span
+                          className="exam-pill exam-pill-more"
+                          role="listitem"
+                        >
+                          +{ids.length - 3} more
+                        </span>
+                      )}
+                    </span>
                     {shortage && (
                       <strong className="exam-shortage">
                         Not enough live questions

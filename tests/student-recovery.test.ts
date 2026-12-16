@@ -68,20 +68,18 @@ test("Recovery accepts only a college identifier and sends only to its verified 
       await request(target, "recovery");
     assert.equal(sent, 0);
     const personal = secret(),
-      replacement = secret();
+      replacement = secret().slice(0, 7);
     await recovery.finishSetup(student, {
       currentPassword: initial,
       newPassword: personal,
     });
     await request(email, "recovery");
     assert.equal(sent, 0);
-    await db
-      .insert(s.personalEmails)
-      .values({
-        userId: student.id,
-        email: "personal@example.test",
-        verifiedAt: Date.now(),
-      });
+    await db.insert(s.personalEmails).values({
+      userId: student.id,
+      email: "personal@example.test",
+      verifiedAt: Date.now(),
+    });
     await request("personal@example.test", "recovery");
     assert.equal(sent, 0);
     const login = (password: string) =>
@@ -119,6 +117,10 @@ test("Recovery accepts only a college identifier and sends only to its verified 
       { status: 403 },
     );
     assert.equal((await db.query.session.findMany()).length, 1);
+    await assert.rejects(
+      finish({ ...reset, newPassword: replacement.slice(0, 6) }),
+      { status: 422 },
+    );
     await finish(reset);
     assert.equal((await db.query.session.findMany()).length, 0);
     await assert.rejects(finish(reset), { status: 403 });

@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -132,8 +133,15 @@ export async function finishSetup(
   if (actor.role !== "student") throw new AuthError("Forbidden", 403);
   const current = input?.currentPassword,
     next = input?.newPassword;
-  if (typeof next !== "string" || next.trim().length < 15 || next.length > 128)
-    throw new AuthError("Use 15 to 128 characters for your new password.", 422);
+  if (
+    typeof next !== "string" ||
+    next.trim().length < MIN_PASSWORD_LENGTH ||
+    next.length > 128
+  )
+    throw new AuthError(
+      `Use ${MIN_PASSWORD_LENGTH} to 128 characters for your new password.`,
+      422,
+    );
   if (typeof current !== "string" || !current || current.length > 128)
     throw new AuthError("Enter your temporary password.", 422);
   const credential = await studentCredential(actor.id);
@@ -178,8 +186,15 @@ export async function finishStudentRecovery(input: {
   newPassword: unknown;
 }) {
   const next = input.newPassword;
-  if (typeof next !== "string" || next.trim().length < 15 || next.length > 128)
-    throw new AuthError("Use 15 to 128 characters for your new password.", 422);
+  if (
+    typeof next !== "string" ||
+    next.trim().length < MIN_PASSWORD_LENGTH ||
+    next.length > 128
+  )
+    throw new AuthError(
+      `Use ${MIN_PASSWORD_LENGTH} to 128 characters for your new password.`,
+      422,
+    );
   const student = await studentByEmail(input.email);
   if (input.purpose !== "recovery" || !student || (await needsSetup(student)))
     throw new AuthError("Invalid or expired code.", 403);

@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { useState } from "react";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
@@ -89,7 +90,7 @@ export default function FirstPassword({
             className="input"
             type={show ? "text" : "password"}
             autoComplete="new-password"
-            minLength={15}
+            minLength={MIN_PASSWORD_LENGTH}
             maxLength={128}
             required
           />
@@ -101,7 +102,10 @@ export default function FirstPassword({
             {show ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </span>
-        <small>Use at least 15 characters. Try a phrase you’ll remember.</small>
+        <small>
+          Use at least {MIN_PASSWORD_LENGTH} characters. Try a phrase you’ll
+          remember.
+        </small>
       </label>
       <label className="field">
         Confirm new password
@@ -111,7 +115,7 @@ export default function FirstPassword({
           type="password"
           autoComplete="new-password"
           required
-          minLength={15}
+          minLength={MIN_PASSWORD_LENGTH}
           maxLength={128}
         />
       </label>

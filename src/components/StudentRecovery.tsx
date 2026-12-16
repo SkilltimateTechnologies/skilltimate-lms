@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import "./student-recovery.css";
@@ -125,7 +126,7 @@ export default function StudentRecovery({ initialEmail, back }: Props) {
                 type={visible ? "text" : "password"}
                 autoComplete="new-password"
                 required
-                minLength={15}
+                minLength={MIN_PASSWORD_LENGTH}
                 maxLength={128}
               />
               <button
@@ -136,7 +137,7 @@ export default function StudentRecovery({ initialEmail, back }: Props) {
                 {visible ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </span>
-            <small>Use at least 15 characters.</small>
+            <small>Use at least {MIN_PASSWORD_LENGTH} characters.</small>
           </label>
           <label className="field">
             Confirm new password
@@ -146,7 +147,7 @@ export default function StudentRecovery({ initialEmail, back }: Props) {
               type="password"
               autoComplete="new-password"
               required
-              minLength={15}
+              minLength={MIN_PASSWORD_LENGTH}
               maxLength={128}
             />
           </label>

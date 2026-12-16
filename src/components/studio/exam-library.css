@@ -77,3 +77,30 @@
 .exam-countdown[data-phase="ended"] {
   color: #555364;
 }
+
+.course-list-card p .exam-audience {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.exam-pill {
+  max-width: 100%;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 88%);
+  color: #241e38;
+  font-size: 0.82rem;
+  font-weight: 750;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.course-list-card p .exam-pill-org {
+  display: inline;
+  font-weight: 550;
+  color: #554d67;
+}
+.exam-pill-more {
+  background: rgb(45 30 73 / 9%);
+}

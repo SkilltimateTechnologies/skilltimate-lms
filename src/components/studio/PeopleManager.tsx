@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import ResetStudentPassword from "./ResetStudentPassword";
 import { KeyRound } from "lucide-react";
 import BatchEditor from "./BatchEditor";
@@ -202,14 +203,14 @@ export default function PeopleManager({
                 name="password"
                 className="input"
                 required
-                minLength={15}
+                minLength={MIN_PASSWORD_LENGTH}
                 maxLength={128}
                 type="password"
                 autoComplete="new-password"
               />
               <small>
-                Use 15 or more characters. Share privately. Students must change
-                it at first sign-in.
+                Use {MIN_PASSWORD_LENGTH} or more characters. Share privately.
+                Students must change it at first sign-in.
               </small>
             </label>
           </Editor>

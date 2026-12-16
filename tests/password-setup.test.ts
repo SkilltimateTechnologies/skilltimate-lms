@@ -25,7 +25,7 @@ test("Students must personalize each temporary password; resets are admin-only, 
       );
     const secret = () => randomBytes(18).toString("base64url");
     const initial = secret(),
-      personal = secret();
+      personal = secret().slice(0, 7);
     async function make(role: "admin" | "student", prefix: string) {
       return (
         await auth.api.createUser({
@@ -56,7 +56,7 @@ test("Students must personalize each temporary password; resets are admin-only, 
       { status: 403 },
     );
     await assert.rejects(
-      finishSetup(learner, { ...body, newPassword: "short" }),
+      finishSetup(learner, { ...body, newPassword: personal.slice(0, 6) }),
       { status: 422 },
     );
     process.env.LMS_EMAIL_SETUP = "required"; // legacy setting must not revive college OTP

@@ -1,4 +1,5 @@
 "use client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import StudentRecovery from "./StudentRecovery";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -108,7 +109,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
             className="input"
             autoComplete={change ? "new-password" : "current-password"}
             required
-            minLength={8}
+            minLength={MIN_PASSWORD_LENGTH}
             maxLength={128}
           />
           <button
@@ -119,7 +120,7 @@ export default function AuthForm({ mode }: { mode: "sign-in" | "change" }) {
             {show ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </span>
-        {change && <small>At least 8 characters</small>}
+        {change && <small>At least {MIN_PASSWORD_LENGTH} characters</small>}
       </label>
       {saved && (
         <p role="status" className="tag ok">

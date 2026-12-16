@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { route } from "../../_helpers";
 import { auth } from "@/lib/auth";
 import { AuthError } from "@/lib/session";
@@ -19,10 +20,13 @@ export const POST = route(
       );
     if (
       typeof password !== "string" ||
-      password.trim().length < 15 ||
+      password.trim().length < MIN_PASSWORD_LENGTH ||
       password.length > 128
     )
-      throw new AuthError("Use a password with 15 to 128 characters.", 400);
+      throw new AuthError(
+        `Use a password with ${MIN_PASSWORD_LENGTH} to 128 characters.`,
+        400,
+      );
     // Use the server-configured student role. Never pass through client role or additional fields.
     try {
       const { user } = await auth.api.createUser({
