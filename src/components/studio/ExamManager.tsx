@@ -1,3 +1,4 @@
+import { examAudience } from "@/lib/exam-audience";
 import { isPractice, scheduleLabel } from "@/lib/exam-time";
 import Link from "next/link";
 import LiveStatus from "./LiveStatus";
@@ -77,12 +78,17 @@ export default function ExamManager({
             const course = e.courseId
               ? (courseNames.get(e.courseId) ?? "Missing course")
               : "Choose a course";
+            const { mode, ids } = examAudience(e);
             const audience =
-              e.audience === "everyone"
+              mode === "everyone"
                 ? "Everyone"
-                : e.audience === "batch"
-                  ? (names.get(e.batchId ?? "") ?? "Missing batch")
-                  : "Course students";
+                : mode === "course"
+                  ? "Course students"
+                  : ids.length > 3
+                    ? `${ids.length} selected batches`
+                    : ids
+                        .map((id) => names.get(id) ?? "Missing batch")
+                        .join(", ") || "No batches selected";
             return (
               <CourseCard
                 key={e.id}

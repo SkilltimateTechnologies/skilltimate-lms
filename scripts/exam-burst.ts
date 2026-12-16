@@ -28,7 +28,7 @@ async function main() {
         readFileSync(`drizzle/${name}.sql`, "utf8"),
       );
     const n = 509,
-      size = 30;
+      size = 45;
     const users = Array.from({ length: n }, (_, i) => ({ id: "student-" + i }));
     await db.insert(s.user).values(
       users.map(({ id }) => ({
@@ -70,7 +70,7 @@ async function main() {
       startsAt: Date.now() - 1000,
       endsAt: Date.now() + 3599000,
       durationMinutes: 60,
-      blueprint: [{ poolId: "p", count: size }],
+      blueprint: [{ poolId: "p", count: size, questionIds: ids }],
     });
     async function burst<T>(label: string, fn: (i: number) => Promise<T>) {
       const t = performance.now();
@@ -101,6 +101,30 @@ async function main() {
       }
       return results.map((r) => (r as PromiseFulfilledResult<T>).value);
     }
+    const batchIds = Array.from({ length: 6 }, (_, i) => `section-${i}`);
+    await db.insert(s.batches).values(batchIds.map((id) => ({ id, name: id })));
+    await db
+      .insert(s.batchMembers)
+      .values(
+        users.map(({ id }, i) => ({
+          id,
+          userId: id,
+          batchId: batchIds[i % batchIds.length],
+        })),
+      );
+    await db.update(s.exams).set({ audience: JSON.stringify(batchIds) });
+    await db
+      .insert(s.session)
+      .values(
+        users.map(({ id }) => ({
+          id,
+          token: id,
+          userId: id,
+          expiresAt: new Date(Date.now() + 3600000),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })),
+      );
     const attempts = await burst("Start", (i) =>
       api.startAttempt(users[i], "e", true),
     );
@@ -115,13 +139,51 @@ async function main() {
       await burst("Autosave " + (j + 1), (i) =>
         api.saveResponse(users[i], id(i), ids[j], { value: i % 2 === 0 }),
       );
-    const { monitor } = await import("../src/services/monitor");
+    const { monitor, markExamPresence } =
+      await import("../src/services/monitor");
+    await burst("Check in", (i) =>
+      markExamPresence(
+        users[i].id,
+        { ...users[i], role: "student" },
+        { id: id(i), opened: true },
+      ),
+    );
     const admin = { role: "admin" };
+    const papers = await db
+      .select({ paper: s.examAttempts.questionSet })
+      .from(s.examAttempts);
+    const countsByPosition = Array.from(
+      { length: size },
+      () => new Map<string, number>(),
+    );
+    for (const { paper } of papers) {
+      assert.equal(new Set(paper.map((item) => item.qid)).size, size);
+      paper.forEach(({ qid }, i) =>
+        countsByPosition[i].set(qid, (countsByPosition[i].get(qid) ?? 0) + 1),
+      );
+    }
+    const freq = countsByPosition.flatMap((pos) =>
+      ids.map((q) => pos.get(q) ?? 0),
+    );
+    console.log(
+      "Per position, min/max students per question",
+      Math.min(...freq),
+      Math.max(...freq),
+    );
+
+    const poll = performance.now();
     const live = await monitor(admin, "e");
+    console.log("Live monitor ms", Math.round(performance.now() - poll));
     assert.equal(live.rows.length, n);
     assert.ok(
       live.rows.every(
-        (row) => row.answered === 3 && row.total === size && row.startedAt,
+        (row) =>
+          row.answered === 3 &&
+          row.total === size &&
+          row.startedAt &&
+          row.batch &&
+          row.connection === "Exam client" &&
+          !row.alert,
       ),
     );
     await db.update(s.examAttempts).set({
@@ -158,7 +220,7 @@ async function main() {
       assert.equal(row.status, "submitted");
       assert.equal(
         row.score,
-        Number(row.user.split("-")[1]) % 2 === 0 ? 100 : 0,
+        Number(row.user.split("-")[1]) % 2 === 0 ? Math.round(3000 / size) : 0,
       );
     }
     const counts = await db
@@ -180,7 +242,13 @@ async function main() {
       size,
       "no duplicate attempts or credit",
     );
+    assert.ok(
+      Math.max(...freq) - Math.min(...freq) <= 1,
+      "Spread each question evenly across positions",
+    );
   } finally {
+    global.gc?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     db.$client.close();
     keeper.close();
   }

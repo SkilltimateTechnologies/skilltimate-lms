@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
 import { reportJob, reportMailEnabled } from "@/lib/report-delivery";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 
 type SessionUser = { id: string; role?: string | null };
 
@@ -57,6 +57,16 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+// A shuffled Latin square per block of N starts: all N students get a
+// different question in every position, without keeping a shared cursor.
+function rotatePaper(paper: Slot[], examId: string, seat: number) {
+  const n = paper.length;
+  const seed = `${examId}:${Math.floor(seat / n)}:`;
+  const order = paper.map((_, i) => ({ i, key: createHash("sha256").update(seed + i).digest("hex") }))
+    .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  return order.map(({ i }) => paper[order[(i + seat) % n].i]);
+}
+
 // Recheck the same audience on list, start, resume, answers, submission and report URLs.
 // An exam assignment never creates a course grant. Legacy exams remain course-gated.
 export function visibleExam(user: {id: string | typeof schema.user.id; role?: string | null}) {
@@ -75,6 +85,11 @@ export function visibleExam(user: {id: string | typeof schema.user.id; role?: st
         ${user.role === "instructor" ? 1 : 0} OR ${e.audience} = 'everyone'
         OR (${e.audience} = 'batch' AND EXISTS (
           SELECT 1 FROM batch_members bm WHERE bm.batch_id = ${e.batchId} AND bm.user_id = ${user.id}
+        ))
+        OR (substr(${e.audience},1,1) = '[' AND EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(${e.audience}) THEN ${e.audience} ELSE '[]' END) picked
+          JOIN batch_members bm ON bm.batch_id = picked.value AND bm.user_id = ${user.id}
+          WHERE picked.type = 'text'
         ))
         OR (${e.audience} = 'course' AND (c.access_mode = 'open' OR EXISTS (
           SELECT 1 FROM access_grants g WHERE g.course_id = c.id AND g.user_id = ${user.id}
@@ -116,7 +131,7 @@ function items(value: unknown): Item[] {
     : [];
 }
 
-function publicOptions(q: Question, order?: string[]) {
+function publicOptions(q: Pick<Question, "type" | "options">, order?: string[]) {
   function sorted(value: unknown) {
     const list = items(value);
     if (!order) return list;
@@ -146,11 +161,12 @@ function owner(user: SessionUser, id: string) {
 }
 
 async function loadAttempt(user: SessionUser, id: string) {
-  const attempt = await db.query.examAttempts.findFirst({ where: owner(user, id) });
-  const exam =
-    attempt &&
-    (await db.query.exams.findFirst({ where: and(eq(schema.exams.id, attempt.examId), visibleExam(user)) }));
-  if (!attempt || !exam) throw new AuthError("Attempt not found or access has ended.", 404);
+  const {examAttempts:a,exams:e}=schema;
+  const [state]=await db.select({attempt:a,exam:{id:e.id,title:e.title,courseId:e.courseId,certCode:e.certCode,
+    mode:e.mode,startsAt:e.startsAt,endsAt:e.endsAt,durationMinutes:e.durationMinutes,passScaled:e.passScaled}})
+    .from(a).innerJoin(e,eq(a.examId,e.id)).where(and(owner(user,id),visibleExam(user))).limit(1);
+  if(!state) throw new AuthError("Attempt not found or access has ended.", 404);
+  const {attempt,exam}=state;
   return { attempt, exam: { ...exam, ...(attempt.questionSet[0] as Slot)?.rules } };
 }
 
@@ -213,14 +229,19 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     const practice = isPractice(exam);
     if (practice && user.role !== "admin" && await hasScheduledExam(user, tx))
       throw new AuthError("Practice is unavailable until your scheduled exam ends.", 409);
+    let seat: number | undefined;
     if (!practice && user.role !== "admin") {
       const now = Date.now();
       if (!exam.startsAt || !exam.endsAt || now < exam.startsAt || now >= exam.endsAt)
         throw new AuthError("This exam is outside its scheduled time.",409);
-      const a = schema.examAttempts;
-      const prior = await tx.select({ id: a.id }).from(a).where(and(eq(a.examId, examId),eq(a.userId, user.id),
-        sql`coalesce(json_extract(${a.questionSet}, '$[0].adminPreview'), 0) = 0`)).limit(1);
-      if (prior.length) throw new AuthError("You already took this exam. Check Results.",409);
+      // Use the covering (exam_id, user_id, started_at) index inside the
+      // same write transaction as the attempt. No extra network round trip.
+      const prior = await tx.get<{taken:number; seat:number}>(sql`SELECT
+        EXISTS(SELECT 1 FROM exam_attempts WHERE exam_id=${examId} AND user_id=${user.id}
+          AND coalesce(json_extract(question_set, '$[0].adminPreview'), 0) = 0) AS taken,
+        (SELECT count(*) FROM exam_attempts WHERE exam_id=${examId}) AS seat`);
+      if (prior.taken) throw new AuthError("You already took this exam. Check Results.",409);
+      if (exam.shuffleQuestions && exam.blueprint.every(b => b.questionIds)) seat = prior.seat;
     }
     // Resolve fixed selections or legacy random draws once, before freezing the attempt.
     const frozen: Slot[] = [];
@@ -260,7 +281,7 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
       }
     }
     if (frozen.length === 0) throw new AuthError("Exam has no live questions", 409);
-    const ordered = exam.shuffleQuestions ? shuffle(frozen) : frozen;
+    const ordered = seat !== undefined ? rotatePaper(frozen, examId, seat) : exam.shuffleQuestions ? shuffle(frozen) : frozen;
 
     const durationMinutes = examMinutes(exam.durationMinutes);
     // Freeze the preview flag on the paper so a later automatic submission also skips item stats.
@@ -282,14 +303,11 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
       startedAt,
       deadlineAt,
     });
-    await tx.insert(schema.attemptResponses).values(
-      ordered.map((f, i) => ({
-        id: randomUUID(),
-        attemptId,
-        questionId: f.qid,
-        position: i,
-      })),
-    );
+    // Expand the already-saved paper in SQLite, not hundreds of bound
+    // values and UUIDs per launch. Both writes still commit together.
+    await tx.run(sql`INSERT INTO attempt_responses (id,attempt_id,question_id,position)
+      SELECT a.id || ':' || slot.key, a.id, json_extract(slot.value,'$.qid'), slot.key
+      FROM exam_attempts a, json_each(a.question_set) slot WHERE a.id=${attemptId}`);
     return { attemptId, resumed: false };
   }));
 }
@@ -300,27 +318,25 @@ export async function getRunnerState(user: SessionUser, attemptId: string) {
   if (attempt.status === "in_progress" && isPractice(exam) && user.role !== "admin" && await hasScheduledExam(user))
     throw new AuthError("A scheduled exam takes priority. Return to Exams.", 423);
   const paper = attempt.status === "in_progress" ? attempt.questionSet : [];
-  const qids = paper.map((f) => f.qid);
-  const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
-  const responses = await db.query.attemptResponses.findMany({
-    where: eq(schema.attemptResponses.attemptId, attemptId),
-  });
-  const byId = new Map(qs.map((q) => [q.id, q]));
-  const respByQ = new Map(responses.map((r) => [r.questionId, r]));
+  const {questions:q,attemptResponses:r}=schema;
+  // One indexed read; don't fetch keys, explanations or stats while writing.
+  const rows = paper.length ? await db.select({id:q.id,type:q.type,stemMd:q.stemMd,options:q.options,
+    response:r.response,isFlagged:r.isFlagged}).from(r).innerJoin(q,eq(q.id,r.questionId))
+    .where(eq(r.attemptId,attemptId)) : [];
+  const byId = new Map(rows.map(row => [row.id,row]));
 
   const questions = paper.map((f, i) => {
     const q = byId.get(f.qid);
     if (!q) throw new AuthError("This question is no longer available. Contact your instructor.", 422);
     const opts = publicOptions(q, f.optionOrder);
-    const r = respByQ.get(f.qid);
     return {
       position: i,
       questionId: q.id,
       type: q.type,
       stemMd: q.stemMd,
       options: opts,
-      response: r?.response ?? null,
-      isFlagged: r?.isFlagged ?? false,
+      response: q.response,
+      isFlagged: q.isFlagged,
       // answers & explanations NEVER ship in in-progress payloads
     };
   });

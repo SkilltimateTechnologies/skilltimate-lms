@@ -1,15 +1,36 @@
 import { db, schema } from "@/db";
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
-import { currentAlert } from "./exam-activity";
+import { currentAlert, signalWrite } from "./exam-activity";
 import { visibleExam } from "./exams";
 
 // Online means recent contact from a signed-in session, not proof of attention.
 const freshness = 60_000;
+export async function markExamPresence(
+  sessionId: string,
+  user: { id: string; role?: string | null },
+  paper?: { id?: string; opened?: boolean; offlineMs?: number },
+) {
+  if (typeof paper?.id !== "string" || !paper.id || paper.id.length > 128)
+    return markPresence(sessionId, true);
+  // A single network request and commit for the two check-in records.
+  await db.batch([
+    presenceWrite(sessionId, true),
+    signalWrite(
+      user,
+      paper.id,
+      paper.opened === true ? "open" : "here",
+      paper.offlineMs,
+    ),
+  ]);
+}
 export async function markPresence(sessionId: string, inClient: boolean) {
+  await presenceWrite(sessionId, inClient);
+}
+function presenceWrite(sessionId: string, inClient: boolean) {
   const p = schema.studentPresence;
   const seenAt = Date.now();
-  await db
+  return db
     .insert(p)
     .values({ sessionId, seenAt, inClient })
     .onConflictDoUpdate({
@@ -56,19 +77,26 @@ export async function monitor(
   // A poll may name an exam that just closed. Only another live exam can replace it.
   const exam = exams.find((x) => x.id === requested) ?? exams[0];
   if (!exam) return { now, exams, exam: null, rows: [] };
-  const fields = {
-    id: u.id,
-    name: u.name,
-    batch: sql<
-      string | null
-    >`(select group_concat(b.name, ', ') from batch_members bm join batches b on b.id=bm.batch_id where bm.user_id="user"."id")`,
-  };
+  // Aggregate memberships once, rather than scanning all batches for each student.
+  const bm = schema.batchMembers,
+    b = schema.batches;
+  const memberships = db
+    .select({
+      userId: bm.userId,
+      names: sql<string>`group_concat(${b.name}, ', ')`.as("batch_names"),
+    })
+    .from(bm)
+    .innerJoin(b, eq(b.id, bm.batchId))
+    .groupBy(bm.userId)
+    .as("memberships");
+  const fields = { id: u.id, name: u.name, batch: memberships.names };
   const students = eq(u.role, "student");
   const [people, signals, attempts] = await Promise.all([
     db
       .select(fields)
       .from(u)
       .innerJoin(e, eq(e.id, exam.id))
+      .leftJoin(memberships, eq(memberships.userId, u.id))
       .where(and(students, visibleExam({ id: u.id })))
       .orderBy(asc(u.name), u.id),
     db

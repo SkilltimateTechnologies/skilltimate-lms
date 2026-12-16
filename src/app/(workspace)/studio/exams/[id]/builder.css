@@ -84,7 +84,33 @@
   justify-content: space-between;
   margin-bottom: 10px;
 }
-.paper-audience.author-body{display:block;padding:14px var(--pad);background:#f7f7fb;border-radius:0;margin:0}.paper-audience>summary{cursor:pointer;font-weight:650;line-height:1.5;padding:10px 0;overflow-wrap:anywhere}.paper-audience.author-body label{display:flex;flex-direction:column;gap:6px;margin-block:12px}.paper-audience .mut{font-size:.875rem}.pick-settings input[type=datetime-local]{min-width:0;max-width:100%}
+.paper-audience.author-body {
+  display: block;
+  padding: 14px var(--pad);
+  background: #f7f7fb;
+  border-radius: 0;
+  margin: 0;
+}
+.paper-audience > summary {
+  cursor: pointer;
+  font-weight: 650;
+  line-height: 1.5;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.paper-audience.author-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block: 12px;
+}
+.paper-audience .mut {
+  font-size: 0.875rem;
+}
+.pick-settings input[type="datetime-local"] {
+  min-width: 0;
+  max-width: 100%;
+}
 .pick-settings.author-body > label:last-child {
   margin-bottom: 0;
 }
@@ -325,4 +351,163 @@
   border: 0;
   cursor: pointer;
   font-size: inherit;
+}
+.pick-library .paper-audience.author-body {
+  padding: var(--pad);
+  background: white;
+  border-radius: 20px 20px 0 0;
+  border-bottom: 1px solid #ebebf1;
+}
+.paper-audience h2 {
+  font-size: 1.14rem;
+  margin: 0 0 12px;
+}
+.paper-audience .eb-scope,
+.eb-tools,
+.eb-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+}
+.paper-audience.author-body .eb-scope label,
+.paper-audience.author-body .eb-list label {
+  display: flex;
+  flex-direction: row;
+  min-height: 44px;
+  gap: 9px;
+  align-items: center;
+  margin: 0;
+  font-size: 0.93rem;
+  cursor: pointer;
+}
+.paper-audience :is(input[type="radio"], input[type="checkbox"]) {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #5436b2;
+  margin: 0;
+  cursor: pointer;
+}
+.exam-batches {
+  margin: 8px 0 12px;
+}
+.eb-tools {
+  margin: 4px 0 10px;
+  gap: 5px;
+}
+.exam-batches button {
+  min-height: 44px;
+  color: #533da9;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 0 4px;
+}
+.eb-tools button {
+  padding: 0 12px;
+  color: #514e5a;
+}
+.eb-tools [aria-pressed="true"] {
+  background: #eae3ff;
+  color: #452b98;
+}
+.eb-actions span {
+  font-size: 0.86rem;
+  color: #565465;
+  margin-right: auto;
+}
+.exam-batches button:disabled {
+  color: #767384;
+  cursor: default;
+}
+.exam-batches button:enabled:hover {
+  background: #f3f0ff;
+}
+.eb-search {
+  position: relative;
+}
+.eb-search svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #605e70;
+}
+.eb-search input.input {
+  padding-left: 41px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.eb-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 7px;
+  max-height: 268px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.paper-audience.author-body .eb-list label {
+  background: #f7f7fa;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 9px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.eb-list label small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 450;
+  line-height: 1.35;
+  color: #555368;
+}
+.paper-audience.author-body .eb-list label:has(:checked) {
+  background: #f0ebff;
+  border-color: #b7a6f2;
+  color: #3a2482;
+}
+.eb-list label:focus-within {
+  outline: 2px solid #4b32a9;
+  outline-offset: 1px;
+}
+.eb-list p {
+  margin: 5px 0;
+}
+.paper-audience .mut {
+  margin: 10px 0 0;
+}
+.pick-settings .exam-note {
+  background: #def3ff;
+  color: #173e59;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.89rem;
+  line-height: 1.45;
+}
+.pick-settings .exam-note.warn {
+  background: #fff4c8;
+  color: #6b4300;
+}
+@media (max-width: 600px) {
+  .pick-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .pick-top .pick-actions .btn {
+    min-height: 44px;
+  }
+  .eb-actions span {
+    flex-basis: 100%;
+  }
+  .eb-tools button {
+    padding: 0 7px;
+    font-size: 0.82rem;
+  }
 }

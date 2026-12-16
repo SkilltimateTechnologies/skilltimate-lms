@@ -18,6 +18,14 @@ export async function recordSignal(
   kind: unknown,
   offlineMs = 0,
 ) {
+  await signalWrite(user, id, kind, offlineMs);
+}
+export function signalWrite(
+  user: Actor,
+  id: string,
+  kind: unknown,
+  offlineMs = 0,
+) {
   if (user.role !== "student") throw new AuthError("Forbidden", 403);
   if (
     typeof kind !== "string" ||
@@ -38,7 +46,7 @@ export async function recordSignal(
   const gap = sql`activity_log.created_at+${signalTimeout}`;
   const hist = sql`activity_log.detail`;
   const last = sql`activity_log.action`;
-  await db.run(sql`INSERT INTO activity_log (id,user_id,entity,entity_id,action,created_at,detail)
+  return db.run(sql`INSERT INTO activity_log (id,user_id,entity,entity_id,action,created_at,detail)
  SELECT ${key},a.user_id,'paper_activity',a.id,${state},${now},
  CASE WHEN ${state}='here' THEN '[]' ELSE json_array(json_object('kind',${state},'at',${now})) END
  FROM exam_attempts a JOIN exams ON exams.id=a.exam_id

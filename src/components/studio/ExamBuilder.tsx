@@ -1,9 +1,13 @@
 "use client";
+import { examAudience } from "@/lib/exam-audience";
+import ExamBatches from "./ExamBatches";
+import StudioPanel from "./StudioPanel";
 import {
   DEFAULT_EXAM_MINUTES,
   MAX_EXAM_MINUTES,
   isPractice,
   istField,
+  scheduleLabel,
   fromIST,
   validDuration,
 } from "@/lib/exam-time";
@@ -84,9 +88,18 @@ export default function ExamBuilder({
   const bankHref = bankId
     ? `/studio/bank/${encodeURIComponent(bankId)}`
     : "/studio/bank";
-  const [audience, setAudience] = useState(current?.audience ?? "everyone");
-  const [batchId, setBatchId] = useState(current?.batchId ?? "");
-  const [status, setStatus] = useState(current?.status ?? "published");
+  const initial = examAudience(current);
+  const [audience, setAudience] = useState(initial.mode);
+  const [batchIds, setBatchIds] = useState(initial.ids);
+  const [status, setStatus] = useState(current?.status ?? "draft");
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    publish: () => Promise<void>;
+  } | null>(null);
+  const selectedSet = new Set(batchIds);
+  const selectedNames = batches
+    .filter((b) => selectedSet.has(b.id))
+    .map((b) => (b.orgName ? `${b.name} · ${b.orgName}` : b.name));
   const [practice, setPractice] = useState(
     current ? isPractice(current) : false,
   );
@@ -171,12 +184,22 @@ export default function ExamBuilder({
     e.preventDefault();
     if (busy) return;
     if (!course) return setError("Choose a course under Course and access.");
-    if (status === "published" && course.status !== "published")
+    const publish =
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+      "publish";
+    const nextStatus = publish ? "published" : status;
+    if (nextStatus === "published" && course.status !== "published")
       return setError(
-        "Choose a published course under Course and access, or save a draft.",
+        "Publish the linked course in Studio → Courses first. You can still save this draft.",
       );
-    if (audience === "batch" && !batches.some((b) => b.id === batchId))
-      return setError("Select a batch before saving.");
+    if (
+      audience === "batch" &&
+      ((nextStatus === "published" && !batchIds.length) ||
+        selectedNames.length !== batchIds.length)
+    )
+      return setError(
+        "Select at least one available batch, or choose another audience.",
+      );
     if (!total)
       return setError("Select at least one live question before saving.");
     if (unavailable.length)
@@ -185,7 +208,7 @@ export default function ExamBuilder({
       return setError("Enter a practice duration of 1 to 1440 whole minutes.");
     if (
       !practice &&
-      (status === "published" || start || end) &&
+      (nextStatus === "published" || start || end || !!current?.startsAt) &&
       (!startsAt || !endsAt || !validDuration(duration))
     )
       return setError(
@@ -209,17 +232,16 @@ export default function ExamBuilder({
         count: questionIds.length,
       }));
     setError("");
-    setBusy(true);
-    try {
+    async function persist() {
       const result = await post("exams", {
         id: current?.id,
         title,
         mode: practice ? "practice" : "exam",
         courseId,
         audience,
-        batchId: audience === "batch" ? batchId : null,
-        certCode: course.certCode,
-        status,
+        batchIds: audience === "batch" ? batchIds : undefined,
+        certCode: course!.certCode,
+        status: nextStatus,
         blueprint,
         startsAt,
         endsAt,
@@ -229,6 +251,11 @@ export default function ExamBuilder({
       window.location.replace(
         "/studio/exams?saved=" + encodeURIComponent(result.id),
       );
+    }
+    if (publish) return setConfirm({ title, publish: persist });
+    setBusy(true);
+    try {
+      await persist();
     } catch (err) {
       setBusy(false);
       setError(
@@ -239,148 +266,140 @@ export default function ExamBuilder({
     }
   }
   return (
-    <form className="exam-builder" onSubmit={save} aria-busy={busy}>
-      <div className="pick-top">
-        <div className="pick-title">
-          <Link
-            href="/studio/exams"
-            aria-label="Back to exams"
-            className="edit-symbol"
-          >
-            <ArrowLeft size={20} />
-          </Link>
-          <h1>{current ? "Edit exam" : "New exam"}</h1>
-        </div>
-        <div className="pick-actions">
-          <span aria-live="polite">
-            {total} {total === 1 ? "question" : "questions"}
-          </span>
-          <button
-            type="submit"
-            className="btn"
-            disabled={busy || !course || (audience === "batch" && !batchId)}
-          >
-            {busy
-              ? "Saving…"
-              : status === "published"
-                ? practice
-                  ? "Save practice exam"
-                  : "Save schedule"
+    <>
+      <form className="exam-builder" onSubmit={save} aria-busy={busy}>
+        <div className="pick-top">
+          <div className="pick-title">
+            <Link
+              href="/studio/exams"
+              aria-label="Back to exams"
+              className="edit-symbol"
+            >
+              <ArrowLeft size={20} />
+            </Link>
+            <h1>{current ? "Edit exam" : "New exam"}</h1>
+          </div>
+          <div className="pick-actions">
+            <span aria-live="polite">
+              {total} {total === 1 ? "question" : "questions"}
+            </span>
+            <button
+              type="submit"
+              value="save"
+              className={status === "draft" ? "btn ghost" : "btn"}
+              disabled={busy || !course}
+            >
+              {busy
+                ? "Saving…"
                 : status === "draft"
                   ? "Save draft"
                   : "Save changes"}
-          </button>
-        </div>
-        {error && <p role="alert">{error}</p>}
-      </div>
-      <div className="pick-layout">
-        <fieldset
-          className="author-body pick-settings"
-          aria-label="Exam settings"
-          disabled={busy}
-        >
-          <label>
-            Exam name
-            <input
-              name="title"
-              required
-              maxLength={200}
-              className="input"
-              defaultValue={current?.title}
-            />
-          </label>
-          <label>
-            Exam type
-            <select
-              className="input"
-              name="mode"
-              value={practice ? "practice" : "exam"}
-              disabled={locked}
-              onChange={(e) => {
-                setPractice(e.target.value === "practice");
-                setError("");
-              }}
-            >
-              <option value="exam">Fixed time</option>
-              <option value="practice">Practice</option>
-            </select>
-          </label>
-          {practice ? (
-            <label>
-              Duration per attempt (minutes)
-              <input
-                className="input"
-                type="number"
-                name="durationMinutes"
-                required
-                min={1}
-                max={MAX_EXAM_MINUTES}
-                step={1}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-              />
-              <small>
-                Each attempt gets a fresh timer. Students can retake this exam
-                whenever they have no upcoming or live fixed exam.
-              </small>
-            </label>
-          ) : (
-            <>
-              <label>
-                Starts at · IST
-                <input
-                  className="input"
-                  type="datetime-local"
-                  name="startsAt"
-                  value={start}
-                  disabled={fixed}
-                  required={status === "published" || !!end}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setStart(next);
-                    const at = fromIST(next);
-                    if (at && !end) setEnd(istField(at + duration * 60000));
-                  }}
-                />
-              </label>
-              <label>
-                Ends at · IST
-                <input
-                  className="input"
-                  type="datetime-local"
-                  name="endsAt"
-                  value={end}
-                  disabled={fixed}
-                  required={status === "published" || !!start}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
-              </label>
-              {fixed && (
-                <small>Students have started. This schedule is locked.</small>
-              )}
-            </>
-          )}
-        </fieldset>
-        <fieldset
-          className="pick-library"
-          aria-label="Question selection"
-          disabled={busy}
-        >
-          <div className="pick-intro">
-            <h2>Question bank</h2>
-            <p>Choose the questions students will see.</p>
-            <img src="/friends/folio.webp" width="80" height="80" alt="" />
+            </button>
+            {status !== "published" && (
+              <button
+                type="submit"
+                value="publish"
+                className="btn"
+                disabled={busy || !course}
+              >
+                Go live
+              </button>
+            )}
           </div>
-          <details className="author-body paper-audience">
-            <summary>
-              Course and access ·{" "}
-              {audience === "batch"
-                ? (batches.find((b) => b.id === batchId)?.name ??
-                  "Select a batch")
-                : audience === "everyone"
-                  ? "Everyone"
-                  : "Course students"}
-            </summary>
+          {error && <p role="alert">{error}</p>}
+        </div>
+        <div className="pick-layout">
+          <fieldset
+            className="author-body pick-settings"
+            aria-label="Exam settings"
+            disabled={busy}
+          >
+            <label>
+              Exam name
+              <input
+                name="title"
+                required
+                maxLength={200}
+                className="input"
+                defaultValue={current?.title}
+              />
+            </label>
+            <label>
+              Exam type
+              <select
+                className="input"
+                name="mode"
+                value={practice ? "practice" : "exam"}
+                disabled={locked}
+                onChange={(e) => {
+                  setPractice(e.target.value === "practice");
+                  setError("");
+                }}
+              >
+                <option value="exam">Fixed time</option>
+                <option value="practice">Practice</option>
+              </select>
+            </label>
+            {practice ? (
+              <label>
+                Duration per attempt (minutes)
+                <input
+                  className="input"
+                  type="number"
+                  name="durationMinutes"
+                  required
+                  min={1}
+                  max={MAX_EXAM_MINUTES}
+                  step={1}
+                  value={minutes}
+                  onChange={(e) => setMinutes(e.target.value)}
+                />
+                <small>
+                  Each attempt gets a fresh timer. Students can retake this exam
+                  whenever they have no upcoming or live fixed exam.
+                </small>
+              </label>
+            ) : (
+              <>
+                <label>
+                  Starts at · IST
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    name="startsAt"
+                    value={start}
+                    disabled={fixed}
+                    required={status === "published" || !!end}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setStart(next);
+                      const at = fromIST(next);
+                      if (at && !end) setEnd(istField(at + duration * 60000));
+                    }}
+                  />
+                </label>
+                <label>
+                  Ends at · IST
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    name="endsAt"
+                    value={end}
+                    disabled={fixed}
+                    required={status === "published" || !!start}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </label>
+                {fixed && (
+                  <small>Students have started. This schedule is locked.</small>
+                )}
+              </>
+            )}
+            {!practice && startsAt && endsAt && validDuration(duration) && (
+              <p className="exam-note">
+                {scheduleLabel(startsAt, endsAt)} · {duration} minutes
+              </p>
+            )}
             <label>
               Course
               <select
@@ -411,267 +430,345 @@ export default function ExamBuilder({
                     : "The course and exam must both be published."}
               </small>
             </label>
-            <label>
-              Assign to
-              <select
-                className="input"
-                name="audience"
-                value={audience}
-                onChange={(e) => setAudience(e.target.value)}
-                aria-describedby="audience-hint"
-              >
-                <option value="everyone">Everyone</option>
-                <option value="batch">Specific batch</option>
-                <option value="course">Students with course access</option>
-              </select>
-            </label>
-            {audience === "batch" &&
-              (batches.length ? (
+            {course && course.status !== "published" && (
+              <p className="exam-note warn">
+                This course is{" "}
+                {course.status === "draft" ? "a draft" : "not published"}.
+                Publish it in{" "}
+                <Link
+                  href="/studio/courses"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Studio → Courses
+                </Link>{" "}
+                and refresh before going live.
+              </p>
+            )}
+            {current && current.status !== "draft" && (
+              <>
+                {" "}
                 <label>
-                  Batch
+                  Status
                   <select
+                    name="status"
                     className="input"
-                    name="batchId"
-                    value={batchId}
-                    required
-                    onChange={(e) => setBatchId(e.target.value)}
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
                   >
-                    <option value="">Choose a batch</option>
-                    {batches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                        {b.orgName ? ` · ${b.orgName}` : ""}
-                      </option>
-                    ))}
+                    <option value="draft">Draft</option>
+                    {current?.status === "published" && (
+                      <option value="published">Published</option>
+                    )}
+                    <option value="archived">Archived</option>
                   </select>
                 </label>
-              ) : (
-                <p className="mut">
-                  No batches yet.{" "}
-                  <Link
-                    href="/studio/people?tab=batches"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Create a batch in People
-                  </Link>
-                  , then{" "}
-                  <button
-                    className="refresh-batches"
-                    type="button"
-                    onClick={() => router.refresh()}
-                  >
-                    refresh batches
-                  </button>
-                  .
-                </p>
-              ))}
-            <p className="mut" id="audience-hint">
-              {audience === "course"
-                ? "Only students who can open this course can take the exam."
-                : audience === "everyone"
-                  ? "All signed-in students can take this exam. The course stays locked for unenrolled students."
-                  : "Only current members of this batch can take the exam. Course access is unchanged."}
-              {(locked && audience !== current?.audience) ||
-              (locked && audience === "batch" && batchId !== current?.batchId)
-                ? " Students removed from the audience lose access to attempts and reports."
-                : ""}
-            </p>
-            <label>
-              Status
-              <select
-                name="status"
-                className="input"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
+              </>
+            )}
+            <small>
+              Questions are shuffled for each student. Reopening the exam keeps
+              their order.
+            </small>
+          </fieldset>
+          <fieldset
+            className="pick-library"
+            aria-label="Question selection"
+            disabled={busy}
+          >
+            <section className="author-body paper-audience">
+              <h2 id="exam-access">Assign to</h2>
+              <div
+                className="eb-scope"
+                role="radiogroup"
+                aria-labelledby="exam-access"
               >
-                <option value="draft">Draft</option>
-                <option value="published">Published</option>
-                <option value="archived">Archived</option>
-              </select>
-            </label>
-          </details>
-          <div className="pick-controls">
-            <label>
-              Question bank
-              <select
-                name="bank"
-                className="input"
-                value={bankId}
-                onChange={(e) => {
-                  setBank(e.target.value);
-                  setSearch("");
-                  setReview(false);
-                }}
-                disabled={!banks.length}
-              >
-                {!banks.length && (
-                  <option value="">No banks for this course</option>
-                )}
-                {banks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title} · {b.domainCode}
-                  </option>
+                {[
+                  ["batch", "Specific batches"],
+                  ["course", "Course students"],
+                  ["everyone", "Everyone"],
+                ].map(([id, name]) => (
+                  <label key={id}>
+                    <input
+                      type="radio"
+                      name="audience"
+                      value={id}
+                      checked={audience === id}
+                      onChange={() => {
+                        setAudience(id);
+                        setError("");
+                      }}
+                    />
+                    {name}
+                  </label>
                 ))}
-              </select>
-            </label>
-            <label>
-              Find a question
-              <span className="pick-search">
-                <Search size={17} aria-hidden="true" />
-                <input
-                  className="input"
-                  type="search"
-                  value={search}
-                  placeholder="Search question text"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.preventDefault();
-                  }}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </span>
-            </label>
-          </div>
-          {legacy && (
-            <div className="pick-legacy">
-              {draw ? (
-                <>
-                  <strong>Random draw:</strong>{" "}
-                  {draw
-                    .map(
-                      (b) =>
-                        `${b.count} from ${bankNames.get(b.poolId) ?? "a missing bank"}`,
-                    )
-                    .join(", ")}
-                  . Select questions below to replace this draw.
-                </>
-              ) : (
-                <>
-                  Your selections will replace the random draw.{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPicked(new Set());
-                      setKeepDraw(true);
-                      setReview(false);
+              </div>
+              {audience === "batch" &&
+                (batches.length ? (
+                  <ExamBatches
+                    batches={batches}
+                    selected={batchIds}
+                    onChange={(ids) => {
+                      setBatchIds(ids);
                       setError("");
                     }}
-                  >
-                    Restore draw
-                  </button>
-                </>
-              )}
+                  />
+                ) : (
+                  <p className="mut">
+                    No batches yet.{" "}
+                    <Link
+                      href="/studio/people?tab=batches"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Create a batch in People
+                    </Link>
+                    , then{" "}
+                    <button
+                      className="refresh-batches"
+                      type="button"
+                      onClick={() => router.refresh()}
+                    >
+                      refresh batches
+                    </button>
+                    .
+                  </p>
+                ))}
+              <p className="mut">
+                {audience === "everyone"
+                  ? "All signed-in students, including those outside these batches."
+                  : audience === "course"
+                    ? "Only students who can open the course."
+                    : "Only members of the checked batches. Course access stays unchanged."}{" "}
+                {locked &&
+                  "Removing students also removes access to their attempts and reports."}
+              </p>
+            </section>
+            <div className="pick-intro">
+              <h2>Question bank</h2>
+              <p>Choose the questions students will see.</p>
+              <img src="/friends/folio.webp" width="80" height="80" alt="" />
             </div>
-          )}
-          {!!unavailable.length && (
-            <div className="pick-legacy" role="alert">
-              {unavailable.length} selected question(s) no longer available.{" "}
-              <button type="button" onClick={() => choose(unavailable, false)}>
-                Remove unavailable
-              </button>
+            <div className="pick-controls">
+              <label>
+                Question bank
+                <select
+                  name="bank"
+                  className="input"
+                  value={bankId}
+                  onChange={(e) => {
+                    setBank(e.target.value);
+                    setSearch("");
+                    setReview(false);
+                  }}
+                  disabled={!banks.length}
+                >
+                  {!banks.length && (
+                    <option value="">No banks for this course</option>
+                  )}
+                  {banks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title} · {b.domainCode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Find a question
+                <span className="pick-search">
+                  <Search size={17} aria-hidden="true" />
+                  <input
+                    className="input"
+                    type="search"
+                    value={search}
+                    placeholder="Search question text"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </span>
+              </label>
             </div>
-          )}
-          <div className="pick-tools">
-            <button
-              type="button"
-              aria-pressed={!review}
-              onClick={() => {
-                setReview(false);
-                setSearch("");
-              }}
-            >
-              All questions
-            </button>
-            <button
-              type="button"
-              aria-pressed={review}
-              onClick={() => {
-                setReview(true);
-                setSearch("");
-              }}
-            >
-              <Check size={16} />
-              Selected ({picked.size})
-            </button>
-            {!!selectable.length && (
+            {legacy && (
+              <div className="pick-legacy">
+                {draw ? (
+                  <>
+                    <strong>Random draw:</strong>{" "}
+                    {draw
+                      .map(
+                        (b) =>
+                          `${b.count} from ${bankNames.get(b.poolId) ?? "a missing bank"}`,
+                      )
+                      .join(", ")}
+                    . Select questions below to replace this draw.
+                  </>
+                ) : (
+                  <>
+                    Your selections will replace the random draw.{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPicked(new Set());
+                        setKeepDraw(true);
+                        setReview(false);
+                        setError("");
+                      }}
+                    >
+                      Restore draw
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {!!unavailable.length && (
+              <div className="pick-legacy" role="alert">
+                {unavailable.length} selected question(s) no longer available.{" "}
+                <button
+                  type="button"
+                  onClick={() => choose(unavailable, false)}
+                >
+                  Remove unavailable
+                </button>
+              </div>
+            )}
+            <div className="pick-tools">
               <button
                 type="button"
-                className="pick-all"
-                onClick={() =>
-                  choose(
-                    selectable.map((q) => q.id),
-                    !all,
-                  )
-                }
+                aria-pressed={!review}
+                onClick={() => {
+                  setReview(false);
+                  setSearch("");
+                }}
               >
-                {all ? "Deselect" : "Select"} {needle ? "matches" : "all"} (
-                {selectable.length})
+                All questions
               </button>
-            )}
-          </div>
-          {shown.length > 0 ? (
-            <div className="pick-list">
-              {shown.map((q) => (
-                <label
-                  key={q.id}
-                  className="pick-row"
-                  data-picked={picked.has(q.id)}
+              <button
+                type="button"
+                aria-pressed={review}
+                onClick={() => {
+                  setReview(true);
+                  setSearch("");
+                }}
+              >
+                <Check size={16} />
+                Selected ({picked.size})
+              </button>
+              {!!selectable.length && (
+                <button
+                  type="button"
+                  className="pick-all"
+                  onClick={() =>
+                    choose(
+                      selectable.map((q) => q.id),
+                      !all,
+                    )
+                  }
                 >
-                  <input
-                    type="checkbox"
-                    value={q.id}
-                    checked={picked.has(q.id)}
-                    disabled={q.status !== "live" && !picked.has(q.id)}
-                    onChange={(e) => choose([q.id], e.target.checked)}
-                  />
-                  <span>
-                    <span className="pick-stem">{q.stemMd}</span>
-                    <small>
-                      {questionLabels[q.type] ?? q.type}
-                      {review && ` · ${bankNames.get(q.poolId)}`}
-                      {q.status !== "live" &&
-                        ` · ${q.status === "draft" ? "Draft" : "In review"} — not live`}
-                    </small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          ) : (
-            <div className="pick-empty">
-              {needle ? (
-                <>
-                  No questions match your search.{" "}
-                  <button type="button" onClick={() => setSearch("")}>
-                    Clear search
-                  </button>
-                </>
-              ) : review ? (
-                <>
-                  No questions selected.{" "}
-                  <button type="button" onClick={() => setReview(false)}>
-                    Browse questions
-                  </button>
-                </>
-              ) : !course ? (
-                <Link href="/studio/courses">
-                  Choose or create a course first.
-                </Link>
-              ) : (
-                <>
-                  No questions here yet.{" "}
-                  <Link href={bankHref}>Open question bank</Link>
-                </>
+                  {all ? "Deselect" : "Select"} {needle ? "matches" : "all"} (
+                  {selectable.length})
+                </button>
               )}
             </div>
+            {shown.length > 0 ? (
+              <div className="pick-list">
+                {shown.map((q) => (
+                  <label
+                    key={q.id}
+                    className="pick-row"
+                    data-picked={picked.has(q.id)}
+                  >
+                    <input
+                      type="checkbox"
+                      value={q.id}
+                      checked={picked.has(q.id)}
+                      disabled={q.status !== "live" && !picked.has(q.id)}
+                      onChange={(e) => choose([q.id], e.target.checked)}
+                    />
+                    <span>
+                      <span className="pick-stem">{q.stemMd}</span>
+                      <small>
+                        {questionLabels[q.type] ?? q.type}
+                        {review && ` · ${bankNames.get(q.poolId)}`}
+                        {q.status !== "live" &&
+                          ` · ${q.status === "draft" ? "Draft" : "In review"} — not live`}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <div className="pick-empty">
+                {needle ? (
+                  <>
+                    No questions match your search.{" "}
+                    <button type="button" onClick={() => setSearch("")}>
+                      Clear search
+                    </button>
+                  </>
+                ) : review ? (
+                  <>
+                    No questions selected.{" "}
+                    <button type="button" onClick={() => setReview(false)}>
+                      Browse questions
+                    </button>
+                  </>
+                ) : !course ? (
+                  <Link href="/studio/courses">
+                    Choose or create a course first.
+                  </Link>
+                ) : (
+                  <>
+                    No questions here yet.{" "}
+                    <Link href={bankHref}>Open question bank</Link>
+                  </>
+                )}
+              </div>
+            )}
+            {shown.length > 0 && !review && !selectable.length && !needle && (
+              <div className="pick-empty">
+                <Link href={bankHref}>Make questions live</Link> before
+                selecting them.
+              </div>
+            )}
+          </fieldset>
+        </div>
+      </form>
+      {confirm && (
+        <StudioPanel
+          title="Publish exam?"
+          action="Confirm publication"
+          save={confirm.publish}
+          close={() => setConfirm(null)}
+        >
+          <h2>{confirm.title}</h2>
+          <p>
+            {practice
+              ? `Practice · ${duration} minutes per attempt`
+              : scheduleLabel(startsAt, endsAt)}
+          </p>
+          <p>
+            {total} questions ·{" "}
+            {audience === "batch"
+              ? `${batchIds.length} selected ${batchIds.length === 1 ? "batch" : "batches"}`
+              : audience === "everyone"
+                ? "Everyone — all signed-in students"
+                : "Students with course access"}
+          </p>
+          {audience === "batch" && (
+            <ul>
+              {selectedNames.map((name, i) => (
+                <li key={i}>{name}</li>
+              ))}
+            </ul>
           )}
-          {shown.length > 0 && !review && !selectable.length && !needle && (
-            <div className="pick-empty">
-              <Link href={bankHref}>Make questions live</Link> before selecting
-              them.
-            </div>
-          )}
-        </fieldset>
-      </div>
-    </form>
+          <p>
+            {practice
+              ? "Students can start immediately."
+              : "Students can see the schedule now and start only during the exam window."}{" "}
+            Course access will not change.
+          </p>
+        </StudioPanel>
+      )}
+    </>
   );
 }

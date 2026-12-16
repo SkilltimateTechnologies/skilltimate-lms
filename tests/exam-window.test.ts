@@ -161,7 +161,16 @@ test("admin roster separates browser, secure activity, stale signals and complet
   assert.equal((await row()).connection, "LMS");
   assert.equal((await row()).state, "Not started");
   const { attemptId } = await api.startAttempt(learner, id);
-  await markPresence("client", true);
+  const { markExamPresence } = await import("@/services/monitor");
+  await markExamPresence(
+    "client",
+    { ...learner, role: "student" },
+    { id: attemptId, opened: true },
+  );
+  const heartbeat = await db.query.activityLog.findFirst({
+    where: eq(s.activityLog.id, "paper:" + attemptId),
+  });
+  assert.equal(heartbeat?.action, "here");
   await api.saveResponse(learner, attemptId, "q", { value: true });
   const snapshot = await monitor(admin, id);
   assert.equal(snapshot.rows.length, 2);
@@ -495,4 +504,75 @@ test("Exam activity: owner only, dedupe, report network gaps and preserve the ti
     JSON.stringify(await log()),
     /answer|token|response|question|score/,
   );
+});
+test("Fixed draft retains its IST schedule when an editor omits both timestamps", async () => {
+  const { upsertExam } = await import("@/services/studio");
+  const { fromIST, istField } = await import("@/lib/exam-time");
+  const startsAt = fromIST("2032-12-16T14:30")!,
+    endsAt = fromIST("2032-12-16T15:30")!;
+  const data = { ...base, status: "draft", durationMinutes: 60 };
+  const { id } = await upsertExam(admin, { ...data, startsAt, endsAt });
+  await upsertExam(admin, { ...data, id, title: "Renamed" });
+  const row = await db.query.exams.findFirst({ where: eq(s.exams.id, id) });
+  assert.equal(istField(row?.startsAt), "2032-12-16T14:30");
+  assert.equal(istField(row?.endsAt), "2032-12-16T15:30");
+  assert.equal(row?.status, "draft");
+});
+
+test("Multiple batches share one fixed paper; roster and starts follow reassignment", async (t) => {
+  const { upsertExam } = await import("@/services/studio");
+  const { monitor } = await import("@/services/monitor");
+  const startsAt = Math.ceil(Date.now() / 60000) * 60000 + 16 * 86400000;
+  t.mock.method(Date, "now", () => startsAt + 1000);
+  await db.insert(s.batches).values([
+    { id: "one", name: "Section 1" },
+    { id: "two", name: "Section 2" },
+    { id: "three", name: "Empty" },
+  ]);
+  await db.insert(s.batchMembers).values([
+    { id: "m1", batchId: "one", userId: learner.id },
+    { id: "m2", batchId: "two", userId: other.id },
+  ]);
+  const data = {
+    ...base,
+    startsAt,
+    endsAt: startsAt + 600000,
+    audience: "batch",
+    batchIds: ["one", "two"],
+  };
+  const { id } = await upsertExam(admin, { ...data, status: "draft" });
+  await assert.rejects(api.startAttempt(other, id), { status: 404 });
+  await upsertExam(admin, { ...data, id });
+  const roster = async () =>
+    (await monitor(admin, id)).rows.map((r) => r.id).sort();
+  assert.deepEqual(await roster(), [other.id, learner.id]);
+  for (const batchIds of [[], ["bad"], ["one", "one"]])
+    await assert.rejects(upsertExam(admin, { ...data, id, batchIds }), {
+      status: 422,
+    });
+  await upsertExam(admin, { ...data, id, batchIds: ["one", "three"] });
+  assert.deepEqual(await roster(), [learner.id]);
+  await assert.rejects(api.startAttempt(other, id), { status: 404 });
+  await api.startAttempt(learner, id);
+});
+test("Unassigned batch drafts stay private and cannot go live with an empty audience", async () => {
+  const { upsertExam } = await import("@/services/studio");
+  const { examAudience } = await import("@/lib/exam-audience");
+  const startsAt = Math.ceil(Date.now() / 60000) * 60000 + 18 * 86400000;
+  const draft = {
+    ...base,
+    status: "draft",
+    audience: "batch",
+    batchIds: [],
+    startsAt,
+    endsAt: startsAt + 600000,
+  };
+  const { id } = await upsertExam(admin, draft);
+  const row = await db.query.exams.findFirst({ where: eq(s.exams.id, id) });
+  assert.deepEqual(examAudience(row), { mode: "batch", ids: [] });
+  await assert.rejects(
+    upsertExam(admin, { ...draft, id, status: "published" }),
+    { status: 422 },
+  );
+  await assert.rejects(api.startAttempt(other, id), { status: 404 });
 });

@@ -243,6 +243,7 @@ export async function upsertExam(
     courseId?: string | null;
     audience?: string;
     batchId?: string | null;
+    batchIds?: string[];
     blueprint: typeof schema.exams.$inferSelect.blueprint;
     startsAt?: number | null;
     endsAt?: number | null;
@@ -277,7 +278,13 @@ export async function upsertExam(
     validDuration(input.durationMinutes),
     `Enter an exam duration of 1 to ${MAX_EXAM_MINUTES} whole minutes.`,
   );
-  const startsAt = input.startsAt ?? null, endsAt = input.endsAt ?? null;
+  const existing = input.id ? await db.query.exams.findFirst({
+    where: eq(schema.exams.id, input.id),
+  }) : undefined;
+  if (input.id) need(existing, "Exam not found.");
+  const retain = input.startsAt === undefined && input.endsAt === undefined && input.mode !== "practice";
+  const startsAt = (retain ? existing?.startsAt : input.startsAt) ?? null;
+  const endsAt = (retain ? existing?.endsAt : input.endsAt) ?? null;
   need(["exam", "simulation", "practice"].includes(input.mode ?? "exam"), "Choose a valid exam type.");
   const practice = input.mode === "practice";
   if (practice) {
@@ -295,17 +302,25 @@ export async function upsertExam(
       ["course", "everyone", "batch"].includes(audience),
     "Choose who can take the exam.",
   );
+  let assignment: { audience: string; batchId: string | null } | undefined;
   if (audience === "batch") {
-    need(typeof batchId === "string" && batchId.trim(), "Select a batch.");
-    need(
-      await db.query.batches.findFirst({
-        columns: { id: true },
-        where: eq(schema.batches.id, batchId),
-      }),
-      "Batch not found. Choose a current batch.",
-    );
+    need(batchId == null || input.batchIds === undefined, "Use one batch selection.");
+    const selected = input.batchIds === undefined ? (batchId ? [batchId] : []) : input.batchIds;
+    need(Array.isArray(selected) && (selected.length > 0 || input.status === "draft") && selected.length <= 10000 &&
+      selected.every(id => typeof id === "string" && id.trim() && id.length <= 128) &&
+      new Set(selected).size === selected.length, "Select one or more distinct batches.");
+    const [valid] = await db.select({n:count()}).from(schema.batches)
+      .where(sql`${schema.batches.id} IN (SELECT value FROM json_each(${JSON.stringify(selected)}))`);
+    need(valid.n === selected.length, "A batch is missing. Refresh and select current batches.");
+    assignment = selected.length === 1 ? { audience, batchId: selected[0] }
+      : { audience: JSON.stringify([...selected].sort()), batchId: null };
   } else {
-    need(batchId == null, "Select a batch audience before assigning a batch.");
+    need(batchId == null && input.batchIds === undefined, "Select a batch audience before assigning batches.");
+    if (audience !== undefined) assignment = { audience, batchId: null };
+  }
+  if (input.status === "published") {
+    need(course.status === "published", "Publish the linked course before going live.");
+    need(assignment || existing?.audience !== "[]", "Select at least one batch before going live.");
   }
   const pass = input.passScaled ?? 700;
   need(
@@ -377,7 +392,7 @@ export async function upsertExam(
     );
   const id = input.id || randomUUID();
   const fields = {
-    ...(audience === undefined ? {} : { audience, batchId: batchId ?? null }),
+    ...assignment,
     courseId: input.courseId,
     certCode: input.certCode,
     title: input.title.trim(),
@@ -390,11 +405,7 @@ export async function upsertExam(
       questionIds ? { poolId, count, questionIds } : { poolId, count },
     ),
   };
-  if (input.id) {
-    const existing = await db.query.exams.findFirst({
-      where: eq(schema.exams.id, id),
-    });
-    need(existing, "Exam not found.");
+  if (existing) {
     if (
       existing?.courseId !== fields.courseId ||
       existing.passScaled !== pass
