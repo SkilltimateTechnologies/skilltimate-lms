@@ -32,3 +32,15 @@ export async function checkWindows(
     }
   });
 }
+
+// Only while opening: Windows may still be initializing the assessment API.
+// Never retry or relax the security check for an already open paper.
+export async function checkStartup(getApi: () => WindowsSecurity | undefined) {
+  const started = Date.now();
+  for (const wait of [0, 300, 650]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (await checkWindows(getApi())) return true;
+    if (Date.now() - started >= 4000) break;
+  }
+  return false;
+}

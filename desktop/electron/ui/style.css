@@ -103,18 +103,6 @@ button:disabled {
   object-fit: contain;
   filter: drop-shadow(0 12px 9px #30295122);
 }
-#connecting:not([hidden]) {
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 12px;
-  background: white;
-  border-radius: 26px;
-}
-body:has(#connecting:not([hidden])) :is(header, main) {
-  display: none;
-}
 #status:not(:empty) {
   font-size: 14px;
   margin-top: 12px;

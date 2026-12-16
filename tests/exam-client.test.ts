@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { lease, acceptsLease, examAccess } from "../src/lib/exam-client";
-import { checkWindows } from "../src/lib/windows-assessment";
+import { checkWindows, checkStartup } from "../src/lib/windows-assessment";
 
 const token = randomBytes(32).toString("hex"),
   secret = randomBytes(32).toString("hex");
@@ -84,4 +84,21 @@ test("Launch ticket is single use, including concurrent claims, and expires", as
   } finally {
     db.$client.close();
   }
+});
+test("Start-up waits for Windows readiness but never permits normal mode", async () => {
+  let n = 0;
+  const late = {
+    isEnvironmentSecure(cb: (value: unknown) => void) {
+      cb({ secure: ++n === 2 });
+    },
+  };
+  assert.equal(await checkStartup(() => late), true);
+  assert.equal(n, 2);
+  assert.equal(
+    await checkStartup(() => ({
+      isEnvironmentSecure: (cb) => cb({ secure: false }),
+    })),
+    false,
+  );
+  assert.equal(await checkStartup(() => undefined), false);
 });

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { checkWindows } from "@/lib/windows-assessment";
+import { checkStartup, checkWindows } from "@/lib/windows-assessment";
 import "./exam-desktop.css";
 
 function request(action: "enter" | "refresh" | "end", ticket?: string) {
@@ -50,6 +50,7 @@ function Screen({
 export function AssessmentEntry() {
   const [error, setError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
+  const [returnToApp, setReturnToApp] = useState(false);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -62,10 +63,17 @@ export function AssessmentEntry() {
     const ticket = params.get("launch");
     history.replaceState(history.state, "", "/assessment");
     async function begin() {
-      if (!ticket || !(await checkWindows(window.SecureBrowser?.security)))
-        return setError(
-          "Open the portable app and allow Windows Take a Test. A regular browser cannot start an exam.",
-        );
+      if (!ticket || !/^[\w-]{43}$/.test(ticket)) return setReturnToApp(true);
+      if (!(await checkStartup(() => window.SecureBrowser?.security))) {
+        // Normal mode is a cancelled launch, not a failed exam. No login or ticket claim.
+        setReturnToApp(true);
+        try {
+          window.SecureBrowser?.security?.close?.(false);
+        } catch {
+          // A browser or host without close support keeps the return instructions.
+        }
+        return;
+      }
       const result = await request("enter", ticket);
       if (!result.ok)
         return setError("This launch has expired or has already been used.");
@@ -73,6 +81,17 @@ export function AssessmentEntry() {
     }
     void begin().catch(() => setError("Check your internet connection."));
   }, []);
+  if (returnToApp)
+    return (
+      <main className="assessment-check" role="status">
+        <img src="/brand/logo.png" width="164" height="38" alt="Skilltimate" />
+        <h1>Return to Skilltimate Exams</h1>
+        <p>
+          Close this window and choose <strong>Enter secure mode</strong> in the
+          app. Allow Windows Take a Test to continue.
+        </p>
+      </main>
+    );
   return <Screen error={error} signedOut={signedOut} />;
 }
 
