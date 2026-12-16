@@ -1,3 +1,13 @@
+.course-list-grid.exam-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.exam-list .course-list-card {
+  padding-right: min(32%, 230px);
+}
+.exam-list .course-list-card .pal {
+  width: min(26%, 166px);
+  right: min(3%, 36px);
+}
 .exam-card-actions {
   display: flex;
   flex-wrap: wrap;

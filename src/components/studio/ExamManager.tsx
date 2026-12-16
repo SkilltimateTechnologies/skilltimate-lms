@@ -69,7 +69,7 @@ export default function ExamManager({
           <img className="pal" alt="" src="/friends/pixel.webp" />
         </div>
       ) : (
-        <div className="course-list-grid">
+        <div className="course-list-grid exam-list">
           {exams.map((e, index) => {
             const href = `/studio/exams/${encodeURIComponent(e.id)}`;
             const shortage = e.blueprint.some(
