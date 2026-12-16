@@ -33,6 +33,14 @@ export function fromIST(value: string) {
   const ms = Date.parse(value + ":00+05:30");
   return Number.isFinite(ms) && istField(ms) === value ? ms : null;
 }
+// Students learn nothing about a fixed paper's outcome until its shared window ends.
+export function resultsHidden(
+  role: string | null | undefined,
+  endsAt: number | null,
+  now = Date.now(),
+) {
+  return role !== "admin" && !!endsAt && now < endsAt;
+}
 // Some older timed papers carried the practice label. Their fixed window still wins.
 export function isPractice(paper: {
   mode: string;

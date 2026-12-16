@@ -1,5 +1,5 @@
 import { canPreviewContent } from "@/lib/test-student";
-import { isPractice, examMinutes } from "@/lib/exam-time";
+import { isPractice, examMinutes, resultsHidden } from "@/lib/exam-time";
 import { db, schema } from "@/db";
 import { and, eq, gt, inArray, desc, sql } from "drizzle-orm";
 import { AuthError } from "@/lib/session";
@@ -66,6 +66,12 @@ function rotatePaper(paper: Slot[], examId: string, seat: number) {
   const order = paper.map((_, i) => ({ i, key: createHash("sha256").update(seed + i).digest("hex") }))
     .sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   return order.map(({ i }) => paper[order[(i + seat) % n].i]);
+}
+
+// A fixed seat per student, so a class starting together needs no shared counter
+// and two students still get different question orders.
+function seatOf(examId: string, userId: string) {
+  return parseInt(createHash("sha256").update(`${examId}:${userId}`).digest("hex").slice(0, 8), 16);
 }
 
 // Recheck the same audience on list, start, resume, answers, submission and report URLs.
@@ -215,34 +221,31 @@ export async function activePaper(user: SessionUser, source: Pick<typeof db, "se
 /* ─────────── start an attempt: freeze the paper ─────────── */
 export async function startAttempt(user: SessionUser, examId: string, exclusive = false) {
   if (typeof examId !== "string" || !examId) throw new AuthError("Choose an exam", 422);
-  // Reconnects are reads. Recheck inside the transaction to protect racing starts.
+  // Reconnects are reads.
   const existing = await activePaper(user, db, exclusive ? undefined : examId);
   if (existing) return { attemptId: existing, resumed: true };
-  return writeExam(() => db.transaction(async (tx) => {
-    const exam = await tx.query.exams.findFirst({
+  // Read first, then write once. A transaction kept open across several round trips
+  // to the database makes a whole class that starts together wait in line.
+  {
+    const exam = await db.query.exams.findFirst({
       where: and(eq(schema.exams.id, examId), visibleExam(user)),
     });
     if (!exam) throw new AuthError("Exam not found", 404);
 
-    const open = await activePaper(user, tx, exclusive ? undefined : examId);
-    if (open) return { attemptId: open, resumed: true };
-
     const practice = isPractice(exam);
-    if (practice && !canPreviewContent(user) && await hasScheduledExam(user, tx))
+    if (practice && !canPreviewContent(user) && await hasScheduledExam(user))
       throw new AuthError("Practice is unavailable until your scheduled exam ends.", 409);
+    const fixed = !practice && !canPreviewContent(user);
+    const taken = sql`EXISTS(SELECT 1 FROM exam_attempts WHERE exam_id=${examId} AND user_id=${user.id}
+      AND coalesce(json_extract(question_set, '$[0].adminPreview'), 0) = 0)`;
     let seat: number | undefined;
-    if (!practice && !canPreviewContent(user)) {
+    if (fixed) {
       const now = Date.now();
       if (!exam.startsAt || !exam.endsAt || now < exam.startsAt || now >= exam.endsAt)
         throw new AuthError("This exam is outside its scheduled time.",409);
-      // Use the covering (exam_id, user_id, started_at) index inside the
-      // same write transaction as the attempt. No extra network round trip.
-      const prior = await tx.get<{taken:number; seat:number}>(sql`SELECT
-        EXISTS(SELECT 1 FROM exam_attempts WHERE exam_id=${examId} AND user_id=${user.id}
-          AND coalesce(json_extract(question_set, '$[0].adminPreview'), 0) = 0) AS taken,
-        (SELECT count(*) FROM exam_attempts WHERE exam_id=${examId}) AS seat`);
+      const prior = await db.get<{taken:number}>(sql`SELECT ${taken} AS taken`);
       if (prior.taken) throw new AuthError("You already took this exam. Check Results.",409);
-      if (exam.shuffleQuestions && exam.blueprint.every(b => b.questionIds)) seat = prior.seat;
+      if (exam.shuffleQuestions && exam.blueprint.every(b => b.questionIds)) seat = seatOf(examId, user.id);
     }
     // Resolve fixed selections or legacy random draws once, before freezing the attempt.
     const frozen: Slot[] = [];
@@ -254,7 +257,7 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
       const selected = slot.questionIds;
       if (selected !== undefined && (!Array.isArray(selected) || selected.length !== slot.count))
         throw new AuthError("This exam needs an updated question list. Contact your instructor.", 422);
-      const pool = await tx.query.questions.findMany({
+      const pool = await db.query.questions.findMany({
         columns: { id: true, type: true, options: true },
         where: and(
           eq(schema.questions.poolId, slot.poolId),
@@ -296,21 +299,24 @@ export async function startAttempt(user: SessionUser, examId: string, exclusive 
     const startedAt = Date.now();
     const deadlineAt = practice || canPreviewContent(user) ? startedAt + durationMinutes * 60_000 : exam.endsAt!;
     if (startedAt >= deadlineAt) throw new AuthError("This exam has ended.",409);
-    await tx.insert(schema.examAttempts).values({
-      id: attemptId,
-      examId,
-      userId: user.id,
-      questionSet: ordered,
-      startedAt,
-      deadlineAt,
-    });
-    // Expand the already-saved paper in SQLite, not hundreds of bound
-    // values and UUIDs per launch. Both writes still commit together.
-    await tx.run(sql`INSERT INTO attempt_responses (id,attempt_id,question_id,position)
-      SELECT a.id || ':' || slot.key, a.id, json_extract(slot.value,'$.qid'), slot.key
-      FROM exam_attempts a, json_each(a.question_set) slot WHERE a.id=${attemptId}`);
-    return { attemptId, resumed: false };
-  }));
+    // The write repeats the check inside the database, so a double click, a retry or
+    // two devices cannot create a second paper. Both rows commit together in one round trip.
+    const free = fixed ? sql`NOT ${taken}` : sql`NOT EXISTS (SELECT 1 FROM exam_attempts ea JOIN exams ON exams.id = ea.exam_id
+      WHERE ea.user_id=${user.id} AND ea.status='in_progress' AND ea.deadline_at > ${startedAt}
+      AND ${exclusive ? sql`1` : sql`ea.exam_id=${examId}`} AND ${visibleExam(user)} AND ${mayWork(user)})`;
+    const [created] = await writeExam(() => db.batch([
+      db.run(sql`INSERT INTO exam_attempts (id,exam_id,user_id,question_set,started_at,deadline_at,created_at)
+        SELECT ${attemptId},${examId},${user.id},${JSON.stringify(ordered)},${startedAt},${deadlineAt},${startedAt} WHERE ${free}`),
+      // Expand the already-saved paper in SQLite, not hundreds of bound values and UUIDs per launch.
+      db.run(sql`INSERT INTO attempt_responses (id,attempt_id,question_id,position)
+        SELECT a.id || ':' || slot.key, a.id, json_extract(slot.value,'$.qid'), slot.key
+        FROM exam_attempts a, json_each(a.question_set) slot WHERE a.id=${attemptId}`),
+    ]));
+    if (created.rowsAffected) return { attemptId, resumed: false };
+    const open = await activePaper(user, db, exclusive ? undefined : examId);
+    if (open) return { attemptId: open, resumed: true };
+    throw new AuthError(fixed ? "You already took this exam. Check Results." : "Could not start the exam. Try again.", 409);
+  }
 }
 
 /* ─────────── attempt state for the runner (answers stripped) ─────────── */
@@ -466,92 +472,121 @@ export async function checkAnswer(user: SessionUser, attemptId: string, question
 }
 
 /* ─────────── submit & score ─────────── */
-export async function submitAttempt(user: SessionUser, attemptId: string) {
+type Graded = { attemptId: string; alreadyScored?: boolean; scaled: number | null; passed: boolean | null };
+export async function submitAttempt(user: SessionUser, attemptId: string): Promise<Graded> {
   // A lost HTTP acknowledgement should not acquire another write transaction.
   const { examAttempts: a, exams: e } = schema;
-  const [saved] = await db.select({ status: a.status, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(a.examId, e.id))
+  const [saved] = await db.select({ status: a.status, scaled: a.scaledScore, passed: a.passed, endsAt: e.endsAt }).from(a).innerJoin(e, eq(a.examId, e.id))
     .where(and(owner(user, attemptId), visibleExam(user))).limit(1);
   if (!saved) throw new AuthError("Attempt not found", 404);
-  if (saved.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: saved.scaled, passed: saved.passed };
-  return scoreAttempt(user, attemptId);
+  const result: Graded = saved.status !== "in_progress"
+    ? { attemptId, alreadyScored: true, scaled: saved.scaled, passed: saved.passed }
+    : await scoreAttempt(user, attemptId);
+  // A fixed paper's score never reaches the student before its shared window ends.
+  return resultsHidden(user.role, saved.endsAt) ? { ...result, scaled: null, passed: null } : result;
 }
 
+// After the deadline no answer can change (every save rechecks it in the database), so the
+// grade is worked out from plain reads and written in one round trip: a whole class timing
+// out together never waits in line. An earlier submission keeps its transaction, because an
+// answer could still arrive while it is being graded.
+const SETTLE_MS = 1500;
+type Source = Pick<typeof db, "select" | "update" | "insert">;
 async function scoreAttempt(user: SessionUser, attemptId: string, sweep = false) {
-  return writeExam(() => db.transaction(async (tx) => {
-    const { examAttempts: a, exams: e } = schema;
-    const [attempt] = await tx.select({ status: a.status, questionSet: a.questionSet,
-      deadlineAt: a.deadlineAt, endsAt: e.endsAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
-      .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
-    if (!attempt) throw new AuthError("Attempt not found", 404);
-    if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: attempt.scaled, passed: attempt.passed };
+  const a = schema.examAttempts;
+  const [head] = await db.select({ status: a.status, deadlineAt: a.deadlineAt }).from(a).where(owner(user, attemptId)).limit(1);
+  if (head?.status === "in_progress" && Date.now() >= head.deadlineAt) {
+    // Let a save that was accepted in the last instant finish before reading the answers.
+    const settle = head.deadlineAt + SETTLE_MS - Date.now();
+    if (settle > 0) await new Promise(resolve => setTimeout(resolve, settle));
+    return writeExam(() => grade(db, user, attemptId, sweep, true));
+  }
+  return writeExam(() => db.transaction((tx) => grade(tx, user, attemptId, sweep, false)));
+}
 
-    const now = Date.now();
-    const auto = now >= attempt.deadlineAt;
-    if (sweep && !auto) throw new AuthError("Attempt is still active", 409);
-    const rules = (attempt.questionSet[0] as Slot)?.rules ?? attempt;
-    const qids = attempt.questionSet.map((f) => f.qid);
-    const { attemptResponses: answers, questions, questionPools: pools } = schema;
-    const qs = await tx.select({ id: questions.id, poolId: questions.poolId, type: questions.type,
-      answer: questions.answer, response: answers.response, domainCode: pools.domainCode, title: pools.title,
-    }).from(answers).innerJoin(questions, eq(questions.id, answers.questionId))
-      .leftJoin(pools, eq(pools.id, questions.poolId))
-      .where(and(eq(answers.attemptId, attemptId), inArray(answers.questionId, qids)));
-    if (qs.length !== qids.length)
-      throw new AuthError("A question is unavailable. Contact your instructor.", 422);
+async function grade(src: Source, user: SessionUser, attemptId: string, sweep: boolean, once: boolean) {
+  const { examAttempts: a, exams: e } = schema;
+  const [attempt] = await src.select({ status: a.status, questionSet: a.questionSet,
+    deadlineAt: a.deadlineAt, endsAt: e.endsAt, passScaled: e.passScaled, scaled: a.scaledScore, passed: a.passed }).from(a).innerJoin(e, eq(e.id, a.examId))
+    .where(and(owner(user, attemptId), sweep ? undefined : visibleExam(user))).limit(1);
+  if (!attempt) throw new AuthError("Attempt not found", 404);
+  if (attempt.status !== "in_progress") return { attemptId, alreadyScored: true, scaled: attempt.scaled, passed: attempt.passed };
 
-    const correctIds: string[] = [];
-    const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> =
-      Object.create(null);
-    for (const q of qs) {
-      const ok = scoreResponse(q, q.response);
-      if (ok) correctIds.push(q.id);
-      const key = q.poolId;
-      domain[key] ??= {
-        domainCode: q.domainCode ?? "?",
-        title: q.title ?? "General",
-        correct: 0,
-        total: 0,
-      };
-      domain[key].total++;
-      if (ok) domain[key].correct++;
-    }
+  const now = Date.now();
+  const auto = now >= attempt.deadlineAt;
+  if (sweep && !auto) throw new AuthError("Attempt is still active", 409);
+  const rules = (attempt.questionSet[0] as Slot)?.rules ?? attempt;
+  const qids = attempt.questionSet.map((f) => f.qid);
+  const { attemptResponses: answers, questions, questionPools: pools } = schema;
+  const qs = await src.select({ id: questions.id, poolId: questions.poolId, type: questions.type,
+    answer: questions.answer, response: answers.response, domainCode: pools.domainCode, title: pools.title,
+  }).from(answers).innerJoin(questions, eq(questions.id, answers.questionId))
+    .leftJoin(pools, eq(pools.id, questions.poolId))
+    .where(and(eq(answers.attemptId, attemptId), inArray(answers.questionId, qids)));
+  if (qs.length !== qids.length)
+    throw new AuthError("A question is unavailable. Contact your instructor.", 422);
 
-    // Keep the write transaction short even when a whole class submits together.
-    await tx.update(answers)
+  const correctIds: string[] = [];
+  const domain: Record<string, { domainCode: string; title: string; correct: number; total: number }> =
+    Object.create(null);
+  for (const q of qs) {
+    const ok = scoreResponse(q, q.response);
+    if (ok) correctIds.push(q.id);
+    const key = q.poolId;
+    domain[key] ??= {
+      domainCode: q.domainCode ?? "?",
+      title: q.title ?? "General",
+      correct: 0,
+      total: 0,
+    };
+    domain[key].total++;
+    if (ok) domain[key].correct++;
+  }
+
+  const correct = correctIds.length;
+  const total = qs.length;
+  const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
+  const preview = !!(attempt.questionSet[0] as Slot)?.adminPreview;
+  // Every write applies only while the paper is still open, so two graders cannot both count.
+  const open = sql`EXISTS (SELECT 1 FROM exam_attempts WHERE id = ${attemptId} AND status = 'in_progress')`;
+  const writes = [
+    // Keep the write short even when a whole class submits together.
+    src.update(answers)
       .set({ isCorrect: inArray(answers.questionId, correctIds) })
-      .where(eq(answers.attemptId, attemptId));
-    if (!(attempt.questionSet[0] as Slot)?.adminPreview) {
-      await tx.update(questions)
-        .set({
-          stats: sql`json_object(
-            'attempts', coalesce(json_extract(${questions.stats}, '$.attempts'), 0) + 1,
-            'correct', coalesce(json_extract(${questions.stats}, '$.correct'), 0) + (${inArray(questions.id, correctIds)})
-          )`,
-        })
-        .where(inArray(questions.id, qids));
-    }
-    const correct = correctIds.length;
-    const total = qs.length;
-    const scaled = total > 0 ? Math.round((1000 * correct) / total) : 0;
-    await tx
-      .update(schema.examAttempts)
+      .where(and(eq(answers.attemptId, attemptId), open)),
+    ...(preview ? [] : [src.update(questions)
+      .set({
+        stats: sql`json_object(
+          'attempts', coalesce(json_extract(${questions.stats}, '$.attempts'), 0) + 1,
+          'correct', coalesce(json_extract(${questions.stats}, '$.correct'), 0) + (${inArray(questions.id, correctIds)})
+        )`,
+      })
+      .where(and(inArray(questions.id, qids), open))]),
+    // Commit the notification with the grade; provider calls belong to the worker.
+    ...(reportMailEnabled() && attempt.endsAt && !preview ? [src.insert(schema.activityLog)
+      .values(reportJob(user.id, attemptId, Math.max(attempt.endsAt, attempt.deadlineAt)))
+      .onConflictDoNothing()] : []),
+    // Last: the statements above depend on the paper still being open.
+    src.update(a)
       .set({
         status: auto ? "auto_submitted" : "submitted",
         submittedAt: Math.min(now, attempt.deadlineAt),
         rawScore: correct,
         scaledScore: scaled,
         passed: scaled >= rules.passScaled,
-        domainScores: Object.values(domain).sort((a, b) => a.domainCode.localeCompare(b.domainCode)),
+        domainScores: Object.values(domain).sort((x, y) => x.domainCode.localeCompare(y.domainCode)),
       })
-      .where(eq(schema.examAttempts.id, attemptId));
-    // Commit the notification with the grade; provider calls belong to the worker.
-    if (reportMailEnabled() && attempt.endsAt && !(attempt.questionSet[0] as Slot)?.adminPreview) {
-      await tx.insert(schema.activityLog)
-        .values(reportJob(user.id, attemptId, Math.max(attempt.endsAt, attempt.deadlineAt)))
-        .onConflictDoNothing();
+      .where(and(eq(a.id, attemptId), eq(a.status, "in_progress"))),
+  ];
+  if (once) {
+    const done = (await db.batch(writes as unknown as Parameters<typeof db.batch>[0])) as unknown as { rowsAffected: number }[];
+    if (!done[done.length - 1].rowsAffected) {
+      // Another request graded it between the read and the write; nothing was counted twice.
+      const [graded] = await db.select({ scaled: a.scaledScore, passed: a.passed }).from(a).where(eq(a.id, attemptId)).limit(1);
+      return { attemptId, alreadyScored: true, scaled: graded?.scaled ?? null, passed: graded?.passed ?? null };
     }
-    return { attemptId, scaled, passed: scaled >= rules.passScaled };
-  }));
+  } else for (const write of writes) await write;
+  return { attemptId, scaled, passed: scaled >= rules.passScaled };
 }
 
 /* ─────────── deadline sweep (called opportunistically + by worker) ─────────── */
@@ -584,8 +619,10 @@ export async function sweepOverdue(userId?: string, limit?: number) {
 export async function getResult(user: SessionUser, attemptId: string) {
   const { attempt, exam } = await currentAttempt(user, attemptId);
   if (attempt.status === "in_progress") throw new AuthError("Attempt still in progress", 409);
-  if (user.role !== "admin" && exam.endsAt && Date.now() < exam.endsAt)
-    return {attempt, exam, review:[], trend:[], resumeId:undefined, reviewAt:exam.endsAt};
+  // Until a fixed paper's window ends the student gets neither score nor answers.
+  if (resultsHidden(user.role, exam.endsAt))
+    return {attempt: {...attempt, rawScore: null, scaledScore: null, passed: null, domainScores: null},
+      exam, review:[], trend:[], resumeId:undefined, reviewAt:exam.endsAt};
   const qids = attempt.questionSet.map((f) => f.qid);
   const qs = await db.query.questions.findMany({ where: inArray(schema.questions.id, qids) });
   const byId = new Map(qs.map((q) => [q.id, q]));
@@ -638,8 +675,10 @@ export async function listExamsForUser(user: SessionUser) {
       questionCount: sql<number | null>`case when ${a.status} = 'in_progress' then json_array_length(${a.questionSet}) end`,
     }).from(a).where(eq(a.userId, user.id)).orderBy(desc(a.startedAt)),
   ]);
-  const visible = new Set(exams.map((e) => e.id));
-  return { exams, attempts: attempts.filter((a) => visible.has(a.examId)) };
+  const ends = new Map(exams.map((e) => [e.id, e.endsAt]));
+  const now = Date.now();
+  return { exams, attempts: attempts.filter((a) => ends.has(a.examId)).map((a) =>
+    resultsHidden(user.role, ends.get(a.examId) ?? null, now) ? { ...a, scaledScore: null, passed: null } : a) };
 }
 
 
@@ -672,11 +711,13 @@ export async function hasScheduledExam(user: SessionUser, source: Pick<typeof db
 export async function listMyResults(user: SessionUser) {
   await sweepOverdue(user.id);
   const { exams: e, examAttempts: a } = schema;
-  return db.select({
+  const rows = await db.select({
     id: a.id, title: e.title, status: a.status, submittedAt: a.submittedAt,
     scaledScore: a.scaledScore, passed: a.passed, endsAt:e.endsAt,
     practice: sql<boolean>`${practicePaper}`.mapWith(Boolean),
   }).from(a).innerJoin(e, eq(e.id, a.examId))
     .where(and(eq(a.userId, user.id), inArray(a.status, ["submitted", "auto_submitted"]), visibleExam(user)))
     .orderBy(desc(a.submittedAt), desc(a.id));
+  const now = Date.now();
+  return rows.map((row) => resultsHidden(user.role, row.endsAt, now) ? { ...row, scaledScore: null, passed: null } : row);
 }
