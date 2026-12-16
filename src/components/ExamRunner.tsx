@@ -242,7 +242,9 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
   const [remaining, setRemaining] = useState(
     attempt.deadlineAt - attempt.serverNow,
   );
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<
+    "all" | "flagged" | "unanswered"
+  >("all");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -544,7 +546,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
             disabled={locked}
             onClick={() => {
               void flush();
-              setReviewOnly(false);
+              setReviewFilter("all");
               review.current?.showModal();
             }}
           >
@@ -569,7 +571,7 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
               disabled={locked}
               onClick={() => {
                 void flush();
-                setReviewOnly(false);
+                setReviewFilter("all");
                 review.current?.showModal();
               }}
             >
@@ -605,26 +607,37 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
         >
           <button
             type="button"
-            aria-pressed={!reviewOnly || !flagged}
-            onClick={() => setReviewOnly(false)}
+            aria-pressed={reviewFilter === "all"}
+            onClick={() => setReviewFilter("all")}
           >
             All ({paper.length})
           </button>
           <button
             type="button"
-            aria-pressed={!!flagged && reviewOnly}
+            aria-pressed={reviewFilter === "flagged"}
             disabled={!flagged}
-            onClick={() => setReviewOnly(true)}
+            onClick={() => setReviewFilter("flagged")}
           >
             Review later ({flagged})
           </button>
+          <button
+            type="button"
+            aria-pressed={reviewFilter === "unanswered"}
+            disabled={!left}
+            onClick={() => setReviewFilter("unanswered")}
+          >
+            Unanswered ({left})
+          </button>
         </div>
-        <div className="paper-list" key={String(reviewOnly)}>
-          {paper.map((item, i) =>
-            reviewOnly && flagged && !item.isFlagged ? null : (
+        <div className="paper-list" key={reviewFilter}>
+          {paper.map((item, i) => {
+            const done = complete(item);
+            if (reviewFilter === "flagged" && !item.isFlagged) return null;
+            if (reviewFilter === "unanswered" && done) return null;
+            return (
               <button
                 key={item.questionId}
-                data-answered={complete(item)}
+                data-answered={done}
                 aria-current={index === i ? "step" : undefined}
                 disabled={locked}
                 onClick={() => jump(i)}
@@ -632,14 +645,14 @@ export default function ExamRunner({ attempt, exam, questions }: Props) {
                 <b>{i + 1}.</b>
                 <span>{item.stemMd.replace(/[*`#]/g, "")}</span>
                 {item.isFlagged && <Flag aria-label="Marked for review" />}
-                {complete(item) ? (
+                {done ? (
                   <Check aria-label="Answered" />
                 ) : (
                   <small>{item.response ? "Incomplete" : "Skipped"}</small>
                 )}
               </button>
-            ),
-          )}
+            );
+          })}
         </div>
         <p className="mut">
           {left > 0 && "Missing and incomplete answers count as incorrect. "}You
