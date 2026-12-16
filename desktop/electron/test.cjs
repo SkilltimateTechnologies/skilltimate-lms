@@ -1,76 +1,52 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  allowSender,
-  allowPage,
-  requestTicket,
-  entry,
-} = require("./policy.cjs");
-const { readFileSync } = require("node:fs");
-const origin = "https://learn.skilltimate.com";
-test("Only the pinned app and assessment pages control this window", () => {
-  assert.equal(entry, origin + "/assessment");
+const { assessmentUrl, allowSender, launch } = require("./policy.cjs");
+const token = "B".repeat(43);
+test("Only launch the pinned Windows assessment URL with mandatory lockdown", async () => {
+  assert.equal(
+    assessmentUrl(token),
+    `ms-edu-secureassessment:https://learn.skilltimate.com/assessment?launch=${token}#enforceLockdown`,
+  );
+  for (const bad of [
+    null,
+    "https://example.org",
+    token + "#x",
+    token + "?foo",
+    token + "&enableScreenCapture",
+    token.slice(1),
+    token + "\n",
+  ])
+    assert.throws(() => assessmentUrl(bad));
   assert.equal(allowSender("examapp://local/index.html"), true);
-  assert.equal(allowSender(entry), false);
-  for (const path of [
-    "/",
-    "/assessment",
-    "/first-password",
-    "/learn/exams",
-    "/learn/results",
-    "/exam/ab-12",
-    "/learn/results/x",
-  ])
-    assert.equal(allowPage(origin + path), true);
   for (const url of [
-    origin + ".example.org/",
-    origin + "@example.org/",
-    origin + "/studio",
-    origin + "/api/auth",
-    "file:///index.html",
-    "https://other.invalid/",
-    "ms-edu-secureassessment:",
-    "javascript:void(0)",
-    "bad",
-    "blob:" + origin + "/",
+    "https://learn.skilltimate.com",
+    "examapp://local/index.html#bad",
+    "examapp://local.evil/index.html",
   ])
-    assert.equal(allowPage(url), false);
+    assert.equal(allowSender(url), false);
+  const calls = [];
+  const open = async (uri) => calls.push(uri);
+  await assert.rejects(launch(async () => ({ ok: false }), open));
+  await assert.rejects(
+    launch(
+      async () => ({ ok: true, json: async () => ({ ticket: "broken" }) }),
+      open,
+    ),
+  );
+  assert.deepEqual(calls, []);
+  await launch(async (url, options) => {
+    assert.equal(url, "https://learn.skilltimate.com/api/assessment/launch");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers["X-Skilltimate-Launcher"], "portable-4");
+    return { ok: true, json: async () => ({ ticket: token }) };
+  }, open);
+  assert.deepEqual(calls, [assessmentUrl(token)]);
 });
-test("App-only release never hands the user to a system assessment host", () => {
-  const source = [
-    "main.cjs",
-    "preload.cjs",
-    "policy.cjs",
-    "ui/index.html",
-    "ui/launch.js",
-  ]
-    .map((p) => readFileSync(p, "utf8"))
-    .join(" ");
+test("No full-screen web fallback or local exam after handoff", () => {
+  const source = require("node:fs").readFileSync("main.cjs", "utf8");
+  assert.ok(source.includes("shell.openExternal(uri)"));
   assert.doesNotMatch(
     source,
-    /ms-edu-secureassessment|openExternal|Take a Test|shutdown\.exe|logoff|LockWorkStation|enforceLockdown|setKiosk/i,
-  );
-});
-test("A launch requires a valid short-lived ticket from Learn", async () => {
-  const token = "B".repeat(43);
-  for (const ticket of [
-    null,
-    "",
-    token + "\n",
-    token + "#x",
-    "https://other.invalid",
-  ])
-    await assert.rejects(
-      requestTicket(async () => ({ ok: true, json: async () => ({ ticket }) })),
-    );
-  await assert.rejects(requestTicket(async () => ({ ok: false })));
-  assert.equal(
-    await requestTicket(async (url, opts) => {
-      assert.equal(url, origin + "/api/assessment/launch");
-      assert.equal(opts.headers["X-Skilltimate-Launcher"], "portable-3");
-      assert.equal(opts.redirect, "error");
-      return { ok: true, json: async () => ({ ticket: token }) };
-    }),
-    token,
+    /win\.setFullScreen|win\.loadURL\(entry|setKiosk|globalShortcut/,
   );
 });

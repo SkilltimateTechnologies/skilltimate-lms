@@ -17,7 +17,7 @@ export default function ExamDownload() {
           Download Exam Client Now
         </span>
         <span id="client-platform">
-          Windows 10 or 11 (x64) · Full screen · No installation needed
+          Windows 10 or 11 (x64) · v4 · Requires Windows Take a Test
         </span>
       </span>
     </a>

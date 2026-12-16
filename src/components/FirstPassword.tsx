@@ -52,7 +52,12 @@ export default function FirstPassword({
       // The server revoked all previous sessions. Remove the stale browser cookie too.
       await authClient.signOut().catch(() => {});
       if (desktop) {
-        window.location.replace("/assessment");
+        const { ticket } = await res.json();
+        window.location.replace(
+          typeof ticket === "string" && /^[\w-]{43}$/.test(ticket)
+            ? `/assessment?launch=${ticket}`
+            : "/assessment",
+        );
         return;
       }
       if (typeof newPassword === "string") {

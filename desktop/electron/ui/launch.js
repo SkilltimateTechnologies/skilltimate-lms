@@ -2,11 +2,18 @@ const button = document.querySelector("#start");
 const statusLine = document.querySelector("#status");
 button.onclick = async () => {
   button.disabled = true;
-  statusLine.textContent = "Connecting to Skilltimate Learn…";
+  statusLine.textContent = "Opening Windows Take a Test…";
   const result = await window.exams.start().catch(() => "unavailable");
-  if (result === "started") return;
-  statusLine.textContent =
-    "Could not open the exam client. Check your connection and try again.";
+  const messages = {
+    unsupported:
+      "Windows Take a Test is missing. Use a supported PC or contact your lab administrator.",
+    unavailable:
+      "Could not open secure mode. Check your connection or contact your instructor. No exam started.",
+    started: "Continue in Windows Take a Test.",
+  };
+  statusLine.textContent = messages[result] || "Secure mode is not available.";
+  if (result === "started")
+    await new Promise((resolve) => setTimeout(resolve, 3500));
   button.disabled = false;
-  button.focus();
+  if (document.hasFocus()) button.focus();
 };

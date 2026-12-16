@@ -18,7 +18,7 @@ export default function SignIn({
           {desktop && (
             <div className="welcome-copy">
               <h1>Skilltimate Exams</h1>
-              <p>Sign in with your Learn account.</p>
+              <p>Windows secure mode is on. Sign in with your Learn account.</p>
             </div>
           )}
           {setup && (
@@ -51,7 +51,7 @@ export default function SignIn({
               <LockKeyhole size={17} />
               Need help signing in? Contact your course administrator.
             </div>
-            {desktop && !setup && <ExitAssessment label="Close exam client" />}
+            {desktop && !setup && <ExitAssessment label="Exit secure mode" />}
           </div>
         </section>
       </div>

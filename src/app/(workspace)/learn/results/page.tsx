@@ -45,7 +45,7 @@ export default async function Results() {
         <>
           <p className="pdf-note">
             {mode === "desktop"
-              ? "Close the exam client and open Results in Learn to download your answer PDFs."
+              ? "Leave secure mode and open Results in Learn to download your answer PDFs."
               : "Each PDF includes your answers, the correct answers and explanations."}
             {emailReports &&
               " Fixed-time score reports are sent to your verified personal email after the exam ends. For practice, choose Email my report on the attempt you want."}

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 const v = schema.verification;
-const purpose = "windows-assessment-v2";
+const purpose = "windows-assessment-v4";
 const idFor = (ticket: string) =>
   purpose + ":" + createHash("sha256").update(ticket).digest("hex");
 export async function issueTicket() {
@@ -10,16 +10,14 @@ export async function issueTicket() {
   const now = new Date();
   await db.batch([
     db.delete(v).where(and(eq(v.identifier, purpose), lte(v.expiresAt, now))),
-    db
-      .insert(v)
-      .values({
-        id: idFor(ticket),
-        identifier: purpose,
-        value: "launch",
-        expiresAt: new Date(now.getTime() + 120000),
-        createdAt: now,
-        updatedAt: now,
-      }),
+    db.insert(v).values({
+      id: idFor(ticket),
+      identifier: purpose,
+      value: "launch",
+      expiresAt: new Date(now.getTime() + 120000),
+      createdAt: now,
+      updatedAt: now,
+    }),
   ]);
   return ticket;
 }

@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { closeExamClient } from "@/lib/desktop-assessment";
 import { LogOut } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
@@ -27,13 +26,13 @@ export default function ExitAssessment({
       setError("Could not confirm sign-out. Check your connection and retry.");
       return;
     }
-    // Only close this client, and only after Learn confirms the session ended.
+    // Never close the host on an unconfirmed sign-out or startup check.
     document.body.hidden = true;
-    closeExamClient(window.examApp);
-    window.setTimeout(
-      () => window.location.replace("/assessment?signedOut=1"),
-      500,
-    );
+    try {
+      window.SecureBrowser?.security?.close?.(false);
+    } finally {
+      window.location.replace("/assessment?signedOut=1");
+    }
   }
   return (
     <div className="exam-start">

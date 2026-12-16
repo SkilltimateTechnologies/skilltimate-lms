@@ -4,7 +4,7 @@ let nextWindow = 0,
   issued = 0;
 export async function POST(req: Request) {
   if (
-    req.headers.get("x-skilltimate-launcher") !== "portable-3" ||
+    req.headers.get("x-skilltimate-launcher") !== "portable-4" ||
     req.headers.has("origin") ||
     req.headers.has("sec-fetch-site")
   )
