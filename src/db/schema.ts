@@ -40,6 +40,13 @@ export const accountDirectory = sqliteView("account_directory", {
   email: text("email"),
 }).existing();
 
+// A draft cannot reserve a mailbox or authorize recovery, reports or sign-in.
+export const pendingPersonalEmails = sqliteTable("pending_personal_emails", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const accountPhones = sqliteTable("account_phones", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   phone: text("phone").notNull(),

@@ -13,6 +13,7 @@ import { needsSetup, type Principal } from "@/lib/student-setup";
 import { sendSetupCode } from "./zavu";
 const {
   personalEmails: personal,
+  pendingPersonalEmails: draft,
   verification: v,
   activityLog: log,
   user,
@@ -182,6 +183,14 @@ export async function verifiedPersonalEmail(id: string) {
     )?.email ?? null
   );
 }
+export async function pendingPersonalEmail(id: string) {
+  const row = await db.query.pendingPersonalEmails.findFirst({
+    where: eq(draft.userId, id),
+    columns: { email: true },
+  });
+  return row?.email ?? null;
+}
+
 export async function personalEmail(
   actor: Principal,
   input: {
@@ -201,8 +210,21 @@ export async function personalEmail(
     typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
   if (!/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email) || email.length > 254)
     throw new AuthError("Enter a valid personal email address.", 422);
-  if (input.action === "request")
+  if (input.action === "save" || input.action === "request") {
+    // Commit the draft before any rate limit, code generation or external send.
+    await db.transaction(async (tx) => {
+      const [owner] = await tx.select({ id: user.id }).from(user)
+        .where(and(eq(user.id, actor.id), eq(user.role, "student"), sql`coalesce(${user.banned},0)=0`));
+      if (!owner) throw new AuthError("Not available.", 403);
+      if (await tx.query.user.findFirst({ where: eq(user.email, email), columns: { id: true } }))
+        throw new AuthError("Use a personal email, not a username.", 422);
+      const fields = { email, updatedAt: Date.now() };
+      await tx.insert(draft).values({ userId: actor.id, ...fields })
+        .onConflictDoUpdate({ target: draft.userId, set: fields });
+    });
+    if (input.action === "save") return { saved: true };
     return issueEmailCode(actor.id, "personal", email);
+  }
   if (input.action !== "verify") throw new AuthError("Invalid action.", 422);
   const [credential] = await db
     .select({ hash: account.password })
@@ -254,6 +276,10 @@ export async function personalEmail(
       )
       .returning({ id: v.id });
     if (!used) throw new AuthError("Request a new code.", 409);
+    const [promoted] = await tx.delete(draft)
+      .where(and(eq(draft.userId, actor.id), eq(draft.email, email)))
+      .returning({ id: draft.userId });
+    if (!promoted) throw new AuthError("Your saved address changed. Request a new code.", 409);
     const taken = await tx.query.personalEmails.findFirst({
       where: eq(personal.email, email),
     });

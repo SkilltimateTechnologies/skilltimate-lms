@@ -20,6 +20,7 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
       "0003_course_projects",
       "0004_student_password_setup",
       "0006_personal_email",
+      "0008_pending_personal_email",
     ])
       await db.$client.executeMultiple(
         readFileSync(`drizzle/${file}.sql`, "utf8"),
@@ -37,7 +38,7 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
     ).user;
     const body = { currentPassword: temp, newPassword: secret() };
     await finishSetup(student, body);
-    const { personalEmail, setupId } = await import("@/services/setup-email");
+    const { personalEmail, setupId, pendingPersonalEmail, verifiedPersonalEmail } = await import("@/services/setup-email");
     const address = "private@example.test";
     const requestSetupCode = (actor: typeof student) =>
       personalEmail(actor, { action: "request", email: address });
@@ -92,8 +93,16 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
           .update(log)
           .set({ createdAt: Date.now() - 65000 })
           .where(eq(log.action, "setup_email"));
+      const later = (email: string) => personalEmail(student, { action: "save", email });
       await assert.rejects(requestSetupCode(admin), { status: 403 });
+      await assert.rejects(later(student.email), { status: 422 });
+      await assert.rejects(later("not-an-email"), { status: 422 });
+      await later("  Later@EXAMPLE.test  ");
+      assert.equal(await pendingPersonalEmail(student.id), "later@example.test");
+      assert.equal(await verifiedPersonalEmail(student.id), null);
+      assert.equal(sent, 0);
       assert.deepEqual(await requestSetupCode(student), { sent: true });
+      assert.equal(await pendingPersonalEmail(student.id), address);
       assert.equal(sent, 1);
       await assert.rejects(requestSetupCode(student), { status: 429 });
       assert.equal(sent, 1);
@@ -116,8 +125,11 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
         status: 403,
       });
       await cool();
+      await later("replacement@example.test");
       fail = true;
       await assert.rejects(requestSetupCode(student), { status: 503 });
+      assert.equal(await pendingPersonalEmail(student.id), address);
+      assert.equal(await verifiedPersonalEmail(student.id), null);
       await assert.rejects(save(code), {
         status: 403,
       });
@@ -137,7 +149,15 @@ test("Verify only the new personal inbox, enforce expiry, attempt limits, reset 
         status: 403,
       });
 
+      await later("replacement@example.test");
+      await assert.rejects(save(code), { status: 409 });
+      assert.equal(await verifiedPersonalEmail(student.id), null);
+      await later(address);
       await save(code, address.toUpperCase());
+      assert.equal(await pendingPersonalEmail(student.id), null);
+      await later("new@example.test");
+      assert.equal(await verifiedPersonalEmail(student.id), address);
+      assert.equal(await pendingPersonalEmail(student.id), "new@example.test");
       await assert.rejects(save(code), { status: 403 });
       assert.equal((await db.query.verification.findMany()).length, 0);
       assert.equal((await db.query.personalEmails.findFirst())?.email, address);
