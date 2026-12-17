@@ -51,7 +51,7 @@ export default async function ResultPage({
   const { attempt, exam, review, trend, resumeId } = data;
   const { reviewAt } = data;
   const retryPractice =
-    mode === "desktop" &&
+    mode !== "preview" &&
     isPractice(exam) &&
     !(await hasScheduledExam(session.user));
   const correct = attempt.rawScore ?? 0;
@@ -134,6 +134,10 @@ export default async function ResultPage({
         ) : resumeId ? (
           <Link className="btn" href={`/exam/${resumeId}`}>
             Resume attempt
+          </Link>
+        ) : mode === "web" && !retryPractice ? (
+          <Link className="btn" href="/learn/exams">
+            Back to exams
           </Link>
         ) : (
           <StartExam examId={exam.id} resume={false} label="Retake" />

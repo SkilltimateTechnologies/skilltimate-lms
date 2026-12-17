@@ -26,10 +26,15 @@ test("Only fresh assessment leases bound to the current login can open papers", 
   assert.equal(acceptsLease(live, null, secret, now), false);
   assert.equal(acceptsLease(live, token + "x", secret, now), false);
   assert.equal(acceptsLease(live, token, undefined, now), false);
-  assert.equal(examAccess("admin", false), "preview");
-  assert.equal(examAccess("student", true), "desktop");
+  assert.equal(examAccess("admin", false, false), "preview");
+  assert.equal(examAccess("student", true, false), "desktop");
   for (const role of ["student", "instructor", null, undefined])
-    assert.equal(examAccess(role, false), "download");
+    assert.equal(examAccess(role, false, false), "download");
+  // With browser exams switched on, only students without the app change: they get the paper unlocked.
+  assert.equal(examAccess("student", false, true), "web");
+  assert.equal(examAccess("student", true, true), "desktop");
+  assert.equal(examAccess("admin", false, true), "preview");
+  assert.equal(examAccess("student", false), "download", "off unless LMS_EXAM_WEB=on");
 });
 test("Missing, indeterminate or negative Windows assessment status blocks entry", async () => {
   for (const state of [

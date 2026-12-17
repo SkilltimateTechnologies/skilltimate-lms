@@ -42,6 +42,18 @@ export function acceptsLease(
     Buffer.from(lease(token, secret, started)),
   );
 }
-export function examAccess(role: string | null | undefined, valid: boolean) {
-  return valid ? "desktop" : role === "admin" ? "preview" : "download";
+// LMS_EXAM_WEB=on lets students sit exams in an ordinary browser ("web"): no lock, and leaving
+// the page is not recorded. Off, a student without the exam app only gets the download page.
+export function examAccess(
+  role: string | null | undefined,
+  valid: boolean,
+  web = process.env.LMS_EXAM_WEB === "on",
+) {
+  return valid
+    ? "desktop"
+    : role === "admin"
+      ? "preview"
+      : web
+        ? "web"
+        : "download";
 }

@@ -8,6 +8,7 @@ import {
   listExamsForUser,
   hasScheduledExam,
   examLobby,
+  activePaper,
 } from "@/services/exams";
 import ExamLobby from "@/components/ExamLobby";
 import ExamCards from "@/components/ExamCards";
@@ -25,7 +26,7 @@ export default async function ExamsPage({
   if (view === "results") redirect("/learn/results");
   if (!(await examScheduleReady()))
     return <ExamUnavailable download={mode !== "desktop"} />;
-  if (mode !== "desktop" && !(mode === "preview" && view === "preview")) {
+  if (mode === "download" || (mode === "preview" && view !== "preview")) {
     const scheduled = await hasScheduledExam(session.user);
     return (
       <div className="exam-shelf">
@@ -39,6 +40,17 @@ export default async function ExamsPage({
   }
   if (mode === "desktop" && !canPreviewContent(session.user))
     return <ExamLobby initial={await examLobby(session.user)} />;
+  if (mode === "web" && !canPreviewContent(session.user)) {
+    // A student who closed the tab mid-exam comes straight back to the paper.
+    const active = await activePaper(session.user);
+    if (active) redirect(`/exam/${active}`);
+    return (
+      <div className="exam-shelf">
+        <ExamLobby initial={await examLobby(session.user)} />
+        <ExamDownload />
+      </div>
+    );
+  }
   const data = await listExamsForUser(session.user);
   return (
     <div className="exam-shelf">
