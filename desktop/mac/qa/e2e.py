@@ -87,10 +87,11 @@ with tempfile.TemporaryDirectory() as folder:
                     done.add('intruder')
                     opened = subprocess.run(['open', '-a', 'TextEdit'], capture_output=True, text=True)
                     time.sleep(2.5); print('INTRUDER TextEdit opened, exit', opened.returncode, '| in front 2.5 s later:', front())
-                if 'SHOOT exam' in text and 'shoot' not in done:
-                    done.add('shoot'); time.sleep(1)
-                    shot = subprocess.run(['screencapture', '-x', str(out / f'{name}-real-screen.png')], capture_output=True, text=True)
-                    print('REAL SCREEN photo exit', shot.returncode, shot.stderr.strip()[:120], '| in front:', front())
+                for label in ('protected', 'open'):
+                    if 'SHOOT ' + label in text and label not in done:
+                        done.add(label); time.sleep(1)
+                        shot = subprocess.run(['screencapture', '-x', str(out / f'{name}-real-screen-{label}.png')], capture_output=True, text=True)
+                        print('REAL SCREEN photo', label, 'exit', shot.returncode, shot.stderr.strip()[:120], '| in front:', front())
                 if time.time() - started > 150:
                     run.kill(); run.wait(); print('KILLED after 150 s')
             subprocess.run(['pkill', '-x', 'TextEdit'], capture_output=True)

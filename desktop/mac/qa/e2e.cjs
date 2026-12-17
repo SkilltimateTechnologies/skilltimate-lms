@@ -123,7 +123,9 @@ app.whenReady().then(async () => {
       app.exit(0); return;
     }
     // The driver photographs the real screen now (the window refuses screenshots, so the paper should not be in it).
-    say("SHOOT exam"); await sleep(3500);
+    say("SHOOT protected"); await sleep(3500);
+    // And once with screenshots allowed, to prove the paper really is what fills the screen.
+    w.setContentProtection(false); await sleep(1000); say("SHOOT open"); await sleep(3500); w.setContentProtection(true);
     const outage = Number(process.env.SKILLTIMATE_QA_OUTAGE || 0);
     if (outage) {
       // The laptop loses its connection for longer than a minute, then gets it back.
