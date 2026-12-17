@@ -9,12 +9,16 @@
   color: var(--ink);
   text-align: center;
 }
+.exam-download + .exam-download {
+  margin-top: 18px;
+  background: linear-gradient(110deg, #dff6ea, #fff4c9);
+}
 .exam-download > img {
   width: clamp(130px, 15vw, 198px);
   height: auto;
   filter: drop-shadow(0 12px 9px #41366918);
 }
-#client-action {
+.client-action {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28,14 +32,14 @@
   background: #161619;
   border-radius: 60px;
 }
-#client-action svg {
+.client-action svg {
   flex: none;
 }
-.exam-download:is(:hover, :focus-visible) #client-action {
+.exam-download:is(:hover, :focus-visible) .client-action {
   background: #ffdf57;
   color: #161619;
 }
-#client-platform {
+.client-platform {
   display: block;
   margin-top: 14px;
   color: #454457;
@@ -52,15 +56,15 @@
   .exam-download > img {
     width: min(46%, 148px);
   }
-  #client-action {
+  .client-action {
     font-size: clamp(0.96rem, 4.1vw, 1.12rem);
     padding: 17px 14px;
     gap: 8px;
   }
-  #client-action svg {
+  .client-action svg {
     width: 20px;
   }
-  #client-platform {
+  .client-platform {
     font-size: 0.85rem;
     text-wrap: balance;
   }

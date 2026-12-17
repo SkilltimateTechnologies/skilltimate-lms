@@ -1,26 +1,43 @@
 import { Download } from "lucide-react";
 import "./exam-desktop.css";
 
+const clients = [
+  {
+    id: "windows",
+    href: "/api/exam-client",
+    art: "/friends/tempo.webp",
+    action: "Download Exam Client Setup",
+    note: "Windows x64 · v5.3 · Install once, then open Skilltimate Exams. Your screen is locked to the exam until you exit.",
+  },
+  {
+    id: "android",
+    href: "/api/exam-client?platform=android",
+    art: "/friends/pixel.webp",
+    action: "Download Android App",
+    note: "Android 8 or newer · v1.0 · Install, open Skilltimate Exams, tap Start and accept the pin message. Your phone stays on the exam until you exit.",
+  },
+];
+
 export default function ExamDownload() {
-  return (
+  return clients.map((c) => (
     <a
+      key={c.id}
       className="exam-download"
       download
-      href="/api/exam-client"
-      aria-labelledby="client-action"
-      aria-describedby="client-platform"
+      href={c.href}
+      aria-labelledby={`client-action-${c.id}`}
+      aria-describedby={`client-platform-${c.id}`}
     >
-      <img src="/friends/tempo.webp" alt="" />
+      <img src={c.art} alt="" />
       <span>
-        <span id="client-action">
+        <span className="client-action" id={`client-action-${c.id}`}>
           <Download aria-hidden="true" />
-          Download Exam Client Setup
+          {c.action}
         </span>
-        <span id="client-platform">
-          Windows x64 · v5.3 · Install once, then open Skilltimate Exams. Your
-          screen is locked to the exam until you exit.
+        <span className="client-platform" id={`client-platform-${c.id}`}>
+          {c.note}
         </span>
       </span>
     </a>
-  );
+  ));
 }

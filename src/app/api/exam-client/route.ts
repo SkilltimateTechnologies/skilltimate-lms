@@ -4,19 +4,36 @@ import { Readable } from "node:stream";
 import { join } from "node:path";
 import { apiSession, AuthError } from "@/lib/session";
 
-export async function GET() {
+const clients = {
+  windows: {
+    file: "Skilltimate-Exams.exe",
+    name: "Skilltimate-Exams-Setup.exe",
+    type: "application/octet-stream",
+  },
+  // This type is what makes a phone offer to install the file.
+  android: {
+    file: "Skilltimate-Exams.apk",
+    name: "Skilltimate-Exams.apk",
+    type: "application/vnd.android.package-archive",
+  },
+};
+
+export async function GET(request: Request) {
   try {
     await apiSession();
-    const path = join(process.cwd(), "desktop/release/Skilltimate-Exams.exe");
+    const android =
+      new URL(request.url).searchParams.get("platform") === "android";
+    const client = android ? clients.android : clients.windows;
+    const path = join(process.cwd(), "desktop/release", client.file);
     const { size } = await stat(path);
     const stream = Readable.toWeb(
       createReadStream(path),
     ) as ReadableStream<Uint8Array>;
     return new Response(stream, {
       headers: {
-        "Content-Type": "application/octet-stream",
+        "Content-Type": client.type,
         "Cache-Control": "private, no-store",
-        "Content-Disposition": 'attachment; filename="Skilltimate-Exams-Setup.exe"',
+        "Content-Disposition": `attachment; filename="${client.name}"`,
         "Content-Length": String(size),
         "X-Content-Type-Options": "nosniff",
       },
