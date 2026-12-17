@@ -191,7 +191,7 @@ app.whenReady().then(async () => {
     await sleep(9000); say("FAIL app still open after Finish & exit"); app.exit(1);
   } catch (error) {
     say("FAIL", String(error.stack).slice(0, 500));
-    if (w && !w.isDestroyed()) { say("URL", new URL(w.webContents.getURL()).pathname, "TEXT", (await w.webContents.executeJavaScript("document.body.innerText").catch(() => "")).slice(0, 400).replace(/\n+/g, " | ")); fs.writeFileSync(path.join(dir, "fail.png"), (await w.webContents.capturePage()).toPNG()); }
+    if (w && !w.isDestroyed()) { say("URL", new URL(w.webContents.getURL()).pathname, "TEXT", (await w.webContents.executeJavaScript("document.body.innerText").catch(() => "")).slice(0, 400).replace(/\n+/g, " | ")); try { fs.writeFileSync(path.join(dir, "fail.png"), (await w.webContents.capturePage()).toPNG()); } catch {} }
     app.exit(1);
   }
 });

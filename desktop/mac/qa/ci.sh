@@ -40,6 +40,7 @@ tail -2 "$OUT/client-install.log"
 # Newer npm holds back install scripts; Electron's is the one that fetches the app itself.
 [ -x node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ] || node node_modules/electron/install.js || { failed="$failed electron-download"; finish; }
 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --version
+echo "oldest macOS this Electron runs on: $(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" node_modules/electron/dist/Electron.app/Contents/Info.plist)"
 
 step "Client unit tests"
 npm test 2>&1 | grep -E "^(not ok|# (tests|pass|fail))|✖|ℹ (tests|pass|fail)" ; [ "${PIPESTATUS[0]}" = 0 ] || failed="$failed unit-tests"

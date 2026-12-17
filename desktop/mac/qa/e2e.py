@@ -77,7 +77,8 @@ with tempfile.TemporaryDirectory() as folder:
     try:
         log = folder / 'e2e.log'
         def client(extra):
-            run = subprocess.Popen([str(electron), 'qa/e2e.cjs'], cwd=here, env=dict(env, **extra))
+            # Chromium's own chatter goes to a file, not into the report.
+            run = subprocess.Popen([str(electron), 'qa/e2e.cjs'], cwd=here, env=dict(env, **extra), stderr=open(out / f'{name}-app-stderr.log', 'ab'))
             started, done = time.time(), set()
             while run.poll() is None:
                 time.sleep(.3)
@@ -90,8 +91,8 @@ with tempfile.TemporaryDirectory() as folder:
                     done.add('shoot'); time.sleep(1)
                     shot = subprocess.run(['screencapture', '-x', str(out / f'{name}-real-screen.png')], capture_output=True, text=True)
                     print('REAL SCREEN photo exit', shot.returncode, shot.stderr.strip()[:120], '| in front:', front())
-                if time.time() - started > 240:
-                    run.kill(); print('KILLED after 240 s')
+                if time.time() - started > 150:
+                    run.kill(); run.wait(); print('KILLED after 150 s')
             subprocess.run(['pkill', '-x', 'TextEdit'], capture_output=True)
             return run
         first_deadline = None

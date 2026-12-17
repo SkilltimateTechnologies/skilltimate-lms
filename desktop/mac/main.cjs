@@ -29,9 +29,11 @@ protocol.registerSchemesAsPrivileged([
 let win,
   ses,
   opening = false,
+  started = false,
   refocus = null,
   view = "connecting";
-const alive = () => win && !win.isDestroyed();
+const alive = () =>
+  win && !win.isDestroyed() && !win.webContents.isDestroyed();
 // Unpackaged QA may pretend a second display is attached; the installed app counts real ones.
 const screens = () =>
   (!app.isPackaged && Number(process.env.SKILLTIMATE_QA_SCREENS)) ||
@@ -88,7 +90,7 @@ function showLocal(next) {
 // A fresh, signed-out start every time: new single-use ticket, then the LMS sign-in page.
 async function open() {
   if (opening || !alive()) return;
-  opening = true;
+  opening = started = true;
   showLocal("connecting");
   try {
     if (screens() !== 1) {
@@ -200,7 +202,8 @@ async function boot() {
         history.clear();
     }
     // Reached the status page with nothing in progress: offer Try again and Exit.
-    else if (url === policy.local && !opening && view === "connecting")
+    // (Not on the very first load, before the app has tried to connect at all.)
+    else if (started && url === policy.local && !opening && view === "connecting")
       showLocal("offline");
   });
   wc.on("did-fail-load", (_e, code, _text, url, isMainFrame) => {
