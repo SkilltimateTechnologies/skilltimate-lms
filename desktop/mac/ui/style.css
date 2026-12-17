@@ -1,0 +1,141 @@
+@font-face {
+  font-family: DM;
+  src: url(DM.ttf);
+}
+@font-face {
+  font-family: Jakarta;
+  src: url(Jakarta.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f7f7fa;
+  color: #181722;
+  margin: 0;
+  padding: 26px 32px 32px;
+  font:
+    16px/1.45 DM,
+    sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+main,
+.badge,
+button {
+  display: flex;
+  align-items: center;
+}
+header {
+  gap: 14px;
+  margin-bottom: 23px;
+  font: 700 19px Jakarta;
+}
+header span {
+  border-left: 1px solid #cccbd2;
+  padding-left: 14px;
+}
+main {
+  position: relative;
+  flex: 1;
+  background: linear-gradient(115deg, #e8e1ff 5%, #def3ff);
+  border-radius: 26px;
+  padding: 30px 5%;
+  overflow: hidden;
+}
+section {
+  width: 65%;
+  max-width: 580px;
+  position: relative;
+  z-index: 1;
+}
+.badge {
+  font-size: 13px;
+  font-weight: bold;
+  gap: 7px;
+  background: #ffffffbf;
+  padding: 7px 13px;
+  border-radius: 22px;
+  width: fit-content;
+}
+h1 {
+  font: 800 clamp(28px, 4.1vw, 46px)/1.1 Jakarta;
+  letter-spacing: -0.055em;
+  margin: 18px 0 16px;
+}
+p {
+  margin: 10px 0;
+  color: #353444;
+  max-width: 46ch;
+}
+button {
+  font: 700 16px DM;
+  padding: 12px 23px;
+  gap: 20px;
+  border: 0;
+  border-radius: 50px;
+  background: #181720;
+  color: #fff;
+  cursor: pointer;
+  margin: 20px 0 0;
+}
+button span {
+  font-size: 21px;
+}
+button:hover {
+  background: #363149;
+}
+button:focus-visible {
+  outline: 3px solid #5243ca;
+  outline-offset: 4px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.pal {
+  position: absolute;
+  right: 4%;
+  width: 31%;
+  max-height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 9px #30295122);
+}
+#status:not(:empty) {
+  font-size: 14px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  body {
+    padding: 20px;
+  }
+  section {
+    width: 100%;
+  }
+  .pal {
+    display: none;
+  }
+  main {
+    padding: 24px;
+  }
+}#actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#actions[hidden] {
+  display: none;
+}
+button.ghost {
+  background: #ffffffbf;
+  color: #181722;
+}
+button.ghost:hover {
+  background: #fff;
+}
+button:disabled {
+  cursor: default;
+}
