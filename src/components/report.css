@@ -27,6 +27,33 @@
   width: 100%;
   font-weight: 600;
 }
+/* Course progress / Exam results. Styled here so the Reports page does not depend on exam page styles. */
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 24px 0;
+}
+.report-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 19px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: white;
+  font-size: 0.89rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.report-tabs a:not([aria-current]):hover {
+  background: var(--sky);
+}
+.report-tabs a[aria-current="page"] {
+  color: white;
+  background: #161619;
+  border-color: #161619;
+}
 .report-filter {
   display: flex;
   align-items: end;

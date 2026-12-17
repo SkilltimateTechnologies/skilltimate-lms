@@ -88,7 +88,7 @@ export default async function Reports({
   return (
     <div className="report-work">
       <h1 className="screen-only">Reports</h1>
-      <nav className="exam-select screen-only" aria-label="Report type">
+      <nav className="report-tabs screen-only" aria-label="Report type">
         <Link aria-current={!exams ? "page" : undefined} href={link("courses")}>
           Course progress
         </Link>
