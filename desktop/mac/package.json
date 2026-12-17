@@ -47,7 +47,8 @@
     },
     "dmg": {
       "title": "Skilltimate Exams",
-      "sign": false
+      "sign": false,
+      "format": "UDBZ"
     },
     "electronFuses": {
       "runAsNode": false,
@@ -56,6 +57,12 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
-    }
+    },
+    "electronLanguages": [
+      "en",
+      "en_GB",
+      "en-US",
+      "en_US"
+    ]
   }
 }

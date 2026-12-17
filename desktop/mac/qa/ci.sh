@@ -45,12 +45,14 @@ step "Client unit tests"
 npm test 2>&1 | grep -E "^(not ok|# (tests|pass|fail))|✖|ℹ (tests|pass|fail)" ; [ "${PIPESTATUS[0]}" = 0 ] || failed="$failed unit-tests"
 
 export SKILLTIMATE_QA_OUT="$OUT" SKILLTIMATE_LMS="$ROOT"
-for mode in "" --resume --offline --screens --production-signin; do
+for mode in "" --resume --offline --emergency --screens --production-signin; do
   step "End to end ${mode:-full}"
   python3 qa/e2e.py $mode 2>&1 | cut -c1-900
   [ "${PIPESTATUS[0]}" = 0 ] || failed="$failed e2e${mode:--full}"
   echo "in front afterwards: $(front)"
 done
+
+if [ "${SKILLTIMATE_CI_PACKAGE:-1}" != 1 ]; then echo; echo "packaging is done on the other build Mac"; finish; fi
 
 step "Package (universal disk image, signed without an Apple account)"
 npx electron-builder --mac dmg --universal --publish never > "$OUT/package.log" 2>&1 || { tail -40 "$OUT/package.log"; failed="$failed package"; finish; }
@@ -75,19 +77,22 @@ shasum -a 256 "$DMG"; ls -l "$DMG" | awk '{print $5 " bytes"}'
 hdiutil verify "$DMG" 2>&1 | tail -1
 MNT="$(mktemp -d)"; hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT" > /dev/null 2>&1 && { ls -la "$MNT" | awk '{print $1, $NF}' | tr '\n' ';'; echo; hdiutil detach "$MNT" > /dev/null 2>&1; } || failed="$failed dmg-mount"
 
-smoke() { # $1 label, rest: command prefix
-  local label="$1"; shift
+smoke() { # $1 label, $2 seconds to wait, rest: command prefix
+  local label="$1" limit="$2"; shift 2
   step "Start the packaged app ($label): it talks to the live LMS and stops at the sign-in page"
   "$@" "$BIN" > "$OUT/packaged-$label.log" 2>&1 &
-  local pid=$!
-  sleep 22
-  if kill -0 $pid 2>/dev/null; then echo "still running after 22 s; in front: $(front)"; else echo "FAIL exited early"; tail -5 "$OUT/packaged-$label.log"; failed="$failed packaged-$label"; fi
+  local pid=$! waited=0
+  while [ $waited -lt "$limit" ] && kill -0 $pid 2>/dev/null && ! front | grep -q "Skilltimate Exams"; do sleep 2; waited=$((waited + 2)); done
+  sleep 12
+  if ! kill -0 $pid 2>/dev/null; then echo "FAIL exited early"; tail -5 "$OUT/packaged-$label.log"; failed="$failed packaged-$label"
+  elif front | grep -q "Skilltimate Exams"; then echo "in front and locked after about $waited s"
+  else echo "FAIL running but never came to the front in $limit s; in front: $(front)"; failed="$failed packaged-$label"; fi
   screencapture -x "$OUT/packaged-$label-real-screen.png" 2>&1 | head -2
   kill $pid 2>/dev/null; sleep 2; kill -9 $pid 2>/dev/null; sleep 1
   grep -v "^$" "$OUT/packaged-$label.log" | tail -4 | cut -c1-200
 }
-smoke native
-if [ "$(uname -m)" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then smoke intel arch -x86_64; else echo; echo "Intel half not started here (no Rosetta or already Intel)"; fi
+smoke native 60
+if [ "$(uname -m)" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then smoke intel 180 arch -x86_64; else echo; echo "Intel half not started here (no Rosetta or already Intel)"; fi
 
 if [ -z "$failed" ]; then cp "$DMG" "$OUT/"; echo; echo "disk image published with the results"; fi
 finish

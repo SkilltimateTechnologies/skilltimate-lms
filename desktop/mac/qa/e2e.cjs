@@ -40,6 +40,12 @@ app.whenReady().then(async () => {
       await js(`document.querySelector('#exit').click()`);
       await sleep(2500); say("FAIL app still open after Exit"); app.exit(1); return;
     }
+    if (mode === "emergency") {
+      await see("Can’t reach Skilltimate", 25000); await sleep(800);
+      say("SENT Control+Option+Shift+Q");
+      wc.sendInputEvent({ type: "keyDown", keyCode: "Q", modifiers: ["control", "alt", "shift"] });
+      await sleep(4000); say("FAIL still running after the emergency keys"); app.exit(1); return;
+    }
     if (mode === "screens") {
       await see("Disconnect the extra screen", 25000);
       await until(() => js(`!document.querySelector('#retry').disabled`));
@@ -167,7 +173,8 @@ app.whenReady().then(async () => {
     // The exam window is still open: no score, pass mark or topic result may show yet.
     assert(/You can check your results at .* IST, or any time after that under Results in your Skilltimate Learn account/.test(page.replace(/\s+/g, " ")), "result notice missing: " + page.slice(0, 300));
     assert(!/\/1000|Passed|Below pass mark|Results by topic|correct,/.test(page), "a score is visible before the exam window ends");
-    fs.writeFileSync(path.join(dir, "result.png"), (await wc.capturePage()).toPNG());
+    // The picture is for people to look at; a capture that is not ready yet must not fail the exam flow.
+    for (let i = 0; i < 4; i++) { try { fs.writeFileSync(path.join(dir, "result.png"), (await wc.capturePage()).toPNG()); break; } catch (error) { say("INFO result picture not ready:", String(error.message).slice(0, 60)); await sleep(700); } }
     say("PASS submitted", attempt.slice(0, 8), "result page shows when results open, no score and no PDF download");
     // Going back through history must never leave the LMS for the client's own status page.
     for (let i = 0; i < 8; i++) { await js(`history.back()`).catch(() => {}); await sleep(350); }

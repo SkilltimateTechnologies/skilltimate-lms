@@ -7,6 +7,7 @@ Default: a disposable loopback LMS (fresh SQLite, synthetic student, one live fi
 start, answer, another app is opened, submit, results, Finish & exit.
   --resume              the app closes mid-exam; reopened, the same attempt and deadline continue
   --offline             no server: the status page, Try again and Exit
+  --emergency           no server: Control+Option+Shift+Q closes the app
   --screens             pretends a second display is attached: the exam must not open
   --production-signin   the real LMS, stops at the sign-in page; never logs in
 Run from the client folder. SKILLTIMATE_LMS points at a built LMS tree; pictures go to SKILLTIMATE_QA_OUT.
@@ -18,7 +19,8 @@ from pathlib import Path
 here = Path(__file__).resolve().parent.parent
 lms = Path(os.environ.get('SKILLTIMATE_LMS') or here.parent.parent)
 out = Path(os.environ.get('SKILLTIMATE_QA_OUT') or tempfile.gettempdir())
-offline, production = '--offline' in sys.argv, '--production-signin' in sys.argv
+emergency = '--emergency' in sys.argv
+offline, production = '--offline' in sys.argv or emergency, '--production-signin' in sys.argv
 screens, resume, setup = '--screens' in sys.argv, '--resume' in sys.argv, False
 name = next((a[2:] for a in sys.argv[1:] if a.startswith('--')), 'full')
 electron = here / 'node_modules' / 'electron' / 'dist' / 'Electron.app' / 'Contents' / 'MacOS' / 'Electron'
@@ -36,7 +38,7 @@ def front():
 with tempfile.TemporaryDirectory() as folder:
     folder = Path(folder)
     env = dict(os.environ, SKILLTIMATE_QA_DIR=str(folder),
-               SKILLTIMATE_QA_MODE='screens' if screens else 'offline' if offline else 'signin' if production else 'full',
+               SKILLTIMATE_QA_MODE='emergency' if emergency else 'screens' if screens else 'offline' if offline else 'signin' if production else 'full',
                SKILLTIMATE_QA_INTRUDER='0' if offline or production or screens or resume else '1')
     for key in ('SKILLTIMATE_ORIGIN', 'SKILLTIMATE_QA_SCREENS'): env.pop(key, None)
     if screens: env['SKILLTIMATE_QA_SCREENS'] = '2'
@@ -104,7 +106,8 @@ with tempfile.TemporaryDirectory() as folder:
         text = log.read_text(encoding='utf-8') if log.exists() else ''
         print(text)
         ok = run.returncode == 0 and 'FAIL' not in text and 'PAGE ERROR' not in text
-        if offline: ok = ok and 'PASS no connection' in text
+        if emergency: ok = run.returncode == 0 and 'SENT Control' in text and 'FAIL' not in text
+        elif offline: ok = ok and 'PASS no connection' in text
         elif screens: ok = ok and 'PASS a second display' in text
         elif production: ok = ok and 'PASS other sites cannot' in text
         else:
