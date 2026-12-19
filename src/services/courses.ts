@@ -99,6 +99,7 @@ export async function myCourses(user: SessionUser) {
       kind: lessons.kind,
       status: progress.status,
       seen: sql<number>`coalesce(${progress.createdAt},0)`,
+      finished: progress.completedAt,
     })
     .from(modules)
     .innerJoin(lessons, eq(lessons.moduleId, modules.id))

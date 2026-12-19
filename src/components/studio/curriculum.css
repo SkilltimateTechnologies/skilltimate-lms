@@ -39,7 +39,7 @@
 .cr-empty p, .cr-root .cr-none { color:var(--mut,#506480); max-width:65ch; }
 .cr-root .cr-none { margin:18px 22px; font-size:.93rem; }
 .cr-module, .cr-lesson { padding:12px 18px; }
-.cr-module { background:#ecf3ff; border-radius:8px; }
+.cr-module { background:#ecf3ff; border-radius:8px; scroll-margin-top:96px; }
 .cr-module:has(+ *) { border-radius:8px 8px 0 0; }
 .cr-lesson { border-top:1px solid var(--line); padding-inline-start:44px; }
 .cr-lesson:hover { background:#f8faff; }

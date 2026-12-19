@@ -31,6 +31,7 @@ export async function classroom(user: User, slug: string, lessonId?: string) {
     id: lessons.id, title: lessons.title, kind: lessons.kind, duration: lessons.durationSeconds,
     moduleId: modules.id, moduleTitle: modules.title,
     status: lessonProgress.status, position: lessonProgress.position, seen: sql<number>`coalesce(${lessonProgress.createdAt}, 0)`,
+    finished: lessonProgress.completedAt,
   }).from(modules).innerJoin(lessons, eq(lessons.moduleId, modules.id))
     .leftJoin(lessonProgress, and(eq(lessonProgress.lessonId, lessons.id), eq(lessonProgress.userId, user.id)))
     .where(eq(modules.courseId, course.id))

@@ -2,7 +2,7 @@
 import GiveAccess from "./GiveAccess";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -139,7 +139,16 @@ export default function CurriculumEditor({
     const timer = setTimeout(() => setNotice(null), 4500);
     return () => clearTimeout(timer);
   }, [notice]);
-  const [collapsed, setCollapsed] = useState<string[]>([]);
+  // One module is open at a time, so a long course stays a short list.
+  const [openId, setOpenId] = useState<string | null>(
+    modules.length === 1 ? modules[0].id : null,
+  );
+  // Closing a long module above the one just opened must not carry its heading out of view.
+  const picked = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    picked.current?.scrollIntoView({ block: "nearest" });
+    picked.current = null;
+  }, [openId]);
   const live = course.status === "published";
   const count = modules.reduce((n, m) => n + m.lessons.length, 0);
   const url = `/learn/${course.slug}`;
@@ -280,7 +289,7 @@ export default function CurriculumEditor({
           </div>
         )}
         {modules.map((m, i) => {
-          const expanded = !collapsed.includes(m.id);
+          const expanded = openId === m.id;
           // Lessons are numbered through the whole course, the same as students see them.
           const lessonsBefore = modules
             .slice(0, i)
@@ -292,17 +301,17 @@ export default function CurriculumEditor({
                   <button
                     className="cr-name"
                     aria-expanded={expanded}
-                    onClick={() =>
-                      setCollapsed(
-                        expanded
-                          ? [...collapsed, m.id]
-                          : collapsed.filter((id) => id !== m.id),
-                      )
-                    }
+                    onClick={(e) => {
+                      picked.current = e.currentTarget.closest(".cr-module");
+                      setOpenId(expanded ? null : m.id);
+                    }}
                   >
                     <ChevronDown size={18} />
                     <span>
-                      <small>Module {i + 1}</small>
+                      <small style={{ textTransform: "none" }}>
+                        Module {i + 1} · {m.lessons.length}{" "}
+                        {m.lessons.length === 1 ? "lesson" : "lessons"}
+                      </small>
                       {m.title}
                     </span>
                   </button>
@@ -328,7 +337,7 @@ export default function CurriculumEditor({
                 <button
                   className="btn ghost small"
                   onClick={() => {
-                    setCollapsed(collapsed.filter((id) => id !== m.id));
+                    setOpenId(m.id);
                     open({ type: "lesson", section: m });
                   }}
                 >

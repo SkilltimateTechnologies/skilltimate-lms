@@ -48,7 +48,7 @@ test("external lesson links reject executable URLs, embedded credentials and ins
   assert.equal(resourceUrl("https://example.test/file.pdf"), "https://example.test/file.pdf");
 });
 
-const first = { id: "one", title: "Virtual networks", kind: "video", moduleId: "m1", moduleTitle: "Setup", status: "completed", duration: 124, position: 15, seen: 1 };
+const first = { id: "one", title: "Virtual networks", kind: "video", moduleId: "m1", moduleTitle: "Setup", status: "completed", duration: 124, position: 15, seen: 1, finished: null as number | null };
 const lessons = [first, { ...first, id: "two", title: "Routing", status: "started" }, { ...first, id: "three", moduleId: "m2", moduleTitle: "Security", title: "Identity", status: null }];
 
 test("search shows matching lessons or the entire matching module without reordering", () => {
@@ -86,6 +86,11 @@ test("student classroom puts the selected lesson, safe materials, notes and outl
   assert.doesNotMatch(html, /<script>|javascript:|Draft preview/);
   // Lessons are numbered through the whole course, not restarted in each module.
   for (const text of ["1. Virtual networks", "2. Routing", "3. Identity"]) assert.ok(html.includes(text), text);
+  // Each module shows how many lessons it has, and only the module being watched starts open.
+  for (const text of ["2 lessons · 1 done", "1 lesson<"]) assert.ok(html.includes(text), text);
+  assert.equal(html.match(/<details open=""/g)?.length, 1);
+  assert.equal(html.match(/<details/g)?.length, 2);
+  assert.ok(html.indexOf('<details open=""') < html.indexOf("Setup") && html.indexOf("Setup") < html.indexOf("<details>"));
 });
 
 test("draft previews show a way back to Studio, invalid providers and PDFs never create arbitrary frames", () => {

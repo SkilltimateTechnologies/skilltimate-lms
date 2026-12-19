@@ -22,6 +22,28 @@ export default function Outline({ outline, active, base }: Props) {
   const moduleIds = Array.from(new Set(outline.map((row) => row.moduleId)));
   // One count through the whole course, so a number means the same lesson when a search narrows the list.
   const numbers = new Map(outline.map((row, i) => [row.id, i + 1]));
+  // Whole-module counts, so a search does not change them.
+  const totals = new Map<string, { lessons: number; done: number }>();
+  for (const row of outline) {
+    const t = totals.get(row.moduleId) ?? { lessons: 0, done: 0 };
+    t.lessons += 1;
+    if (row.status === "completed") t.done += 1;
+    totals.set(row.moduleId, t);
+  }
+  // One module is open at a time. It starts as, and follows, the module of the lesson being watched.
+  const current = outline.find((row) => row.id === active)?.moduleId ?? null;
+  const [opened, setOpened] = useState(current);
+  const [followed, setFollowed] = useState(active);
+  if (followed !== active) {
+    setFollowed(active);
+    setOpened(current);
+  }
+  // Closing a long module above the one just opened must not carry its heading out of view.
+  const picked = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    picked.current?.scrollIntoView({ block: "nearest" });
+    picked.current = null;
+  }, [opened]);
   const done = outline.filter((l) => l.status === "completed").length;
   const pct = Math.floor((done * 100) / outline.length);
 
@@ -81,18 +103,32 @@ export default function Outline({ outline, active, base }: Props) {
           )}
           {groups.map((group) => {
             const module = group[0];
-            const count = group.filter((l) => l.status === "completed").length;
+            const { lessons, done: finished } = totals.get(module.moduleId)!;
+            const isOpen = opened === module.moduleId;
             return (
               <details
                 key={module.moduleId + (query ? "-results" : "")}
-                open={!!query || group.some((l) => l.id === active)}
+                // Search results stay visible in every matching module.
+                open={!!query || isOpen}
               >
-                <summary>
+                <summary
+                  onClick={(e) => {
+                    // React decides which module is open, so opening one closes the other.
+                    e.preventDefault();
+                    if (query) return;
+                    picked.current = e.currentTarget;
+                    setOpened(isOpen ? null : module.moduleId);
+                  }}
+                >
                   <b>{1 + moduleIds.indexOf(module.moduleId)}</b>
-                  <span>{module.moduleTitle}</span>
-                  <small>
-                    {count}/{group.length}
-                  </small>
+                  <span>
+                    {module.moduleTitle}
+                    <small>
+                      {lessons} {lessons === 1 ? "lesson" : "lessons"}
+                      {finished > 0 &&
+                        ` · ${finished === lessons ? "all" : finished} done`}
+                    </small>
+                  </span>
                   <ChevronDown size={16} />
                 </summary>
                 {group.map((l) => {

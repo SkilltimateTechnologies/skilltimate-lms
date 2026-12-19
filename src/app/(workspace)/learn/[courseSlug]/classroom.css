@@ -419,7 +419,7 @@
   background: #2eb98a;
 }
 .lc-room .lc-modules summary {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   background: white;
   cursor: pointer;
   padding: 12px;
@@ -432,6 +432,12 @@
   height: 34px;
   border-radius: 8px;
   font-size: 0.85rem;
+}
+.lc-modules summary small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mut);
+  font-weight: 500;
 }
 .lc-modules details[open] summary b {
   color: white;
