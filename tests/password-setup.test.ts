@@ -102,10 +102,7 @@ test("Students must personalize each temporary password; resets are admin-only, 
       status: 404,
     });
     const reset = await resetStudentPassword(admin, target);
-    assert.ok(
-      reset.temporaryPassword.length >= 20 &&
-        reset.temporaryPassword !== initial,
-    );
+    assert.equal(reset.temporaryPassword, "Welcome@123"); // the default, not a random one
     assert.equal(await needsSetup(learner), true);
     assert.deepEqual(
       (await db.query.session.findMany()).map((v) => v.userId),

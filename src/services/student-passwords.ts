@@ -1,11 +1,12 @@
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AuthError } from "@/lib/session";
 import { issueEmailCode, verifyCode, setupId } from "./setup-email";
 import { needsSetup, type Principal } from "@/lib/student-setup";
+import { DEFAULT_STUDENT_PASSWORD, isStarter } from "@/lib/student-starter";
 const {
   user,
   account,
@@ -111,7 +112,8 @@ export async function resetStudentPassword(
   if (typeof input?.userId !== "string" || !input.userId.trim())
     throw new AuthError("Choose a student.", 422);
   const credential = await studentCredential(input.userId);
-  const temporaryPassword = randomBytes(18).toString("base64url");
+  // A reset always goes back to the default password; the student chooses their own at sign-in.
+  const temporaryPassword = DEFAULT_STUDENT_PASSWORD;
   await replaceCredential(
     actor,
     input.userId,
@@ -120,6 +122,68 @@ export async function resetStudentPassword(
     true,
   );
   return { temporaryPassword };
+}
+/**
+ * Puts every student who has not chosen their own password on the default one, as an admin reset
+ * would. Safe to run again: students already on it are skipped, and a student who chooses a password
+ * while this runs keeps it. Students with their own password and staff are never touched.
+ */
+export async function applyDefaultPassword(actor: Principal) {
+  if (actor.role !== "admin") throw new AuthError("Forbidden", 403);
+  const unset = (userId: unknown) =>
+    sql`NOT EXISTS (SELECT 1 FROM student_password_setup WHERE user_id = ${userId})`;
+  const pending = await db
+    .select({ userId: user.id, id: account.id, password: account.password })
+    .from(account)
+    .innerJoin(user, eq(account.userId, user.id))
+    .where(
+      and(
+        eq(user.role, "student"),
+        eq(account.providerId, "credential"),
+        isNotNull(account.password),
+        unset(user.id),
+      ),
+    );
+  const v = schema.verification;
+  let changed = 0,
+    alreadyDefault = 0;
+  // A few students per round trip, so sign-ins and saved answers never wait long for the writer.
+  for (let i = 0; i < pending.length; i += 20) {
+    const writes = [];
+    for (const row of pending.slice(i, i + 20)) {
+      const old = row.password!;
+      if (await verifyPassword({ hash: old, password: DEFAULT_STUDENT_PASSWORD })) {
+        alreadyDefault++;
+        continue;
+      }
+      const hash = await hashPassword(DEFAULT_STUDENT_PASSWORD);
+      const done = sql`EXISTS (SELECT 1 FROM account WHERE id = ${row.id} AND password = ${hash})`;
+      writes.push(
+        db
+          .update(account)
+          .set({ password: hash, updatedAt: new Date() })
+          .where(
+            and(
+              eq(account.id, row.id),
+              eq(account.providerId, "credential"),
+              // Only if nothing changed since the list was read.
+              eq(account.password, old),
+              unset(row.userId),
+            ),
+          ),
+        db.delete(v).where(and(eq(v.id, setupId(row.userId)), done)),
+        db.delete(session).where(and(eq(session.userId, row.userId), done)),
+        db.run(
+          sql`INSERT INTO activity_log (id, user_id, entity, entity_id, action, created_at) SELECT ${randomUUID()}, ${actor.id}, 'student', ${row.userId}, 'reset_password', ${Date.now()} WHERE ${done}`,
+        ),
+      );
+    }
+    if (!writes.length) continue;
+    const results = await db.batch(writes as [(typeof writes)[0], ...typeof writes]);
+    for (let j = 0; j < results.length; j += 4)
+      changed += (results[j] as { rowsAffected: number }).rowsAffected;
+  }
+  return { pending: pending.length, changed, alreadyDefault };
 }
 export async function finishSetup(
   actor: Principal,
@@ -137,6 +201,7 @@ export async function finishSetup(
       `Use ${MIN_PASSWORD_LENGTH} to 128 characters for your new password.`,
       422,
     );
+  if (isStarter(next)) throw new AuthError("Choose a personal password.", 422);
   if (typeof current !== "string" || !current || current.length > 128)
     throw new AuthError("Enter your temporary password.", 422);
   const credential = await studentCredential(actor.id);
@@ -190,6 +255,7 @@ export async function finishStudentRecovery(input: {
       `Use ${MIN_PASSWORD_LENGTH} to 128 characters for your new password.`,
       422,
     );
+  if (isStarter(next)) throw new AuthError("Choose a personal password.", 422);
   const student = await studentByEmail(input.email);
   if (input.purpose !== "recovery" || !student || (await needsSetup(student)))
     throw new AuthError("Invalid or expired code.", 403);

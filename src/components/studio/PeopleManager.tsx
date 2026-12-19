@@ -39,6 +39,7 @@ async function post(url: string, body: unknown) {
 export default function PeopleManager({
   startOnBatches,
   canCreate,
+  defaultPassword,
   users,
   batches,
   courses,
@@ -48,6 +49,7 @@ export default function PeopleManager({
 }: {
   startOnBatches: boolean;
   canCreate: boolean;
+  defaultPassword?: string;
   users: U[];
   batches: Batch[];
   courses: Course[];
@@ -212,19 +214,19 @@ export default function PeopleManager({
               />
             </label>
             <label>
-              Individual temporary password
+              Temporary password
               <input
                 name="password"
                 className="input"
                 required
                 minLength={MIN_PASSWORD_LENGTH}
                 maxLength={128}
-                type="password"
-                autoComplete="new-password"
+                defaultValue={defaultPassword}
+                autoComplete="off"
               />
               <small>
-                Use {MIN_PASSWORD_LENGTH} or more characters. Share privately.
-                Students must change it at first sign-in.
+                The default password is filled in. Students must change it at
+                first sign-in.
               </small>
             </label>
           </Editor>

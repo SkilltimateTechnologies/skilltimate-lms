@@ -39,24 +39,6 @@ export async function POST(req: Request) {
         return Response.json({ message: "Enter your full username." }, { status: 400 });
       username = fields.email;
     }
-    if (
-      path === "/api/auth/sign-in/email" &&
-      isStarter(fields?.password) &&
-      !(
-        typeof fields.email === "string" &&
-        /^demo(?:[1-9]|1[0-9]|2[0-5])@skilltimate\.com$/i.test(
-          fields.email.trim(),
-        )
-      )
-    ) {
-      return Response.json(
-        {
-          message:
-            "Sign in with your individual temporary password, or your personal password if you’ve already changed it.",
-        },
-        { status: 403, headers: { "Cache-Control": "no-store" } },
-      );
-    }
     if (path === "/api/auth/change-password" && isStarter(fields?.newPassword))
       return Response.json(
         { message: "Choose a personal password." },

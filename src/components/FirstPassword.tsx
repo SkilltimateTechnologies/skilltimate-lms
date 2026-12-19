@@ -79,7 +79,7 @@ export default function FirstPassword({
     <form onSubmit={submit}>
       <h2 style={{ margin: "0 0 8px" }}>Set your password</h2>
       <p className="mut" style={{ margin: "0 0 18px" }}>
-        Replace your individual temporary password. No email code is needed.
+        Replace your temporary password. No email code is needed.
       </p>
       <label className="field">
         Temporary password

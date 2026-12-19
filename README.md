@@ -10,7 +10,7 @@ Use Node 26. From `C:\skilltimate-lms` run `npm ci` when the lockfile changes, t
 
 ## Student activation and Forgot password
 
-The shared first-login phrase is only a shortcut to an email check. It is not stored as a student credential, never issues a session, and cannot open a course. The same login form includes **Forgot password?** for students. Both require a registered inbox, a single-use six-digit code and a new personal password. They do not create accounts or reset staff logins. Existing individual temporary credentials and administrator-assisted resets remain available. A successful password update invalidates all old sessions. No bulk credential rewrite is required.
+Every student who has not chosen a password signs in with the default password (`DEFAULT_STUDENT_PASSWORD` in `src/lib/student-starter.ts`) and must choose their own before anything opens. An admin reset in Studio → People puts a student back on the default. The same login form includes **Forgot password?** for students. Both require a registered inbox, a single-use six-digit code and a new personal password. They do not create accounts or reset staff logins. Existing individual temporary credentials and administrator-assisted resets remain available. A successful password update invalidates all old sessions. No bulk credential rewrite is required.
 
 Both email workflows require a working server-side sender. Check the provider before inviting students. Without email, students can still ask an administrator for a unique temporary login (if mandatory email setup is off). When a sender is configured, **Add student** can use the default onboarding flow; its internal random password is not disclosed. Keep the sender secret out of Git.
 

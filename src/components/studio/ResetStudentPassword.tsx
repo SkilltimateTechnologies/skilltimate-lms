@@ -40,7 +40,7 @@ export default function ResetStudentPassword({
   }
   return (
     <StudioPanel
-      title={temporary ? "Temporary password" : "Reset password?"}
+      title={temporary ? "Password reset" : "Reset password?"}
       action={temporary ? "Done" : "Reset password"}
       danger={!temporary}
       close={close}
@@ -57,12 +57,11 @@ export default function ResetStudentPassword({
       {temporary ? (
         <>
           <p role="status">
-            Password reset. Share this temporary password privately with this
-            student. You won’t be able to view it again after closing this
-            panel.
+            This student’s password is back to the default. Ask them to sign in
+            with it; they’ll choose a new password straight away.
           </p>
           <label>
-            Temporary password
+            Default password
             <input
               className="input"
               readOnly
@@ -80,13 +79,10 @@ export default function ResetStudentPassword({
       ) : (
         <>
           <p>
-            This will sign the student out on all devices and replace their
-            password. Course access, notes and scores won’t change.
+            This will sign the student out on all devices and set their password
+            back to the default. Course access, notes and scores won’t change.
           </p>
-          <p>
-            You’ll get a new temporary password to share with them. They’ll need
-            to change it at the next sign-in.
-          </p>
+          <p>They’ll need to choose a new password at the next sign-in.</p>
         </>
       )}
     </StudioPanel>

@@ -4,6 +4,7 @@ import { listPeople } from "@/services/studio";
 import { roster } from "@/services/roster";
 import { db, schema } from "@/db";
 import PeopleManager from "@/components/studio/PeopleManager";
+import { DEFAULT_STUDENT_PASSWORD } from "@/lib/student-starter";
 export const metadata = { title: "People" };
 export default async function PeoplePage({
   searchParams,
@@ -25,6 +26,9 @@ export default async function PeoplePage({
     <PeopleManager
       startOnBatches={(await searchParams).tab === "batches"}
       canCreate={user.role === "admin"}
+      defaultPassword={
+        user.role === "admin" ? DEFAULT_STUDENT_PASSWORD : undefined
+      }
       users={users}
       courses={courses}
       batches={batches}
