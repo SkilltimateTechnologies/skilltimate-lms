@@ -4,6 +4,8 @@ import { requireRole } from "@/lib/session";
 import { db, schema } from "@/db";
 import { sql, count, countDistinct, desc, eq } from "drizzle-orm";
 import NewCourse from "@/components/studio/NewCourse";
+import { courseBatchAccess } from "@/services/course-grants";
+import "@/components/studio/give-access.css";
 import "@/components/studio/curriculum.css";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,7 @@ export default async function StudioCourses({
   const newCourse = (await searchParams).new === "1";
   await requireRole("admin", "instructor");
   const { courses, modules, lessons } = schema;
-  const rows = await db
+  const [rows, access] = await Promise.all([db
     .select({
       id: courses.id,
       title: courses.title,
@@ -31,7 +33,7 @@ export default async function StudioCourses({
     .leftJoin(modules, eq(courses.id, modules.courseId))
     .leftJoin(lessons, eq(modules.id, lessons.moduleId))
     .groupBy(courses.id)
-    .orderBy(desc(courses.createdAt));
+    .orderBy(desc(courses.createdAt)), courseBatchAccess()]);
   return (
     <div className="studio-library">
       <div className="shelf-title home-title">
@@ -48,7 +50,7 @@ export default async function StudioCourses({
           </p>
         </div>
       )}
-      <StudioCourseList courses={rows} />
+      <StudioCourseList courses={rows} access={access} />
     </div>
   );
 }

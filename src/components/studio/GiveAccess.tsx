@@ -16,7 +16,7 @@ import "./give-access.css";
 
 const audiences = [
   ["student", "One student", UserRound],
-  ["batch", "A batch", UsersRound],
+  ["batch", "Batches", UsersRound],
   ["all", "All students", GraduationCap],
 ] as const;
 type Audience = (typeof audiences)[number][0];
@@ -89,7 +89,7 @@ function AccessPanel({
   const [mode, choose] = useState<Audience>("student");
   const [query, search] = useState("");
   const [student, pick] = useState("");
-  const [batch, selectBatch] = useState("");
+  const [picked, selectBatches] = useState<string[]>([]);
   const [confirmed, confirm] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -116,10 +116,17 @@ function AccessPanel({
     return () => controller.abort();
   }, [retry]);
   const selected = data?.courses.find((c) => c.id === course);
-  const selectedBatch = data?.batches.find((b) => b.id === batch);
+  const chosenBatches = (data?.batches ?? []).filter((b) => picked.includes(b.id));
+  const covered = new Map(
+    (data?.coverage ?? [])
+      .filter((c) => c.courseId === course)
+      .map((c) => [c.batchId, c.granted]),
+  );
   const group =
     mode === "batch"
-      ? selectedBatch?.studentIds
+      ? picked.length
+        ? [...new Set(chosenBatches.flatMap((b) => b.studentIds))]
+        : undefined
       : mode === "all"
         ? data?.students.map((s) => s.id)
         : undefined;
@@ -140,7 +147,7 @@ function AccessPanel({
       courseId: course,
       audience: mode,
       userId: bulk ? undefined : student,
-      batchId: mode === "batch" ? batch : undefined,
+      batchIds: mode === "batch" ? picked : undefined,
       confirmedIds: group,
     };
     const { granted, existing } = await save("grants", payload);
@@ -236,7 +243,7 @@ function AccessPanel({
                       confirm(false);
                       pick("");
                       search("");
-                      selectBatch("");
+                      selectBatches([]);
                     }}
                   />
                   <Icon size={21} aria-hidden="true" />
@@ -296,36 +303,63 @@ function AccessPanel({
             <>
               {mode === "batch" &&
                 (data.batches.length ? (
-                  <label>
-                    Batch
-                    <select
-                      className="input"
-                      name="batchId"
-                      value={batch}
-                      onChange={(e) => {
-                        selectBatch(e.target.value);
-                        confirm(false);
-                      }}
-                      required
-                    >
-                      <option value="" disabled>
-                        Choose a batch
-                      </option>
-                      {data.batches.map((b) => (
-                        <option value={b.id} key={b.id}>
-                          {b.name}
-                          {b.orgName ? ` · ${b.orgName}` : ""} (
-                          {b.studentIds.length})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <fieldset className="grant-batches">
+                    <legend>
+                      Batches
+                      <small>
+                        {course
+                          ? "Counts show how many students in each batch already have this course."
+                          : "Choose a course to see who already has access."}
+                      </small>
+                    </legend>
+                    {data.batches.map((b) => {
+                      const has = covered.get(b.id) ?? 0;
+                      const size = b.studentIds.length;
+                      const state = !course ? "" : !has ? "none" : has >= size ? "full" : "part";
+                      return (
+                        <label key={b.id} data-access={state || undefined}>
+                          <input
+                            type="checkbox"
+                            name="batchIds"
+                            value={b.id}
+                            checked={picked.includes(b.id)}
+                            onChange={(e) => {
+                              selectBatches((old) =>
+                                e.target.checked ? [...old, b.id] : old.filter((x) => x !== b.id),
+                              );
+                              confirm(false);
+                            }}
+                          />
+                          <span>
+                            {b.name}
+                            <small>
+                              {b.orgName ? `${b.orgName} · ` : ""}
+                              {size} {size === 1 ? "student" : "students"}
+                            </small>
+                          </span>
+                          {state && (
+                            <em>
+                              {state === "full"
+                                ? "All have access"
+                                : state === "none"
+                                  ? "No access"
+                                  : `${has} of ${size} have access`}
+                            </em>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </fieldset>
                 ) : (
                   <p>Create a batch in People first.</p>
                 ))}
               {group &&
                 (count === 0 ? (
-                  <p role="status">This batch has no students yet.</p>
+                  <p role="status">
+                    {mode === "batch" && picked.length > 1
+                      ? "These batches have no students yet."
+                      : "This batch has no students yet."}
+                  </p>
                 ) : (
                   <div className="grant-review">
                     <strong>
@@ -345,7 +379,11 @@ function AccessPanel({
                       />
                       <span>
                         Confirm access for{" "}
-                        {selectedBatch?.name ?? "all current students"}
+                        {mode === "all"
+                          ? "all current students"
+                          : chosenBatches.length === 1
+                            ? chosenBatches[0].name
+                            : `${chosenBatches.length} batches (${chosenBatches.map((b) => b.name).join(", ")})`}
                         {selected ? ` to ${selected.title}` : ""}.
                       </span>
                     </label>

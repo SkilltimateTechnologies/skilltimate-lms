@@ -3,7 +3,7 @@ import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireRole } from "@/lib/session";
-import { studentReport } from "@/services/reports";
+import { studentReport, type ReportView } from "@/services/reports";
 import ReportBrand from "@/components/ReportBrand";
 export const metadata = { title: "Reports · Studio" };
 export default async function Reports({
@@ -13,14 +13,18 @@ export default async function Reports({
 }) {
   const { user } = await requireRole("admin", "instructor");
   const params = await searchParams;
-  const view = params.view === "exams" ? "exams" : "courses";
+  const view: ReportView =
+    params.view === "exams" || params.view === "practice" ? params.view : "courses";
   const exams = view === "exams";
+  const practice = view === "practice";
+  const title = { courses: "Course progress", exams: "Exam results", practice: "Practice" }[view];
   const pick = (key: string) =>
     typeof params[key] === "string" ? params[key] : "";
   const filters = {
     course: pick("course"),
     student: pick("student"),
     batch: pick("batch"),
+    lms: ["on", "off"].includes(pick("lms")) ? pick("lms") : "",
   };
   const [courses, students, batches, rows] = await Promise.all([
     db
@@ -32,6 +36,7 @@ export default async function Reports({
         id: schema.user.id,
         name: schema.user.name,
         email: schema.user.email,
+        banned: schema.user.banned,
       })
       .from(schema.user)
       .where(eq(schema.user.role, "student"))
@@ -51,8 +56,17 @@ export default async function Reports({
       all: "All students",
       items: students.map((s) => ({
         id: s.id,
-        name: `${s.name} · ${s.email}`,
+        name: `${s.name} · ${s.email}${s.banned ? " · LMS off" : ""}`,
       })),
+    },
+    {
+      id: "lms",
+      label: "LMS access",
+      all: "LMS on and off",
+      items: [
+        { id: "on", name: `LMS on (${students.filter((s) => !s.banned).length})` },
+        { id: "off", name: `LMS off (${students.filter((s) => s.banned).length})` },
+      ],
     },
   ] as const;
   const visible = menus;
@@ -64,10 +78,10 @@ export default async function Reports({
         ]
       : [],
   );
-  function link(to: string) {
+  function link(to: ReportView) {
     const q = new URLSearchParams();
-    if (to === "exams") q.set("view", "exams");
-    for (const key of ["course", "student", "batch"] as const)
+    if (to !== "courses") q.set("view", to);
+    for (const key of ["course", "student", "batch", "lms"] as const)
       if (filters[key]) q.set(key, filters[key]);
     return "/studio/reports" + (q.size ? "?" + q : "");
   }
@@ -78,22 +92,38 @@ export default async function Reports({
       year: "numeric",
       timeZone: "Asia/Kolkata",
     });
-  const columns = exams
-    ? ["Student", "Exam", "Submitted", "Score", "Result"]
-    : ["Student", "Course", "Lessons", "Progress", "Attempts", "Best score"];
+  const columns = practice
+    ? ["Student", "Practice test", "Attempts", "Best score", "Latest", "Result"]
+    : exams
+      ? ["Student", "Exam", "Submitted", "Score", "Result"]
+      : ["Student", "Course", "Lessons", "Progress", "Attempts", "Best score"];
   const count = new Set(rows.map((row) => row.userId)).size;
   const finished = rows.filter((row) =>
-    "exam" in row ? row.passed : row.total > 0 && row.completed === row.total,
+    "latest" in row
+      ? row.best >= row.pass
+      : "attemptId" in row
+        ? row.passed
+        : row.total > 0 && row.completed === row.total,
   ).length;
+  const counts = [
+    [count, "Students"],
+    practice
+      ? [rows.reduce((n, row) => n + ("latest" in row ? row.attempts : 0), 0), "Attempts"]
+      : [rows.length, exams ? "Submissions" : "Course records"],
+    [finished, practice ? "Passed (best score)" : exams ? "Passed" : "Completed"],
+  ] as const;
   return (
     <div className="report-work">
       <h1 className="screen-only">Reports</h1>
       <nav className="report-tabs screen-only" aria-label="Report type">
-        <Link aria-current={!exams ? "page" : undefined} href={link("courses")}>
+        <Link aria-current={view === "courses" ? "page" : undefined} href={link("courses")}>
           Course progress
         </Link>
         <Link aria-current={exams ? "page" : undefined} href={link("exams")}>
           Exam results
+        </Link>
+        <Link aria-current={practice ? "page" : undefined} href={link("practice")}>
+          Practice
         </Link>
       </nav>
       <form
@@ -119,23 +149,19 @@ export default async function Reports({
         <button className="btn">Apply</button>
         <Link
           className="btn ghost"
-          href={exams ? "/studio/reports?view=exams" : "/studio/reports"}
+          href={view === "courses" ? "/studio/reports" : `/studio/reports?view=${view}`}
         >
           Reset
         </Link>
       </form>
       <article className="report-page">
         <ReportBrand caption={"Student report · " + date(Date.now())} />
-        <h2>{exams ? "Exam results" : "Course progress"}</h2>
+        <h2>{title}</h2>
         <p className="report-scope">
           {criteria.join(" / ") || "All students · All courses"}
         </p>
         <div className="report-counts">
-          {[
-            [count, "Students"],
-            [rows.length, exams ? "Submissions" : "Course records"],
-            [finished, exams ? "Passed" : "Completed"],
-          ].map(([n, label]) => (
+          {counts.map(([n, label]) => (
             <div key={label}>
               <b>{n}</b>
               {label}
@@ -159,7 +185,25 @@ export default async function Reports({
                       <strong>{row.name}</strong>
                       <small>{row.email}</small>
                     </td>
-                    {"exam" in row ? (
+                    {"latest" in row ? (
+                      <>
+                        <td data-label={columns[1]}>
+                          {row.exam}
+                          <small>{row.code}</small>
+                        </td>
+                        <td data-label={columns[2]}>{row.attempts}</td>
+                        <td data-label={columns[3]}>{row.best}/1000</td>
+                        <td data-label={columns[4]}>
+                          {row.latest}/1000
+                          <small>{date(row.last)}</small>
+                        </td>
+                        <td data-label={columns[5]}>
+                          <span className={row.best >= row.pass ? "tag ok" : "tag warn"}>
+                            {row.best >= row.pass ? "Passed" : "Below pass mark"}
+                          </span>
+                        </td>
+                      </>
+                    ) : "attemptId" in row ? (
                       <>
                         <td data-label={columns[1]}>
                           {row.exam}
@@ -214,15 +258,19 @@ export default async function Reports({
           </div>
         ) : (
           <p className="report-empty">
-            {exams
-              ? "No student exams submitted for this selection."
-              : "No matching enrollments or course activity."}
+            {practice
+              ? "No practice tests submitted for this selection."
+              : exams
+                ? "No student exams submitted for this selection."
+                : "No matching enrollments or course activity."}
           </p>
         )}
         <p className="report-foot">
-          {exams
-            ? "Only submitted exams are included."
-            : "Includes course assignments and recorded learning activity."}{" "}
+          {practice
+            ? "One row per student and practice test. Best score decides the result; Latest is the most recent submission."
+            : exams
+              ? "Only submitted fixed exams are included. Practice tests are under Practice."
+              : "Includes course assignments and recorded learning activity."}{" "}
           Staff activity is excluded.
         </p>
       </article>

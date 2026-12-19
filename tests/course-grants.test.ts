@@ -136,6 +136,50 @@ test("Course grants: one, a batch, or all current students, without touching oth
   assert.equal(await hasAccess("s1", "two"), false);
   await grantAccess(admin, { ...single, courseId: "draft" });
   assert.equal(await hasAccess("s0", "draft"), false);
+  // Several batches at once: one grant per student, even when a student is in two of them.
+  const { batchCoverage, courseBatchAccess } = await import("../src/services/course-grants");
+  await db.insert(s.batches).values({ id: "c", name: "Batch C" });
+  await db.insert(s.batchMembers).values(
+    ["s2", "s3", "s4"].map((userId) => ({ id: "c-" + userId, batchId: "c", userId })),
+  );
+  const several = {
+    courseId: "draft",
+    audience: "batch",
+    batchIds: ["b", "c"],
+    confirmedIds: ["s0", "s1", "s2", "s3", "s4"],
+  };
+  for (const bad of [
+    { ...several, batchIds: [] },
+    { ...several, batchIds: ["b", "b"] },
+    { ...several, batchIds: ["b", "missing"] },
+    { ...several, batchId: "b" },
+    { ...several, batchIds: "b" },
+    { ...all, courseId: "draft", batchIds: ["b"] },
+  ])
+    await assert.rejects(grantAccess(admin, bad as never), { status: 422 });
+  await assert.rejects(
+    grantAccess(admin, { ...several, confirmedIds: ["s0", "s1", "s2", "s3"] }),
+    { status: 409 },
+  );
+  const multi = await grantAccess(admin, several);
+  assert.deepEqual([multi.granted, multi.existing], [4, 1]); // s0 already had it
+  assert.equal((await grantAccess(admin, several)).granted, 0);
+  const two = (await db.query.accessGrants.findMany()).filter((g) => g.courseId === "draft");
+  assert.equal(two.length, 5);
+  assert.equal(two.find((g) => g.userId === "s2")?.batchId, "b");
+  assert.equal(two.find((g) => g.userId === "s4")?.batchId, "c");
+  assert.ok(!two.some((g) => g.userId === "s5"));
+  const cover = (await batchCoverage()).filter((c) => c.courseId === "draft");
+  assert.deepEqual(
+    cover.map((c) => [c.batchId, c.granted]).sort(),
+    [["b", 3], ["c", 3]],
+  );
+  const shown = (await courseBatchAccess()).get("draft")!;
+  assert.deepEqual(shown.map((b) => [b.name, b.granted, b.members]), [["Batch B", 3, 3], ["Batch C", 3, 3]]);
+  assert.deepEqual(
+    (await grantOptions(admin)).coverage.filter((c) => c.courseId === "draft").length,
+    2,
+  );
   await db.$client.executeMultiple(
     `CREATE TRIGGER reject_audit BEFORE INSERT ON activity_log BEGIN SELECT RAISE(ABORT,'audit error'); END;`,
   );

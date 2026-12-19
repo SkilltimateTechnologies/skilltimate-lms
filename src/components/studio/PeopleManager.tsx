@@ -66,7 +66,7 @@ export default function PeopleManager({
     target: AccessTarget;
     enable: boolean;
   } | null>(null);
-  const [onlyOff, showOff] = useState(false);
+  const [lms, filterLms] = useState<"" | "on" | "off">("");
   const [panel, open] = useState<"assign" | "enroll" | null>(null);
   const [placing, place] = useState<U | null>(null);
   function dismiss() {
@@ -95,7 +95,7 @@ export default function PeopleManager({
   const shown = students.filter(
     (u) =>
       (!course || byStudent.has(u.id)) &&
-      (!onlyOff || !offIds.size || u.banned) &&
+      (!lms || (lms === "off") === !!u.banned) &&
       (u.name + " " + u.email).toLowerCase().includes(search),
   );
   const titles = new Map(courses.map((c) => [c.id, c.title]));
@@ -356,20 +356,17 @@ export default function PeopleManager({
                 </option>
               ))}
             </select>
+            <select
+              aria-label="Filter by LMS access"
+              className="input"
+              value={lms}
+              onChange={(e) => filterLms(e.target.value as "" | "on" | "off")}
+            >
+              <option value="">LMS on and off</option>
+              <option value="on">LMS on ({students.length - offIds.size})</option>
+              <option value="off">LMS off ({offIds.size})</option>
+            </select>
           </div>
-          {offIds.size > 0 && (
-            <p className="row" style={{ marginBottom: 18 }}>
-              <button
-                type="button"
-                className="btn ghost small"
-                aria-pressed={onlyOff}
-                onClick={() => showOff(!onlyOff)}
-              >
-                {onlyOff && <Check size={16} />}
-                LMS off ({offIds.size})
-              </button>
-            </p>
-          )}
           {!shown.length ? (
             <p className="mut">
               {students.length
