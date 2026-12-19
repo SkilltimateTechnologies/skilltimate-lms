@@ -434,7 +434,7 @@ export async function listPeople(user: SessionUser) {
   assertStaff(user);
   const [users, batches, members] = await Promise.all([
     db.query.user.findMany({
-      columns: { id: true, name: true, email: true, role: true },
+      columns: { id: true, name: true, email: true, role: true, banned: true },
       orderBy: [desc(schema.user.createdAt)],
     }),
     db.query.batches.findMany({

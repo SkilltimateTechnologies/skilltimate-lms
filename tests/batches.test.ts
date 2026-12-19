@@ -96,6 +96,7 @@ test("Editing a batch preserves members and exam links; only unassigned students
   const people = await listPeople(admin);
   assert.ok(!("grants" in people), "the roster already loads enrollments");
   assert.deepEqual(Object.keys(people.users[0]).sort(), [
+    "banned", // Studio shows who has the LMS turned off
     "email",
     "id",
     "name",

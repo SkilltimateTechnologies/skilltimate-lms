@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins";
 import { db, schema } from "@/db";
+import { NOT_ELIGIBLE } from "@/lib/not-eligible";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
@@ -27,7 +28,14 @@ export const auth = betterAuth({
       role: { type: "string", defaultValue: "student", input: false },
     },
   },
-  plugins: [admin({ defaultRole: "student", adminRoles: ["admin"] })],
+  plugins: [
+    admin({
+      defaultRole: "student",
+      adminRoles: ["admin"],
+      // Studio → People → Disable LMS sets the banned flag.
+      bannedUserMessage: NOT_ELIGIBLE,
+    }),
+  ],
   session: { cookieCache: { enabled: false } },
   trustedOrigins: [process.env.BETTER_AUTH_URL || "http://localhost:3000"],
 });

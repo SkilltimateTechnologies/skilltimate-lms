@@ -1296,7 +1296,6 @@ progress::-webkit-progress-value {
     padding: 16px;
     gap: 14px;
   }
-  .studentline .reset-key { grid-area: 1 / 2; }
   .student-courses {
     grid-column: 1 / -1;
     border-top: 1px solid var(--line);

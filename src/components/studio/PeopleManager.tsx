@@ -1,7 +1,8 @@
 "use client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import ResetStudentPassword from "./ResetStudentPassword";
-import { KeyRound } from "lucide-react";
+import StudentAccess, { type AccessTarget } from "./StudentAccess";
+import { KeyRound, Power, PowerOff } from "lucide-react";
 import BatchEditor from "./BatchEditor";
 import "./batches.css";
 import GiveAccess from "./GiveAccess";
@@ -10,7 +11,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-type U = { id: string; name: string; email: string; role: string };
+type U = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  banned: boolean | null;
+};
 type Batch = { id: string; name: string; orgName: string | null };
 type Course = { id: string; title: string; certCode: string };
 import type { InfoRequest } from "@/services/course-interest";
@@ -55,6 +62,11 @@ export default function PeopleManager({
   const [q, query] = useState("");
   const [course, filter] = useState("");
   const [resetTarget, reset] = useState<U | null>(null);
+  const [access, setAccess] = useState<{
+    target: AccessTarget;
+    enable: boolean;
+  } | null>(null);
+  const [onlyOff, showOff] = useState(false);
   const [panel, open] = useState<"assign" | "enroll" | null>(null);
   const [placing, place] = useState<U | null>(null);
   function dismiss() {
@@ -67,6 +79,7 @@ export default function PeopleManager({
   const [chosen, choose] = useState<string[]>([]);
   const [batch, setBatch] = useState(batches[0]?.id || "");
   const students = users.filter((u) => u.role === "student");
+  const offIds = new Set(students.filter((u) => u.banned).map((u) => u.id));
   const assigned = new Set(members.map((m) => m.userId));
   const unassigned = students.filter((s) => !assigned.has(s.id));
   const sortedBatches = [...batches].sort((a, b) =>
@@ -82,6 +95,7 @@ export default function PeopleManager({
   const shown = students.filter(
     (u) =>
       (!course || byStudent.has(u.id)) &&
+      (!onlyOff || !offIds.size || u.banned) &&
       (u.name + " " + u.email).toLowerCase().includes(search),
   );
   const titles = new Map(courses.map((c) => [c.id, c.title]));
@@ -343,6 +357,19 @@ export default function PeopleManager({
               ))}
             </select>
           </div>
+          {offIds.size > 0 && (
+            <p className="row" style={{ marginBottom: 18 }}>
+              <button
+                type="button"
+                className="btn ghost small"
+                aria-pressed={onlyOff}
+                onClick={() => showOff(!onlyOff)}
+              >
+                {onlyOff && <Check size={16} />}
+                LMS off ({offIds.size})
+              </button>
+            </p>
+          )}
           {!shown.length ? (
             <p className="mut">
               {students.length
@@ -362,6 +389,7 @@ export default function PeopleManager({
                     className="studentline"
                     key={u.id}
                     aria-label={u.name}
+                    data-off={u.banned ? "" : undefined}
                   >
                     <div className="student-identity">
                       <span
@@ -374,6 +402,7 @@ export default function PeopleManager({
                       <span>
                         <strong>{u.name}</strong>
                         <small>{u.email}</small>
+                        {u.banned && <span className="lms-off">LMS off</span>}
                       </span>
                     </div>
                     <div className="student-courses">
@@ -419,15 +448,32 @@ export default function PeopleManager({
                       })}
                     </div>
                     {canCreate && (
-                      <button
-                        type="button"
-                        className="edit-symbol reset-key"
-                        aria-label={`Reset password for ${u.name}`}
-                        title="Reset password"
-                        onClick={() => reset(u)}
-                      >
-                        <KeyRound size={18} />
-                      </button>
+                      <div className="student-actions">
+                        <button
+                          type="button"
+                          className="edit-symbol reset-key"
+                          aria-label={`Reset password for ${u.name}`}
+                          title="Reset password"
+                          onClick={() => reset(u)}
+                        >
+                          <KeyRound size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          className="edit-symbol access-key"
+                          data-enable={u.banned ? "" : undefined}
+                          aria-label={`${u.banned ? "Enable" : "Disable"} LMS for ${u.name}`}
+                          title={u.banned ? "Enable LMS" : "Disable LMS"}
+                          onClick={() =>
+                            setAccess({
+                              target: { kind: "student", ...u },
+                              enable: !!u.banned,
+                            })
+                          }
+                        >
+                          {u.banned ? <Power size={18} /> : <PowerOff size={18} />}
+                        </button>
+                      </div>
                     )}
                   </article>
                 );
@@ -454,6 +500,24 @@ export default function PeopleManager({
               </div>
             ))}
         </>
+      )}
+      {canCreate && access && (
+        <StudentAccess
+          target={access.target}
+          enable={access.enable}
+          close={() => setAccess(null)}
+          done={(changed) => {
+            const { target, enable } = access;
+            setAccess(null);
+            warn("");
+            note(
+              target.kind === "student"
+                ? `LMS ${enable ? "enabled" : "disabled"} for ${target.name}.`
+                : `LMS ${enable ? "enabled" : "disabled"} for ${changed} ${changed === 1 ? "student" : "students"} in ${target.name}.`,
+            );
+            router.refresh();
+          }}
+        />
       )}
       {panel === "assign" && placing && (
         <Editor
@@ -521,7 +585,13 @@ export default function PeopleManager({
             </details>
           )}
           {sortedBatches.map((b) => {
-            const count = members.filter((m) => m.batchId === b.id).length;
+            const inBatch = members.filter((m) => m.batchId === b.id);
+            const count = inBatch.length;
+            const enrolled = inBatch.filter((m) =>
+              students.some((s) => s.id === m.userId),
+            );
+            const off = enrolled.filter((m) => offIds.has(m.userId)).length;
+            const on = enrolled.length - off;
             return (
               <div key={b.id} className="itemline batch-row">
                 <Link
@@ -533,10 +603,48 @@ export default function PeopleManager({
                     <small>
                       {b.orgName ? `${b.orgName} · ` : ""}
                       {count} {count === 1 ? "member" : "members"}
+                      {off > 0 && ` · LMS off for ${off === enrolled.length ? "all" : off}`}
                     </small>
                   </span>
                   <span>Gradebook</span>
                 </Link>
+                {canCreate && on + off > 0 && (
+                  <div className="student-actions">
+                    {off > 0 && (
+                      <button
+                        type="button"
+                        className="edit-symbol access-key"
+                        data-enable=""
+                        aria-label={`Enable LMS for batch: ${b.name}`}
+                        title="Enable LMS for this batch"
+                        onClick={() =>
+                          setAccess({
+                            target: { kind: "batch", id: b.id, name: b.name, count: off },
+                            enable: true,
+                          })
+                        }
+                      >
+                        <Power size={18} />
+                      </button>
+                    )}
+                    {on > 0 && (
+                      <button
+                        type="button"
+                        className="edit-symbol access-key"
+                        aria-label={`Disable LMS for batch: ${b.name}`}
+                        title="Disable LMS for this batch"
+                        onClick={() =>
+                          setAccess({
+                            target: { kind: "batch", id: b.id, name: b.name, count: on },
+                            enable: false,
+                          })
+                        }
+                      >
+                        <PowerOff size={18} />
+                      </button>
+                    )}
+                  </div>
+                )}
                 <BatchEditor
                   batch={b}
                   onSaved={() => {

@@ -1,0 +1,62 @@
+.student-actions {
+  display: flex;
+  gap: 8px;
+}
+.student-actions .access-key {
+  width: 44px;
+  height: 44px;
+  background: #ffe1e8;
+  color: #7c1432;
+}
+.student-actions .access-key[data-enable] {
+  background: #d6f9e5;
+  color: #076246;
+}
+.student-actions .access-key:is(:hover, :focus-visible) {
+  background: #ffdf57;
+  color: #111114;
+}
+.studentline[data-off] {
+  background: #f5f6fa;
+}
+.studentline[data-off] .student-initials {
+  background: #e2e5ee;
+  color: #535366;
+}
+.lms-off {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #ffe1e8;
+  color: #7c1432;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.batch-row .student-actions {
+  flex: none;
+}
+.reset-student[data-access="off"] {
+  background: #ffe1e8;
+}
+.reset-student[data-access="on"] {
+  background: #d6f9e5;
+}
+@container (max-width: 820px) {
+  .studentline .student-actions {
+    grid-area: 1 / 2;
+  }
+}
+@container (max-width: 520px) {
+  .studentline .student-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .batch-row .student-actions .access-key {
+    width: 40px;
+    height: 40px;
+  }
+}
