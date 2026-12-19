@@ -281,6 +281,10 @@ export default function CurriculumEditor({
         )}
         {modules.map((m, i) => {
           const expanded = !collapsed.includes(m.id);
+          // Lessons are numbered through the whole course, the same as students see them.
+          const lessonsBefore = modules
+            .slice(0, i)
+            .reduce((n, earlier) => n + earlier.lessons.length, 0);
           return (
             <section className="cr-outline" key={m.id}>
               <div className="cr-module">
@@ -360,7 +364,7 @@ export default function CurriculumEditor({
                       <button className="cr-name" onClick={edit}>
                         <Icon size={19} />
                         <span>
-                          {l.title}
+                          {lessonsBefore + j + 1}. {l.title}
                           {meta && <small>{meta}</small>}
                         </span>
                       </button>

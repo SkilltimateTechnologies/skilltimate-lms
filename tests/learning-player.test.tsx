@@ -84,6 +84,8 @@ test("student classroom puts the selected lesson, safe materials, notes and outl
   for (const text of ["Networking", "Search lessons", "Routing", "Previous", "Complete", "Spoken words", "Handout", "My notes", "Save note", "Edit note",
     "youtube-nocookie.com/embed/abcdefghijk", "/learn/exams", "/learn/networking/three", "&lt;script&gt;"]) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /<script>|javascript:|Draft preview/);
+  // Lessons are numbered through the whole course, not restarted in each module.
+  for (const text of ["1. Virtual networks", "2. Routing", "3. Identity"]) assert.ok(html.includes(text), text);
 });
 
 test("draft previews show a way back to Studio, invalid providers and PDFs never create arbitrary frames", () => {

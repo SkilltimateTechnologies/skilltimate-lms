@@ -20,6 +20,8 @@ export default function Outline({ outline, active, base }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const groups = matchingModules(outline, query);
   const moduleIds = Array.from(new Set(outline.map((row) => row.moduleId)));
+  // One count through the whole course, so a number means the same lesson when a search narrows the list.
+  const numbers = new Map(outline.map((row, i) => [row.id, i + 1]));
   const done = outline.filter((l) => l.status === "completed").length;
   const pct = Math.floor((done * 100) / outline.length);
 
@@ -113,7 +115,9 @@ export default function Outline({ outline, active, base }: Props) {
                         className={complete ? "lc-ok" : ""}
                         aria-label={complete ? "Completed" : l.kind}
                       />
-                      <span>{l.title}</span>
+                      <span>
+                        {numbers.get(l.id)}. {l.title}
+                      </span>
                       {l.duration && l.duration > 0 ? (
                         <small>{Math.ceil(l.duration / 60)} min</small>
                       ) : null}
